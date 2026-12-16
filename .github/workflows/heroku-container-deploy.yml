@@ -1,6 +1,7 @@
-# Fallback deploy for when Heroku's own heroku.yml build cannot build the Dockerfile.
-# Builds the image here, pushes web and release images to the Heroku Container Registry and
-# releases them. Needs repository secrets HEROKU_API_KEY and HEROKU_APP_NAME. Runs only by hand.
+# Deploys without the Heroku CLI: builds the image here, switches the app to the container stack,
+# pushes web and release images to the Heroku Container Registry and releases them on one Basic
+# web dyno. The release image runs the migrations first. Needs repository secrets HEROKU_API_KEY
+# and HEROKU_APP_NAME. Runs only by hand, from the Actions tab.
 name: Deploy to Heroku (container registry)
 
 on:
@@ -29,6 +30,13 @@ jobs:
           printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-release.js"]\n' | docker build -t registry.heroku.com/$APP/release -
           docker push registry.heroku.com/$APP/web
           docker push registry.heroku.com/$APP/release
+      - name: Use the container stack
+        run: |
+          curl -sf -X PATCH https://api.heroku.com/apps/$APP \
+            -H "Authorization: Bearer $HEROKU_API_KEY" \
+            -H "Accept: application/vnd.heroku+json; version=3" \
+            -H "Content-Type: application/json" \
+            -d '{"build_stack":"container"}' > /dev/null
       - name: Release
         run: |
           WEB_ID=$(docker inspect registry.heroku.com/$APP/web --format '{{.Id}}')
@@ -38,3 +46,10 @@ jobs:
             -H "Accept: application/vnd.heroku+json; version=3.docker-releases" \
             -H "Content-Type: application/json" \
             -d "{\"updates\":[{\"type\":\"web\",\"docker_image\":\"$WEB_ID\"},{\"type\":\"release\",\"docker_image\":\"$RELEASE_ID\"}]}"
+      - name: Run one Basic web dyno
+        run: |
+          curl -sf -X PATCH https://api.heroku.com/apps/$APP/formation/web \
+            -H "Authorization: Bearer $HEROKU_API_KEY" \
+            -H "Accept: application/vnd.heroku+json; version=3" \
+            -H "Content-Type: application/json" \
+            -d '{"quantity":1,"size":"basic"}' > /dev/null
