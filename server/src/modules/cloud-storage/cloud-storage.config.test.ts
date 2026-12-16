@@ -20,6 +20,11 @@ describe('readCloudStorageConfig', () => {
     expect(config.keyPrefix).toBe('bookorbit/');
   });
 
+  it('always writes inside its own prefix, since the Library app uses books/ at the bucket root', () => {
+    expect(readCloudStorageConfig({ STORAGE_DRIVER: 's3' }).keyPrefix).toBe('bookorbit/');
+    expect(readCloudStorageConfig({ STORAGE_DRIVER: 's3', S3_KEY_PREFIX: ' / ' }).keyPrefix).toBe('bookorbit/');
+  });
+
   it('accepts the Library app and Bucketeer variable names', () => {
     expect(readCloudStorageConfig({ S3_BUCKET: 'lib', S3_ENDPOINT_URL: 'https://r2.example' }).s3).toMatchObject({
       bucket: 'lib',

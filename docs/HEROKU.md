@@ -20,7 +20,7 @@ Cloud mode is turned on by `STORAGE_DRIVER=s3`. With it unset, BookOrbit behaves
 | Kobo, OPDS, KOReader, send to e-reader | The file is fetched into the cache, then served or converted as usual.                                                                                                                                                                                                                                             |
 | Delete a book                          | Upstream deletes the rows; a sweep every 6 hours deletes the S3 objects whose rows are gone.                                                                                                                                                                                                                       |
 
-Object keys, under the optional `S3_KEY_PREFIX`:
+Object keys, under `S3_KEY_PREFIX` (default `bookorbit/`):
 
 ```
 books/<bookId>/<bookFilePublicId>/<file name>   book files
@@ -33,9 +33,25 @@ inbox/<libraryId>/...                           books waiting to be imported
 
 ## 1. Create the S3 bucket
 
+### Already running the Library app? Reuse its bucket
+
+If you already have an S3 bucket for the Library app, skip creating a new bucket and IAM user. Copy the Library app's S3 config vars to the BookOrbit app exactly as they are. BookOrbit reads the same names:
+
+```sh
+heroku config -s -a your-library-app | grep -E '^(S3_|AWS_|BUCKETEER_)' | tr -d "'" \
+  | xargs heroku config:set S3_KEY_PREFIX=bookorbit/ -a your-app
+```
+
+- `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION` work unchanged. So do `S3_ENDPOINT_URL` (only for a non-AWS store) and Bucketeer's `BUCKETEER_*` variables.
+- Add `S3_KEY_PREFIX=bookorbit/`. BookOrbit keeps its own files under that folder, apart from the Library app's. It defaults to `bookorbit/` even if you leave it out, because the Library app already uses `books/` at the top of the bucket.
+- The IAM permission changes in step 3 and in section 4 are only needed if you give BookOrbit a different AWS user. If BookOrbit uses the Library app's keys, they already reach that bucket.
+- To use the Library app's books without copying them, see [Use books already in the bucket](#use-books-already-in-the-bucket-for-example-the-library-apps-folder).
+
+### New bucket
+
 1. Create a bucket in the region you will use, with **Block all public access** turned on. Turning on **Versioning** is recommended, so a deleted book can be recovered.
-2. If you share a bucket with the Library app, pick a prefix such as `bookorbit/` and set `S3_KEY_PREFIX` to it.
-3. Create an IAM user for the app with this policy (replace `your-bucket`, and `bookorbit/` if you use another prefix or none):
+2. Set `S3_KEY_PREFIX` to the folder BookOrbit should use inside the bucket (default `bookorbit/`).
+3. Create an IAM user for the app with this policy (replace `your-bucket`, and `bookorbit/` if you use another prefix):
 
 ```json
 {
@@ -152,7 +168,7 @@ You can also drop files into `inbox/<libraryId>/` with the S3 console or any S3 
 
 ### Use books already in the bucket (for example the Library app's folder)
 
-Books that are already in the same bucket don't need copying. In the library folder picker, open `s3-bucket`: it shows the bucket's folders, one level at a time. Pick the folder that holds the books as the library's folder (for example `/tmp/bookorbit/libraries/s3-bucket/ircbooks`). Creating the library, and every **Scan** after that, imports the books in that folder:
+Books that are already in the same bucket don't need copying. In the library folder picker, open `s3-bucket`: it shows the bucket's folders, one level at a time. Pick the folder that holds the books as the library's folder (the Library app keeps downloads in `books`, so for example `/tmp/bookorbit/libraries/s3-bucket/books`). Creating the library, and every **Scan** after that, imports the books in that folder:
 
 - Each book is linked where it is. BookOrbit records the existing key and makes no copy.
 - BookOrbit never deletes or overwrites those files. Deleting a book removes only BookOrbit's record. If BookOrbit changes a book's file (for example renaming, or writing metadata or a cover into it), the changed file is saved under BookOrbit's own prefix and the original stays as it was.
@@ -166,7 +182,7 @@ The IAM user needs read access to that folder too. Add its prefix to the `s3:Lis
 {
   "Effect": "Allow",
   "Action": ["s3:GetObject"],
-  "Resource": "arn:aws:s3:::your-bucket/ircbooks/*"
+  "Resource": "arn:aws:s3:::your-bucket/books/*"
 }
 ```
 

@@ -34,9 +34,11 @@ function positiveInt(value: string | undefined, fallback: number): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+// Never empty: the Library app keeps its books under books/ at the bucket root, the same name as
+// BookOrbit's own folder, so BookOrbit always writes inside a prefix of its own.
 function normalizePrefix(value: string | undefined): string {
   const trimmed = (value ?? '').trim().replace(/^\/+|\/+$/g, '');
-  return trimmed ? `${trimmed}/` : '';
+  return `${trimmed || 'bookorbit'}/`;
 }
 
 function firstSet(...values: (string | undefined)[]): string | undefined {
