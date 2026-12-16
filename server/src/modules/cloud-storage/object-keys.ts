@@ -69,3 +69,17 @@ const CONTENT_TYPES: Record<string, string> = {
 export function contentTypeFor(filename: string): string {
   return CONTENT_TYPES[extname(filename).toLowerCase()] ?? 'application/octet-stream';
 }
+
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+
+/** A key whose file BookOrbit can import as a book: a known book or audio format, not an image. */
+export function isImportableBookKey(key: string): boolean {
+  const ext = extname(key).toLowerCase();
+  return ext in CONTENT_TYPES && !IMAGE_EXTENSIONS.has(ext);
+}
+
+/** True for keys BookOrbit itself writes (book files, app data, inbox), which a bucket folder import must skip. */
+export function isOwnKey(prefix: string, key: string): boolean {
+  if (prefix) return key.startsWith(prefix);
+  return key.startsWith('books/') || key.startsWith('appdata/') || key.startsWith('inbox/');
+}

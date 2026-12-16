@@ -150,6 +150,26 @@ pnpm cloud:push --library 1 --source /path/to/books --concurrency 4 \
 
 You can also drop files into `inbox/<libraryId>/` with the S3 console or any S3 tool, then press **Scan** on the library.
 
+### Use books already in the bucket (for example the Library app's folder)
+
+Books that are already in the same bucket don't need copying. In the library folder picker, open `s3-bucket`: it shows the bucket's folders, one level at a time. Pick the folder that holds the books as the library's folder (for example `/tmp/bookorbit/libraries/s3-bucket/ircbooks`). Creating the library, and every **Scan** after that, imports the books in that folder:
+
+- Each book is linked where it is. BookOrbit records the existing key and makes no copy.
+- BookOrbit never deletes or overwrites those files. Deleting a book removes only BookOrbit's record. If BookOrbit changes a book's file (for example renaming, or writing metadata or a cover into it), the changed file is saved under BookOrbit's own prefix and the original stays as it was.
+- Only book and audio formats are imported; images and other files are skipped. Each file is tracked in `cloud_inbox_items`, so a re-scan only imports new files, and a book you deleted is not imported again.
+- If the other app moves or deletes a file, BookOrbit can no longer open that book.
+- BookOrbit's own prefix is hidden from the picker.
+
+The IAM user needs read access to that folder too. Add its prefix to the `s3:ListBucket` condition and add a read-only statement:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["s3:GetObject"],
+  "Resource": "arn:aws:s3:::your-bucket/ircbooks/*"
+}
+```
+
 ## Features that are off in cloud mode
 
 These need a persistent local disk and are switched off when `STORAGE_DRIVER=s3`:

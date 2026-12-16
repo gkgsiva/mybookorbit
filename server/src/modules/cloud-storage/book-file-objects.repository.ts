@@ -129,6 +129,14 @@ export class BookFileObjectsRepository {
     return rows.map((row) => row.path);
   }
 
+  async libraryFolderPathsFor(libraryId: number): Promise<string[]> {
+    const rows = await this.db
+      .select({ path: schema.libraryFolders.path })
+      .from(schema.libraryFolders)
+      .where(eq(schema.libraryFolders.libraryId, libraryId));
+    return rows.map((row) => row.path);
+  }
+
   async firstActiveSuperuserId(): Promise<number | null> {
     const [row] = await this.db
       .select({ id: schema.users.id })

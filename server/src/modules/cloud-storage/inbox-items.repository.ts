@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
@@ -23,6 +23,20 @@ export class InboxItemsRepository {
       .where(and(eq(inboxItems.objectKey, objectKey), eq(inboxItems.etag, etag)))
       .limit(1);
     return row;
+  }
+
+  /** Keys (as "key etag") of object versions that need no further attempt: imported, duplicate or out of retries. */
+  async settledVersions(objectKeys: string[], maxAttempts: number): Promise<Set<string>> {
+    if (objectKeys.length === 0) return new Set();
+    const rows = await this.db
+      .select({ objectKey: inboxItems.objectKey, etag: inboxItems.etag, status: inboxItems.status, attempts: inboxItems.attempts })
+      .from(inboxItems)
+      .where(inArray(inboxItems.objectKey, objectKeys));
+    return new Set(
+      rows
+        .filter((row) => row.status === 'imported' || row.status === 'duplicate' || (row.status === 'failed' && row.attempts >= maxAttempts))
+        .map((row) => `${row.objectKey} ${row.etag}`),
+    );
   }
 
   async markProcessing(id: number): Promise<void> {

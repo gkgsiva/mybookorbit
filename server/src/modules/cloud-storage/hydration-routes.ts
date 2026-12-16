@@ -14,6 +14,8 @@ export interface HydrationRule {
   fileQuery?: string;
   /** App data folder to fetch, built from route params and the signed-in user. */
   appDataDir?: (params: Record<string, string>, userId: number | null) => string | null;
+  /** Query param holding a folder the library folder picker opens: bucket folders under the mount are mirrored first. */
+  folderQuery?: string;
 }
 
 const authorDir = (param: string) => (params: Record<string, string>) => (/^\d+$/.test(params[param] ?? '') ? `authors/${params[param]}` : null);
@@ -21,6 +23,8 @@ const userDir = (params: Record<string, string>) => (/^\d+$/.test(params.id ?? '
 const currentUserDir = (_params: Record<string, string>, userId: number | null) => (userId ? `users/${userId}` : null);
 
 export const HYDRATION_RULES: Record<string, HydrationRule> = {
+  'GET /path': { folderQuery: 'path' },
+  'GET /path/listing': { folderQuery: 'path' },
   'GET /books/files/:fileId/audioless-epub/download': { fileParam: 'fileId' },
   'GET /books/:id/metadata-from-file': { bookParam: 'id' },
   'POST /books/:id/re-extract-cover': { bookParam: 'id' },

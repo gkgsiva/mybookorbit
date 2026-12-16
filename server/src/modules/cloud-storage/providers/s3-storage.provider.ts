@@ -114,6 +114,22 @@ export class S3StorageProvider implements StorageProvider {
     };
   }
 
+  async listFolders(prefix: string, maxFolders: number): Promise<string[]> {
+    const folders: string[] = [];
+    let token: string | undefined;
+    do {
+      const res = await this.client.send(
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, Delimiter: '/', ContinuationToken: token, MaxKeys: 1000 }),
+      );
+      for (const common of res.CommonPrefixes ?? []) {
+        const name = common.Prefix?.slice(prefix.length).replace(/\/$/, '');
+        if (name) folders.push(name);
+      }
+      token = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (token && folders.length < maxFolders);
+    return folders.slice(0, maxFolders);
+  }
+
   async presignGet(key: string, options: PresignGetOptions): Promise<string> {
     const command = new GetObjectCommand({
       Bucket: this.bucket,

@@ -85,6 +85,19 @@ export class FilesystemStorageProvider implements StorageProvider {
     return { objects, nextToken: last && matching.at(-1) !== last ? last : null };
   }
 
+  async listFolders(prefix: string, maxFolders: number): Promise<string[]> {
+    try {
+      const entries = await readdir(prefix ? this.pathFor(prefix.replace(/\/$/, '')) : this.root, { withFileTypes: true });
+      return entries
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort()
+        .slice(0, maxFolders);
+    } catch {
+      return [];
+    }
+  }
+
   /** No URL to hand out: responses are streamed through the app instead. */
   presignGet(): Promise<null> {
     return Promise.resolve(null);

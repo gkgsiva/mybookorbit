@@ -5,6 +5,7 @@ import { from, Observable, switchMap } from 'rxjs';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { AppDataMirrorService } from './app-data-mirror.service';
 import { BookFileSyncService } from './book-file-sync.service';
+import { BucketMountService } from './bucket-mount.service';
 import { CloudStorageSettings } from './cloud-storage.settings';
 import { hydrationRuleFor, type HydrationRule } from './hydration-routes';
 
@@ -22,6 +23,7 @@ export class CloudHydrationInterceptor implements NestInterceptor {
     private readonly settings: CloudStorageSettings,
     private readonly bookFiles: BookFileSyncService,
     private readonly appData: AppDataMirrorService,
+    private readonly bucketMount: BucketMountService,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -42,6 +44,8 @@ export class CloudHydrationInterceptor implements NestInterceptor {
       else if (bookId) await this.bookFiles.ensureBookLocal(bookId, { includeAudio: rule.includeAudio });
       const dir = rule.appDataDir?.(params, request.user?.id ?? null);
       if (dir) await this.appData.hydrateRelativeDir(dir);
+      const folder = rule.folderQuery ? query[rule.folderQuery] : undefined;
+      if (typeof folder === 'string' && folder.trim()) await this.bucketMount.mirror(folder.trim());
     } catch (err) {
       // The handler still runs: it reports a missing file the way it always has.
       this.logger.warn(

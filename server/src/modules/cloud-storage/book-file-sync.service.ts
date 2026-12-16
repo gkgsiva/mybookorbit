@@ -9,8 +9,8 @@ import { BookFileObjectsRepository, type CloudBookFileRow } from './book-file-ob
 import { CloudStorageSettings } from './cloud-storage.settings';
 import { sha256OfFile, statOrNull, walkFiles, type WalkedFile } from './fs-walk';
 import { LocalCacheService } from './local-cache.service';
-import { bookFileKey, contentTypeFor } from './object-keys';
-import { STORAGE_PROVIDER, type ByteRange, type StorageProvider } from './providers/storage-provider';
+import { bookFileKey, contentTypeFor, isOwnKey } from './object-keys';
+import { STORAGE_PROVIDER, type ByteRange, type StorageProvider, type StoredObject } from './providers/storage-provider';
 import { SingleFlight } from './single-flight';
 
 const AUDIO_FORMATS = new Set(['mp3', 'm4a', 'm4b', 'ogg', 'opus', 'flac', 'aac', 'wav']);
@@ -176,7 +176,10 @@ export class BookFileSyncService {
     this.logger.log(`[${event}] [start] bookFileId=${row.id} bookId=${row.bookId} sizeBytes=${size} replace=${!!existing} - uploading book file`);
     try {
       const sha256 = await sha256OfFile(path);
-      const key = existing?.objectKey ?? bookFileKey(this.settings.config.keyPrefix, row.bookId, row.publicId, basename(path));
+      // A file linked in place from another app's folder is never overwritten: a changed copy gets its own key.
+      const keyPrefix = this.settings.config.keyPrefix;
+      const key =
+        existing && isOwnKey(keyPrefix, existing.objectKey) ? existing.objectKey : bookFileKey(keyPrefix, row.bookId, row.publicId, basename(path));
       const contentType = contentTypeFor(path);
       const stored = await provider.putFile(key, path, contentType);
       const object = {
@@ -219,7 +222,26 @@ export class BookFileSyncService {
     return uploaded;
   }
 
-  /** Deletes objects whose book file row was deleted upstream. */
+  /** Points a freshly imported book's file at an object that already exists in another app's folder. */
+  async linkBookToObject(bookId: number, object: StoredObject, sha256: string): Promise<boolean> {
+    const [file] = await this.repo.findFilesForBook(bookId);
+    const stats = file ? await statOrNull(file.absolutePath) : null;
+    if (!file || !stats) return false;
+    await this.repo.upsertObject({
+      bookFileId: file.id,
+      objectKey: object.key,
+      sizeBytes: stats.size,
+      sourceMtimeMs: Math.trunc(stats.mtimeMs),
+      sha256,
+      etag: object.etag,
+      contentType: contentTypeFor(object.key),
+      uploadedAt: new Date(),
+    });
+    this.cache.record(file.absolutePath, 'book', stats.size, stats.mtimeMs);
+    return true;
+  }
+
+  /** Deletes objects whose book file row was deleted upstream. Linked objects of other apps are only forgotten. */
   async sweepOrphans(): Promise<number> {
     const provider = this.provider;
     if (!provider) return 0;
@@ -231,7 +253,9 @@ export class BookFileSyncService {
       for (;;) {
         const orphans = await this.repo.findOrphans(after, ORPHAN_PAGE);
         if (orphans.length === 0) break;
-        await provider.delete(orphans.map((o) => o.objectKey));
+        const keyPrefix = this.settings.config.keyPrefix;
+        const owned = orphans.map((o) => o.objectKey).filter((key) => isOwnKey(keyPrefix, key));
+        if (owned.length > 0) await provider.delete(owned);
         await this.repo.deleteObjects(orphans.map((o) => o.bookFileId));
         removed += orphans.length;
         after = orphans.at(-1)!.bookFileId;

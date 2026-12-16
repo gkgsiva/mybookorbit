@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { appDataKey, bookFileKey, contentTypeFor, inboxPrefix, sanitizeKeySegment } from './object-keys';
+import { appDataKey, bookFileKey, contentTypeFor, inboxPrefix, isImportableBookKey, isOwnKey, sanitizeKeySegment } from './object-keys';
 
 describe('object keys', () => {
   it('builds collision-safe book file keys under the prefix', () => {
@@ -27,5 +27,20 @@ describe('object keys', () => {
   it('maps known extensions to content types', () => {
     expect(contentTypeFor('a.M4B')).toBe('audio/mp4');
     expect(contentTypeFor('a.unknown')).toBe('application/octet-stream');
+  });
+
+  it('imports book and audio files from a bucket folder, not images or unknown files', () => {
+    expect(isImportableBookKey('ircbooks/12/Dune.EPUB')).toBe(true);
+    expect(isImportableBookKey('ircbooks/12/part1.m4b')).toBe(true);
+    expect(isImportableBookKey('ircbooks/12/cover.jpg')).toBe(false);
+    expect(isImportableBookKey('ircbooks/12/notes.txt')).toBe(false);
+  });
+
+  it("recognizes BookOrbit's own keys with and without a prefix", () => {
+    expect(isOwnKey('bookorbit/', 'bookorbit/books/1/a/b.epub')).toBe(true);
+    expect(isOwnKey('bookorbit/', 'ircbooks/1/b.epub')).toBe(false);
+    expect(isOwnKey('', 'books/1/a/b.epub')).toBe(true);
+    expect(isOwnKey('', 'inbox/3/b.epub')).toBe(true);
+    expect(isOwnKey('', 'ircbooks/1/b.epub')).toBe(false);
   });
 });

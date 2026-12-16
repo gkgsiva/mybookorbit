@@ -37,5 +37,7 @@ export interface StorageProvider {
   downloadToFile(key: string, destinationPath: string): Promise<StoredObject>;
   delete(keys: string[]): Promise<void>;
   list(prefix: string, continuationToken?: string | null, maxKeys?: number): Promise<ListPage>;
+  /** Names of the folders directly under a prefix ending in "/" (or "" for the bucket root), sorted. */
+  listFolders(prefix: string, maxFolders: number): Promise<string[]>;
   presignGet(key: string, options: PresignGetOptions): Promise<string | null>;
 }

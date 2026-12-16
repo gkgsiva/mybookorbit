@@ -5,6 +5,7 @@ import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { AppDataMirrorService } from './app-data-mirror.service';
 import { BookFileObjectsRepository } from './book-file-objects.repository';
 import { BookFileSyncService } from './book-file-sync.service';
+import { BucketMountService } from './bucket-mount.service';
 import { CloudStorageSettings } from './cloud-storage.settings';
 import { LocalCacheService } from './local-cache.service';
 
@@ -33,6 +34,7 @@ export class CloudSyncService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly bookFiles: BookFileSyncService,
     private readonly appData: AppDataMirrorService,
     private readonly cache: LocalCacheService,
+    private readonly bucketMount: BucketMountService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -44,6 +46,7 @@ export class CloudSyncService implements OnApplicationBootstrap, OnModuleDestroy
       // Library folders are local cache roots in cloud mode; upstream expects them to exist.
       for (const path of await this.repo.libraryFolderPaths()) await mkdir(path, { recursive: true });
       await mkdir(this.settings.config.tmpDir, { recursive: true });
+      await this.bucketMount.mirror(this.bucketMount.mountRoot);
       await this.appData.hydrateEagerRoots();
       this.lastOrphanSweep = Date.now();
       this.timer = setInterval(() => void this.runPass(), this.settings.config.syncIntervalMs);
