@@ -64,7 +64,7 @@ export class AudiobookController {
     const mimeType = AUDIO_MIME_TYPES[asset.format.toLowerCase()] ?? 'application/octet-stream';
     reply.header('Content-Disposition', contentDispositionHeader('inline', basename(asset.path), 'audiobook'));
     reply.type(mimeType);
-    sendFileResponse(reply, asset, { range, ifRange, ifNoneMatch });
+    return sendFileResponse(reply, asset, { range, ifRange, ifNoneMatch });
   }
 
   @ResolvesMergedBook({ params: ['bookId'] })

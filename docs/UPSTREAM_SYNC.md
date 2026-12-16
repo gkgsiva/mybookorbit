@@ -1,0 +1,95 @@
+# Merging a BookOrbit release into this fork
+
+This fork adds Heroku and Amazon S3 support. The fork's code lives in its own files, and upstream files only carry small one-line hooks ("seams"). That keeps upstream merges small.
+
+## Where the fork code lives
+
+| Path                                                                                               | What it is                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server/src/modules/cloud-storage/`                                                                | The whole cloud storage feature: S3 provider, sync loop, local cache, hydration interceptor, inbox sync, status API                                 |
+| `server/src/common/cloud-hooks.ts`                                                                 | The hook registry that upstream code calls. All hooks are no-ops unless cloud storage is enabled                                                    |
+| `server/src/db/cloud-schema/`, `server/src/db/cloud-migrations/`, `server/drizzle.cloud.config.ts` | Fork tables and migrations. They use their own ledger table (`drizzle.__drizzle_migrations_cloud`), so upstream migration numbering never conflicts |
+| `server/src/scripts/cloud/`                                                                        | Heroku release and start scripts, cloud migrations runner, `push-folder` CLI                                                                        |
+| `heroku.yml`, `app.json`, `.env.heroku.example`, `.github/workflows/heroku-container-deploy.yml`   | Deployment                                                                                                                                          |
+| `scripts/cloud/`                                                                                   | The seam audit script and its reviewed-routes baseline                                                                                              |
+| `docs/HEROKU.md`, `docs/UPSTREAM_SYNC.md`                                                          | Docs                                                                                                                                                |
+
+Upstream never touches these paths, so they merge cleanly.
+
+## The seams in upstream files
+
+These are the only edits to upstream files. `node scripts/cloud/audit-fs-coupling.mjs` checks that each one is still present.
+
+| File                                                              | Seam                                                                                                                            |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `server/src/app.module.ts`                                        | `CloudStorageModule` in the imports list                                                                                        |
+| `server/src/common/utils/file-range-response.utils.ts`            | `sendFileResponse` tries `cloudHooks.respondWithBookFile` first, then falls back to `sendLocalFileResponse` (the original body) |
+| `server/src/modules/book/book.service.ts`                         | `getFileInfo` asks `cloudHooks.describeBookFile` before `stat`                                                                  |
+| `server/src/modules/book/book.controller.ts`                      | `return sendFileResponse(...)` in `serve`, `await sendFileResponse(...)` in `download`                                          |
+| `server/src/modules/audiobook/audiobook.controller.ts`            | `return sendFileResponse(...)`                                                                                                  |
+| `server/src/modules/scanner/scanner.service.ts`                   | `runScan` calls `cloudHooks.syncLibrary` and skips the folder walk when it returns totals                                       |
+| `server/src/modules/scanner/file-watcher.service.ts`              | `startWatcher` returns early when `cloudHooks.enabled()`                                                                        |
+| `server/src/modules/book-dock/book-dock-watcher.service.ts`       | `onApplicationBootstrap` returns early when `cloudHooks.enabled()`                                                              |
+| `server/src/modules/book-cover-store/book-cover-store.service.ts` | `cloudHooks.hydrateAppDataDir(...)` in `resolve` and `requireContext`                                                           |
+| `server/src/config/config.ts`, `server/src/db/db.module.ts`       | `DATABASE_POOL_MAX` sets the pool size (default 20, same as upstream)                                                           |
+| `Dockerfile`                                                      | Copies `cloud-migrations` into `/deploy/cloud-migrations`                                                                       |
+| `README.md`, `server/.env.example`                                | A short section and a commented block pointing to the cloud docs                                                                |
+| `server/package.json`, `pnpm-lock.yaml`                           | AWS SDK dependencies and three `cloud:*` scripts                                                                                |
+
+## Merge steps
+
+1. Add upstream once:
+
+   ```bash
+   git remote add upstream https://github.com/bookorbit/bookorbit.git
+   ```
+
+2. Fetch and merge the release on a branch:
+
+   ```bash
+   git fetch upstream --tags
+   git checkout -b sync-upstream-vX.Y.Z main
+   git merge vX.Y.Z   # or upstream/main
+   ```
+
+3. Resolve conflicts:
+   - In a seam file, take upstream's version and re-apply the one-line seam from the table above.
+   - If upstream renamed or moved the function a seam lived in, put the hook at the equivalent spot.
+   - For `pnpm-lock.yaml`, take upstream's file and run `pnpm install` to re-add the AWS SDK packages.
+   - For `server/package.json`, keep both sides' dependencies and scripts.
+
+4. Check the seams and new routes:
+
+   ```bash
+   node scripts/cloud/audit-fs-coupling.mjs
+   ```
+
+   It fails if a seam disappeared. It also lists new routes that take a book or file id and are neither in the hydration table nor in `scripts/cloud/reviewed-routes.txt`. For each one, read the handler:
+   - If it reads a book file from disk (not through `sendFileResponse`), add a rule to `HYDRATION_RULES` in `server/src/modules/cloud-storage/hydration-routes.ts`.
+   - If it reads a folder under the app data path (covers, author images, avatars, fonts), add a rule with `appDataDir`.
+   - If it only touches the database, it needs nothing.
+
+   Once every listed route is handled, refresh the baseline:
+
+   ```bash
+   node scripts/cloud/audit-fs-coupling.mjs --write-baseline
+   ```
+
+5. Check for new app data folders. If upstream added a new folder under `APP_DATA_PATH` that must survive a restart, add it to `MIRRORED_APP_DATA_ROOTS` in `app-data-mirror.service.ts`.
+
+6. Verify:
+
+   ```bash
+   pnpm install
+   cd server && npx tsc --noEmit -p tsconfig.build.json
+   npx vitest run src/modules/cloud-storage src/common
+   cd .. && pnpm verify
+   ```
+
+7. Deploy to a staging app first if you have one. The release phase runs upstream migrations, then the fork's cloud migrations.
+
+## How the hooks work
+
+`server/src/common/cloud-hooks.ts` exports a `cloudHooks` object whose methods are no-ops by default. When `STORAGE_DRIVER` is `s3` or `filesystem`, `CloudHooksRegistrar` (in the cloud-storage module) registers the real implementations at startup. Upstream code calls `cloudHooks.*` directly, so no upstream constructor changes and no new providers need wiring in upstream modules. With `STORAGE_DRIVER` unset, the app behaves exactly like upstream.
+
+Routes that read book files from disk are handled by a global interceptor, not by edits to each handler. The interceptor looks up the matched route in `HYDRATION_RULES` and downloads the needed files from S3 into the local cache before the handler runs. This is why new upstream routes need a quick review after each merge.

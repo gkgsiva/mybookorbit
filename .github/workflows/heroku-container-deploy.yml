@@ -1,0 +1,40 @@
+# Fallback deploy for when Heroku's own heroku.yml build cannot build the Dockerfile.
+# Builds the image here, pushes web and release images to the Heroku Container Registry and
+# releases them. Needs repository secrets HEROKU_API_KEY and HEROKU_APP_NAME. Runs only by hand.
+name: Deploy to Heroku (container registry)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+      APP: ${{ secrets.HEROKU_APP_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to the Heroku registry
+        run: echo "$HEROKU_API_KEY" | docker login --username=_ --password-stdin registry.heroku.com
+      - name: Build the BookOrbit image
+        run: docker buildx build --platform linux/amd64 --build-arg APP_VERSION=${GITHUB_SHA::7} -t bookorbit:base --load .
+      # Registry releases run the image CMD, so the Heroku start and release commands are baked in.
+      - name: Build and push web and release images
+        run: |
+          printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-start.js"]\n' | docker build -t registry.heroku.com/$APP/web -
+          printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-release.js"]\n' | docker build -t registry.heroku.com/$APP/release -
+          docker push registry.heroku.com/$APP/web
+          docker push registry.heroku.com/$APP/release
+      - name: Release
+        run: |
+          WEB_ID=$(docker inspect registry.heroku.com/$APP/web --format '{{.Id}}')
+          RELEASE_ID=$(docker inspect registry.heroku.com/$APP/release --format '{{.Id}}')
+          curl -sf -X PATCH https://api.heroku.com/apps/$APP/formation \
+            -H "Authorization: Bearer $HEROKU_API_KEY" \
+            -H "Accept: application/vnd.heroku+json; version=3.docker-releases" \
+            -H "Content-Type: application/json" \
+            -d "{\"updates\":[{\"type\":\"web\",\"docker_image\":\"$WEB_ID\"},{\"type\":\"release\",\"docker_image\":\"$RELEASE_ID\"}]}"

@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797431809885,
+      "tag": "0000_cloud_storage",
+      "breakpoints": true
+    }
+  ]
+}

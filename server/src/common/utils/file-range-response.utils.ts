@@ -2,8 +2,22 @@ import { createReadStream } from 'node:fs';
 import type { FastifyReply } from 'fastify';
 
 import { fileValidators, planFileResponse, type FileConditionalHeaders } from './file-range.utils';
+import { cloudHooks } from '../cloud-hooks';
 
 export function sendFileResponse(
+  reply: FastifyReply,
+  file: { id: number; path: string; size: number; mtimeMs: number },
+  conditionalHeaders: FileConditionalHeaders,
+): void | Promise<void> {
+  if (cloudHooks.enabled()) {
+    return cloudHooks.respondWithBookFile(reply, file, conditionalHeaders).then((handled) => {
+      if (!handled) sendLocalFileResponse(reply, file, conditionalHeaders);
+    });
+  }
+  sendLocalFileResponse(reply, file, conditionalHeaders);
+}
+
+function sendLocalFileResponse(
   reply: FastifyReply,
   file: { id: number; path: string; size: number; mtimeMs: number },
   conditionalHeaders: FileConditionalHeaders,

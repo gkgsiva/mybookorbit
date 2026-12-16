@@ -96,6 +96,10 @@ For the full installation guide including reverse proxy setup, host file permiss
 
 Keep application data, PostgreSQL, and writable paths on local storage. SMB/CIFS and NFS book libraries are supported when the share is mounted read-only and **Read-only library** is enabled in BookOrbit. Use a read-only bind mount in Docker as well. See the [storage guide](docs/STORAGE.md) for setup and scanning.
 
+### Heroku and Amazon S3
+
+This fork can also run on Heroku with book files, covers and avatars in an S3 bucket and the catalog in Heroku Postgres. See the [Heroku and S3 guide](docs/HEROKU.md).
+
 <a id="bookorbit-mobile-apps"></a>
 <a id="bookorbit-for-iphone-and-apple-watch"></a>
 <a id="bookorbit-for-android"></a>

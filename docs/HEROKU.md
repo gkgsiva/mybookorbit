@@ -1,0 +1,171 @@
+# Running BookOrbit on Heroku with Amazon S3
+
+This fork can run BookOrbit on Heroku. Heroku dynos have an ephemeral filesystem, so in cloud mode:
+
+- **Book files** live in an S3 bucket. PostgreSQL stores each file's object key in `cloud_book_file_objects`.
+- **Covers, author photos, avatars, fonts and icons** are mirrored to the same bucket under `appdata/`, in the same layout as `APP_DATA_PATH`.
+- **The catalog** (books, metadata, series, collections, shelves, smart scopes, reading progress, sessions) is in Heroku Postgres, as it always is in BookOrbit. Library views and search read only from Postgres and never list the bucket.
+- **Local disk is only a cache.** When a reader, a device download or a metadata read needs a file, the dyno fetches it into `/tmp`. Local writes are pushed to the bucket within about 30 seconds, and the oldest cached files are evicted once `CACHE_MAX_BYTES` is reached.
+
+Cloud mode is turned on by `STORAGE_DRIVER=s3`. With it unset, BookOrbit behaves exactly like upstream.
+
+## How files move
+
+| Action                                 | What happens                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Upload in the web app                  | The upload goes to `/tmp`, through BookOrbit's normal import (naming pattern, metadata, cover), then the book file and covers are pushed to S3.                                                                                                                                                                    |
+| Import from the bucket inbox           | Files under `inbox/<libraryId>/` are imported when you press **Scan** on the library, or when its scheduled scan runs. Each object is downloaded to `/tmp`, imported the same way as an upload, pushed to S3, then removed from the inbox. Files whose bytes are already in the library are skipped as duplicates. |
+| Read in the browser                    | EPUB, CBZ and DjVu readers fetch the file into the cache first. PDFs and audiobooks stream byte ranges from S3 through the app.                                                                                                                                                                                    |
+| Download a file                        | The app answers with a redirect to a pre-signed S3 URL that lives 5 minutes (`S3_PRESIGN_TTL_SECONDS`).                                                                                                                                                                                                            |
+| Kobo, OPDS, KOReader, send to e-reader | The file is fetched into the cache, then served or converted as usual.                                                                                                                                                                                                                                             |
+| Delete a book                          | Upstream deletes the rows; a sweep every 6 hours deletes the S3 objects whose rows are gone.                                                                                                                                                                                                                       |
+
+Object keys, under the optional `S3_KEY_PREFIX`:
+
+```
+books/<bookId>/<bookFilePublicId>/<file name>   book files
+appdata/covers/<bookId>/<medium>/...            cover, display and thumbnail images
+appdata/authors/<authorId>/...                  author photos
+appdata/users/<userId>/...                      avatars and personal fonts
+appdata/fonts/..., appdata/icons/...            server fonts and custom icons
+inbox/<libraryId>/...                           books waiting to be imported
+```
+
+## 1. Create the S3 bucket
+
+1. Create a bucket in the region you will use, with **Block all public access** turned on. Turning on **Versioning** is recommended, so a deleted book can be recovered.
+2. If you share a bucket with the Library app, pick a prefix such as `bookorbit/` and set `S3_KEY_PREFIX` to it.
+3. Create an IAM user for the app with this policy (replace `your-bucket`, and `bookorbit/` if you use another prefix or none):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
+      "Resource": "arn:aws:s3:::your-bucket",
+      "Condition": { "StringLike": { "s3:prefix": ["bookorbit/*"] } }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
+      ],
+      "Resource": "arn:aws:s3:::your-bucket/bookorbit/*"
+    }
+  ]
+}
+```
+
+4. Add a CORS rule so browsers can follow download redirects (and so pre-signed reader URLs can be used later):
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://your-app.herokuapp.com"],
+    "AllowedMethods": ["GET", "HEAD"],
+    "AllowedHeaders": ["Range", "Content-Type"],
+    "ExposeHeaders": [
+      "ETag",
+      "Content-Range",
+      "Accept-Ranges",
+      "Content-Length"
+    ],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+5. Add a lifecycle rule that aborts incomplete multipart uploads after 1 day. Do not expire `inbox/`: it holds books still waiting to be imported.
+
+Any S3-compatible store works too (Cloudflare R2, Backblaze B2, MinIO): set `S3_ENDPOINT`, and `S3_FORCE_PATH_STYLE=true` if the store needs it.
+
+## 2. Create the Heroku app
+
+The app runs on Heroku's container stack and builds the same `Dockerfile` as the Docker image, so poppler, ffmpeg, djvulibre and kepubify are all present. `heroku.yml` defines the processes:
+
+- `release`: runs BookOrbit's migrations, then the cloud storage migrations.
+- `web`: starts the server on `$PORT`.
+
+```sh
+heroku create your-app
+heroku stack:set container -a your-app
+heroku addons:create heroku-postgresql:essential-1 -a your-app
+
+heroku config:set -a your-app \
+  APP_URL=https://your-app.herokuapp.com \
+  JWT_SECRET="$(openssl rand -hex 32)" \
+  SETUP_BOOTSTRAP_TOKEN="$(openssl rand -hex 32)" \
+  DATABASE_SSL=no-verify \
+  DATABASE_POOL_MAX=10 \
+  STORAGE_DRIVER=s3 \
+  S3_BUCKET_NAME=your-bucket \
+  S3_KEY_PREFIX=bookorbit/ \
+  AWS_ACCESS_KEY_ID=AKIA... \
+  AWS_SECRET_ACCESS_KEY=... \
+  AWS_REGION=eu-west-1 \
+  NODE_MAX_OLD_SPACE_SIZE=768
+
+git push heroku main
+heroku ps:scale web=1:standard-2x -a your-app
+```
+
+Every config var is described in [`.env.heroku.example`](../.env.heroku.example). `app.json` holds the same settings for a Heroku Button or review apps.
+
+Choosing plans:
+
+- **Dyno:** Standard-2X (1 GB) is recommended; cover processing and EPUB parsing need the memory. On a Basic dyno (512 MB) set `NODE_MAX_OLD_SPACE_SIZE=384`.
+- **Postgres:** Essential-0 has 1 GB of storage, which a library of tens of thousands of books outgrows. Essential-1 (10 GB) or Essential-2 (32 GB) are better starting points. Essential-0 and Essential-1 allow 20 connections, which is why `DATABASE_POOL_MAX=10` leaves room for the release phase ([plan limits](https://devcenter.heroku.com/articles/postgres-essential-tier)).
+- **One web dyno.** BookOrbit runs its schedulers and live-update sockets in the web process. A second web dyno would run every scheduled job twice.
+
+If Heroku's builder cannot build the Dockerfile, use the **Deploy to Heroku (container registry)** GitHub Action instead. It builds the image on GitHub and releases it to the app. Add the `HEROKU_API_KEY` and `HEROKU_APP_NAME` repository secrets, then start it from the Actions tab.
+
+## 3. First run
+
+1. Open the app. The setup page asks for the `SETUP_BOOTSTRAP_TOKEN` and creates the first admin account.
+2. Create a library. For its folder, use a path under `/tmp/bookorbit/libraries/`, for example `/tmp/bookorbit/libraries/main`. The folder is only the dyno's cache location; the books themselves are in S3.
+3. Check `GET /api/v1/cloud-storage/status` (admins with Manage libraries). It shows the bucket, stored files and bytes, files not yet uploaded, cache use and inbox counts.
+
+## 4. Bring over an existing library
+
+Run the bootstrap CLI on the machine that has your books. It uploads them to the library's inbox in the bucket, then asks the server to import them:
+
+```sh
+cd server
+export S3_BUCKET_NAME=your-bucket S3_KEY_PREFIX=bookorbit/ AWS_REGION=eu-west-1 \
+       AWS_ACCESS_KEY_ID=AKIA... AWS_SECRET_ACCESS_KEY=...
+pnpm cloud:push --library 1 --source /path/to/books --concurrency 4 \
+  --trigger-url https://your-app.herokuapp.com --api-key bok_...
+```
+
+- Create the API key in BookOrbit under **Settings > API keys** with write access and the **Manage libraries** permission.
+- `--dry-run` lists what would be uploaded. Files already in the inbox with the same size are skipped, so the command can be re-run after an interruption.
+- The import runs on the dyno, `INGEST_CONCURRENCY` books at a time (default 2), and shows as a scan in the library. It records every object in `cloud_inbox_items`, so a dyno restart resumes where it stopped. Files that fail three times are left in the inbox and listed in the status counts.
+- Each file is imported as one upload. Single-file audiobooks (M4B) import cleanly; a folder of MP3 chapters imports as separate files, so merge those into M4B first or add them to the book afterwards.
+
+You can also drop files into `inbox/<libraryId>/` with the S3 console or any S3 tool, then press **Scan** on the library.
+
+## Features that are off in cloud mode
+
+These need a persistent local disk and are switched off when `STORAGE_DRIVER=s3`:
+
+- **Folder watching and folder scans.** Scan imports the bucket inbox instead.
+- **Library Dock drop folder.** Use the inbox instead.
+- **Download-client fulfilment of book requests**, which hardlinks finished downloads into the library.
+- **Read-aloud generation**, which needs the separate worker service.
+- **Installing indexer plugins**, which are written to local disk.
+
+Metadata write-back, file renames and chapter edits still work: they change the cached copy, which is pushed to S3 on the next sync pass. Run `POST /api/v1/cloud-storage/flush` before a planned restart to push pending changes right away. On a normal shutdown the app also flushes once.
+
+## Try cloud mode locally
+
+Set `STORAGE_DRIVER=filesystem` and `STORAGE_FILESYSTEM_ROOT=../local/object-store` in `server/.env`. Cloud mode then uses a local folder as the bucket, so the whole flow can be tested without AWS. Run `pnpm cloud:migrate` once after `pnpm db:migrate`.
+
+## Merging a new BookOrbit release
+
+See [UPSTREAM_SYNC.md](UPSTREAM_SYNC.md).
