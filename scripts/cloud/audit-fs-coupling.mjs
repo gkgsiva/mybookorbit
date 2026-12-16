@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// Run after merging a BookOrbit release: node scripts/cloud/audit-fs-coupling.mjs
+// 1. Fails if a cloud-storage seam disappeared from an upstream file during the merge.
+// 2. Lists routes that take a book or file id and are not in the hydration table, for review.
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const root = new URL("../../", import.meta.url).pathname;
+const src = join(root, "server/src");
+
+const SEAMS = [
+  ["server/src/app.module.ts", "CloudStorageModule"],
+  ["server/src/common/utils/file-range-response.utils.ts", "cloudHooks.respondWithBookFile"],
+  ["server/src/modules/book/book.service.ts", "cloudHooks.describeBookFile"],
+  ["server/src/modules/book/book.controller.ts", "return sendFileResponse("],
+  ["server/src/modules/book/book.controller.ts", "await sendFileResponse("],
+  ["server/src/modules/audiobook/audiobook.controller.ts", "return sendFileResponse("],
+  ["server/src/modules/scanner/scanner.service.ts", "cloudHooks.syncLibrary"],
+  ["server/src/modules/scanner/file-watcher.service.ts", "cloudHooks.enabled()"],
+  ["server/src/modules/book-dock/book-dock-watcher.service.ts", "cloudHooks.enabled()"],
+  ["server/src/modules/book-cover-store/book-cover-store.service.ts", "cloudHooks.hydrateAppDataDir"],
+  ["Dockerfile", "/deploy/cloud-migrations"],
+  ["server/src/db/db.module.ts", "config.get<number>('db.poolMax')"],
+  ["server/src/config/config.ts", "DATABASE_POOL_MAX"],
+];
+
+let failed = false;
+for (const [file, needle] of SEAMS) {
+  const text = readFileSync(join(root, file), "utf8");
+  if (!text.includes(needle)) {
+    console.error(`MISSING SEAM  ${file}: expected "${needle}"`);
+    failed = true;
+  }
+}
+if (!failed) console.log(`All ${SEAMS.length} cloud-storage seams present.`);
+
+const rulesText = readFileSync(join(src, "modules/cloud-storage/hydration-routes.ts"), "utf8");
+const covered = new Set([...rulesText.matchAll(/'((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)].map((m) => m[1]));
+
+// Routes already checked: they stream through sendFileResponse or only touch the database.
+// Regenerate after a review with: node scripts/cloud/audit-fs-coupling.mjs --write-baseline
+const baselinePath = join(root, "scripts/cloud/reviewed-routes.txt");
+const REVIEWED = new Set(
+  readFileSync(baselinePath, "utf8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#")),
+);
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) walk(full, out);
+    else if (name.endsWith(".controller.ts")) out.push(full);
+  }
+  return out;
+}
+
+const unreviewed = [];
+const allUncovered = [];
+for (const file of walk(join(src, "modules"))) {
+  if (file.includes("/cloud-storage/")) continue;
+  const text = readFileSync(file, "utf8");
+  const prefix = /@Controller\(\s*'([^']*)'/.exec(text)?.[1] ?? "";
+  const usesDisk = /createReadStream|readFile|sendFile|absolutePath|\.path\b/.test(text) || /Service\b/.test(text);
+  if (!usesDisk) continue;
+  for (const match of text.matchAll(/@(Get|Post|Put|Patch|Delete)\(\s*'([^']*)'/g)) {
+    const route = `${match[1].toUpperCase()} /${[prefix, match[2]].filter(Boolean).join("/")}`;
+    if (!/:(fileId|bookFileId|bookId)\b|books\/:id\b|^[A-Z]+ \/books\/:id/.test(route)) continue;
+    if (covered.has(route)) continue;
+    allUncovered.push(route);
+    if (!REVIEWED.has(route)) unreviewed.push(`${route}  (${relative(root, file)})`);
+  }
+}
+
+if (process.argv.includes("--write-baseline")) {
+  const header = "# Routes with a book or file id that do not read book files from disk. See audit-fs-coupling.mjs.\n";
+  writeFileSync(baselinePath, header + [...new Set(allUncovered)].sort().join("\n") + "\n");
+  console.log(`Wrote ${allUncovered.length} reviewed routes to ${relative(root, baselinePath)}`);
+} else if (unreviewed.length > 0) {
+  console.log(`\n${unreviewed.length} new routes take a book or file id and are not reviewed yet.`);
+  console.log("Add the ones that open the file on disk to hydration-routes.ts, then rerun with --write-baseline:");
+  for (const line of unreviewed.sort()) console.log(`  ${line}`);
+} else {
+  console.log("No new routes to review.");
+}
+
+process.exit(failed ? 1 : 0);

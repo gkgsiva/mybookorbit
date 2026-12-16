@@ -1,0 +1,11 @@
+# Heroku container stack (heroku stack:set container). Builds the same Dockerfile as the Docker
+# image; see docs/HEROKU.md.
+build:
+  docker:
+    web: Dockerfile
+release:
+  image: web
+  command:
+    - node dist/scripts/cloud/heroku-release.js
+run:
+  web: node dist/scripts/cloud/heroku-start.js

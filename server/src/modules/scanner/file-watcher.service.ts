@@ -3,6 +3,7 @@ import { watch, type FSWatcher } from 'chokidar';
 import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { dirname, sep } from 'path';
+import { cloudHooks } from '../../common/cloud-hooks';
 import { SelfWriteRegistry } from '../../common/services/self-write-registry.service';
 import { normalizeWatchEvent, waitForWatcherReady, type WatchEventType } from '../../common/utils/fs-watch.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
@@ -169,6 +170,7 @@ export class FileWatcherService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   async startWatcher(libraryId: number, paths: string[], polling = false): Promise<void> {
+    if (cloudHooks.enabled()) return;
     const event = 'scanner.watcher.start';
     const startedAt = Date.now();
     this.logger.log(`[${event}] [start] libraryId=${libraryId} pathCount=${paths.length} - watcher start requested`);

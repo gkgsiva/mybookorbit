@@ -1,0 +1,69 @@
+{
+  "name": "BookOrbit",
+  "description": "Self-hosted library and reading platform, with book files in S3 and the catalog in Heroku Postgres.",
+  "repository": "https://github.com/gkgsiva/mybookorbit",
+  "stack": "container",
+  "keywords": ["ebooks", "audiobooks", "kobo", "opds", "nestjs", "vue"],
+  "formation": {
+    "web": { "quantity": 1, "size": "basic" }
+  },
+  "addons": [{ "plan": "heroku-postgresql:essential-0" }],
+  "env": {
+    "APP_URL": {
+      "description": "Public URL of the app, for example https://your-app.herokuapp.com",
+      "required": true
+    },
+    "JWT_SECRET": {
+      "description": "Secret for signing sessions",
+      "generator": "secret"
+    },
+    "SETUP_BOOTSTRAP_TOKEN": {
+      "description": "Token for the first-run /auth/setup call (x-setup-token header)",
+      "generator": "secret"
+    },
+    "DATABASE_SSL": {
+      "description": "Heroku Postgres needs no-verify",
+      "value": "no-verify"
+    },
+    "DATABASE_POOL_MAX": {
+      "description": "App connections to Postgres; Essential-0 and -1 allow 20 in total",
+      "value": "10"
+    },
+    "STORAGE_DRIVER": {
+      "description": "s3 keeps books and covers in the bucket",
+      "value": "s3"
+    },
+    "S3_BUCKET_NAME": {
+      "description": "Bucket for book files, covers and avatars",
+      "required": true
+    },
+    "S3_KEY_PREFIX": {
+      "description": "Folder inside the bucket, so it can be shared with another app",
+      "value": "bookorbit/"
+    },
+    "AWS_ACCESS_KEY_ID": {
+      "description": "Access key of an IAM user limited to the bucket",
+      "required": true
+    },
+    "AWS_SECRET_ACCESS_KEY": {
+      "description": "Secret key of that IAM user",
+      "required": true
+    },
+    "AWS_REGION": {
+      "description": "Bucket region, for example eu-west-1",
+      "required": true
+    },
+    "S3_ENDPOINT": {
+      "description": "Only for S3-compatible stores (R2, B2, MinIO)",
+      "required": false
+    },
+    "NODE_OPTIONS": {
+      "description": "Node memory limits sized for a 512 MB Basic dyno; raise the heap to 640 on Standard-2X",
+      "value": "--max-old-space-size=256 --max-semi-space-size=4"
+    },
+    "CACHE_MAX_BYTES": {
+      "description": "Local disk cache for books and covers on the dyno",
+      "value": "1073741824"
+    }
+  }
+}

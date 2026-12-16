@@ -2,6 +2,7 @@ import { isTransientRegexFailure, RegexMetadataService } from '../metadata/regex
 import type { RegexMetadataConfig, RegexMetadataPreview } from '@bookorbit/types';
 import { ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
+import { cloudHooks } from '../../common/cloud-hooks';
 import { mapWithConcurrency, pipelineWithConcurrency } from '../../common/utils/batch.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { seriesUnitsApplyToPath } from '../../common/utils/series-unit.utils';
@@ -1804,8 +1805,13 @@ export class ScannerService implements OnApplicationBootstrap {
       this.scanJobStore.setTotal(libraryId, 0);
       this.emitFromStore(libraryId, jobId, 'running');
       const roots = await this.scannerRepo.findAllLibraryRoots();
+      const cloudTotals = await cloudHooks.syncLibrary(libraryId, {
+        setTotal: (total) => this.scanJobStore.setTotal(libraryId, total),
+        progress: (delta) => this.scanJobStore.increment(libraryId, delta),
+      });
+      if (cloudTotals) Object.assign(totals, cloudTotals);
 
-      for (const folder of folders) {
+      for (const folder of cloudTotals ? [] : folders) {
         await this.repairFlattenedLibraryFolder(libraryId, folder);
         const folderRoot: LibraryRoot = { id: folder.id, libraryId, path: folder.path };
         const ownedElsewhere = directoriesOwnedElsewhere(folderRoot, roots);

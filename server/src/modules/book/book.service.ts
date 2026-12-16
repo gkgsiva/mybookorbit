@@ -169,6 +169,7 @@ import { computeFileHash } from '../scanner/lib/hash';
 import { compareCfi } from '../position-converter/cfi.utils';
 import { PositionConverterService } from '../position-converter/position-converter.service';
 import { BookAliasService } from '../book-alias/book-alias.service';
+import { cloudHooks } from '../../common/cloud-hooks';
 
 type SeriesCollapseQueryOptions = {
   seriesSelectionFilter: GroupRule | undefined;
@@ -1811,7 +1812,7 @@ export class BookService {
     let size: number;
     let mtimeMs: number;
     try {
-      ({ size, mtimeMs } = await stat(file.absolutePath));
+      ({ size, mtimeMs } = (await cloudHooks.describeBookFile(file.id)) ?? (await stat(file.absolutePath)));
     } catch (err) {
       if (this.isMissingFilesystemEntry(err)) {
         throw new NotFoundException(`File ${fileId} not found on disk`);
