@@ -5,9 +5,9 @@
   "stack": "container",
   "keywords": ["ebooks", "audiobooks", "kobo", "opds", "nestjs", "vue"],
   "formation": {
-    "web": { "quantity": 1, "size": "standard-2x" }
+    "web": { "quantity": 1, "size": "basic" }
   },
-  "addons": [{ "plan": "heroku-postgresql:essential-1" }],
+  "addons": [{ "plan": "heroku-postgresql:essential-0" }],
   "env": {
     "APP_URL": {
       "description": "Public URL of the app, for example https://your-app.herokuapp.com",
@@ -57,13 +57,13 @@
       "description": "Only for S3-compatible stores (R2, B2, MinIO)",
       "required": false
     },
-    "NODE_MAX_OLD_SPACE_SIZE": {
-      "description": "Node heap limit in MB; keep below the dyno's memory",
-      "value": "768"
+    "NODE_OPTIONS": {
+      "description": "Node memory limits sized for a 512 MB Basic dyno; raise the heap to 640 on Standard-2X",
+      "value": "--max-old-space-size=256 --max-semi-space-size=4"
     },
     "CACHE_MAX_BYTES": {
       "description": "Local disk cache for books and covers on the dyno",
-      "value": "2147483648"
+      "value": "1073741824"
     }
   }
 }

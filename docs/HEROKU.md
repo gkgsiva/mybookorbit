@@ -95,7 +95,7 @@ The app runs on Heroku's container stack and builds the same `Dockerfile` as the
 ```sh
 heroku create your-app
 heroku stack:set container -a your-app
-heroku addons:create heroku-postgresql:essential-1 -a your-app
+heroku addons:create heroku-postgresql:essential-0 -a your-app
 
 heroku config:set -a your-app \
   APP_URL=https://your-app.herokuapp.com \
@@ -109,18 +109,18 @@ heroku config:set -a your-app \
   AWS_ACCESS_KEY_ID=AKIA... \
   AWS_SECRET_ACCESS_KEY=... \
   AWS_REGION=eu-west-1 \
-  NODE_MAX_OLD_SPACE_SIZE=768
+  NODE_OPTIONS="--max-old-space-size=256 --max-semi-space-size=4"
 
 git push heroku main
-heroku ps:scale web=1:standard-2x -a your-app
+heroku ps:scale web=1:basic -a your-app
 ```
 
 Every config var is described in [`.env.heroku.example`](../.env.heroku.example). `app.json` holds the same settings for a Heroku Button or review apps.
 
 Choosing plans:
 
-- **Dyno:** Standard-2X (1 GB) is recommended; cover processing and EPUB parsing need the memory. On a Basic dyno (512 MB) set `NODE_MAX_OLD_SPACE_SIZE=384`.
-- **Postgres:** Essential-0 has 1 GB of storage, which a library of tens of thousands of books outgrows. Essential-1 (10 GB) or Essential-2 (32 GB) are better starting points. Essential-0 and Essential-1 allow 20 connections, which is why `DATABASE_POOL_MAX=10` leaves room for the release phase ([plan limits](https://devcenter.heroku.com/articles/postgres-essential-tier)).
+- **Dyno:** a Basic dyno (512 MB, does not sleep) runs a library of a few thousand books. Measured in cloud mode, the server settles at about 280 MB and peaked at about 315 MB while importing, with the `NODE_OPTIONS` above. On Heroku the start script also defaults to importing one book at a time (`INGEST_CONCURRENCY=1`) and a 1 GB local cache. Move to Standard-2X (1 GB) and `--max-old-space-size=640` if you see R14 (memory quota exceeded) in the logs, or for very large PDFs and audiobooks. Set limits with `NODE_OPTIONS`: `heroku.yml` starts node directly, so `NODE_MAX_OLD_SPACE_SIZE` from the Docker entrypoint does not apply.
+- **Postgres:** Essential-0 (1 GB storage, 20 connections) is enough for about 5,000 books. Book files and covers live in S3, so the database only holds the catalog: an empty schema is about 22 MB, and each book adds roughly 10 to 20 KB of rows and indexes, which is about 100 MB at 5,000 books. Audit log, notifications and metadata cache are pruned by their retention settings. Check usage with `heroku pg:info`; Essential-1 (10 GB) is the next step if it ever gets close. `DATABASE_POOL_MAX=10` leaves room in the 20 connections for the release phase ([plan limits](https://devcenter.heroku.com/articles/postgres-essential-tier)).
 - **One web dyno.** BookOrbit runs its schedulers and live-update sockets in the web process. A second web dyno would run every scheduled job twice.
 
 If Heroku's builder cannot build the Dockerfile, use the **Deploy to Heroku (container registry)** GitHub Action instead. It builds the image on GitHub and releases it to the app. Add the `HEROKU_API_KEY` and `HEROKU_APP_NAME` repository secrets, then start it from the Actions tab.
@@ -145,7 +145,7 @@ pnpm cloud:push --library 1 --source /path/to/books --concurrency 4 \
 
 - Create the API key in BookOrbit under **Settings > API keys** with write access and the **Manage libraries** permission.
 - `--dry-run` lists what would be uploaded. Files already in the inbox with the same size are skipped, so the command can be re-run after an interruption.
-- The import runs on the dyno, `INGEST_CONCURRENCY` books at a time (default 2), and shows as a scan in the library. It records every object in `cloud_inbox_items`, so a dyno restart resumes where it stopped. Files that fail three times are left in the inbox and listed in the status counts.
+- The import runs on the dyno, `INGEST_CONCURRENCY` books at a time (1 by default on Heroku), and shows as a scan in the library. It records every object in `cloud_inbox_items`, so a dyno restart resumes where it stopped. Files that fail three times are left in the inbox and listed in the status counts.
 - Each file is imported as one upload. Single-file audiobooks (M4B) import cleanly; a folder of MP3 chapters imports as separate files, so merge those into M4B first or add them to the book afterwards.
 
 You can also drop files into `inbox/<libraryId>/` with the S3 console or any S3 tool, then press **Scan** on the library.
