@@ -232,8 +232,8 @@ export class HardcoverLibraryService {
   }
 
   async match(libraryId: number, bookId: number, objectKey: string, replace: boolean, user: RequestUser): Promise<HardcoverLibraryJobStatus> {
-    const library = await this.owned(libraryId, user);
-    return this.matcher.enqueue(libraryId, library.bucketPrefix, [{ bookId, objectKey, replace }], user);
+    await this.owned(libraryId, user);
+    return this.matcher.enqueue(libraryId, [{ bookId, objectKey, replace }], user);
   }
 
   async matched(libraryId: number, page: number, size: number, q: string | undefined, user: RequestUser): Promise<HardcoverMatchedPage> {
@@ -247,10 +247,10 @@ export class HardcoverLibraryService {
     return this.summary(libraryId, user);
   }
 
-  async folderFiles(libraryId: number, prefix: string | undefined, user: RequestUser): Promise<HardcoverFolderFilesPage> {
+  async folderFiles(libraryId: number, prefix: string | undefined, direct: boolean, user: RequestUser): Promise<HardcoverFolderFilesPage> {
     await this.owned(libraryId, user);
     if (!this.bucket.enabled()) return { files: [], truncated: false };
-    return this.matcher.folderFiles(normalizeBucketPrefix(prefix));
+    return this.matcher.folderFiles(normalizeBucketPrefix(prefix), direct);
   }
 
   /** Starts filling a new or existing collection of the user with the books of chosen bucket files. */

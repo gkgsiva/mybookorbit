@@ -81,8 +81,9 @@ export async function unmatchBook(libraryId: number, bookId: number): Promise<Ha
   return read(await api(`${BASE}/${libraryId}/unmatch`, json('POST', { bookId })), 'Could not unmatch the book')
 }
 
-export async function fetchFolderFiles(libraryId: number, prefix: string): Promise<HardcoverFolderFilesPage> {
+export async function fetchFolderFiles(libraryId: number, prefix: string, direct = false): Promise<HardcoverFolderFilesPage> {
   const query = new URLSearchParams({ prefix })
+  if (direct) query.set('direct', 'true')
   return read(await api(`${BASE}/${libraryId}/folder-files?${query}`), 'Could not list the folder')
 }
 

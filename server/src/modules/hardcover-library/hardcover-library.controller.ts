@@ -105,9 +105,10 @@ export class HardcoverLibraryController {
   folderFiles(
     @Param('libraryId', ParseIntPipe) libraryId: number,
     @Query('prefix') prefix: string | undefined,
+    @Query('direct') direct: string | undefined,
     @CurrentUser() user: RequestUser,
   ): Promise<HardcoverFolderFilesPage> {
-    return this.service.folderFiles(libraryId, prefix, user);
+    return this.service.folderFiles(libraryId, prefix, direct === 'true', user);
   }
 
   @Get(':libraryId/files')

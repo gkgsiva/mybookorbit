@@ -1,11 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
-import type { HardcoverBucketFile, HardcoverUnmatchedBook } from '@bookorbit/types'
+import type { HardcoverBucketFile, HardcoverFolderFilesPage, HardcoverUnmatchedBook } from '@bookorbit/types'
 import HardcoverUnmatchedRow from '../HardcoverUnmatchedRow.vue'
-import { searchBucketFiles } from '../../api/hardcover-library.api'
+import { fetchBucketFolders, fetchFolderFiles, searchBucketFiles } from '../../api/hardcover-library.api'
 
 vi.mock('../../api/hardcover-library.api', () => ({
   searchBucketFiles: vi.fn<(libraryId: number, q: string) => Promise<HardcoverBucketFile[]>>(),
+  fetchBucketFolders: vi.fn<(prefix: string) => Promise<string[]>>(),
+  fetchFolderFiles: vi.fn<(libraryId: number, prefix: string, direct?: boolean) => Promise<HardcoverFolderFilesPage>>(),
 }))
 
 const book: HardcoverUnmatchedBook = {
@@ -33,7 +35,13 @@ describe('HardcoverUnmatchedRow', () => {
     vi.useFakeTimers()
     vi.mocked(searchBucketFiles).mockResolvedValue([{ key: 'x/Final Empire.pdf', name: 'Final Empire.pdf', folder: 'x', sizeBytes: 3 * 1024 * 1024 }])
     const wrapper = mount(HardcoverUnmatchedRow, { props: { libraryId: 3, book: { ...book, suggestions: [] }, pending: false } })
+    vi.mocked(fetchBucketFolders).mockResolvedValue([])
+    vi.mocked(fetchFolderFiles).mockResolvedValue({ files: [], truncated: false })
     await wrapper.find('button[aria-expanded]').trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Search by name')!
+      .trigger('click')
     await vi.advanceTimersByTimeAsync(400)
     await flushPromises()
     expect(searchBucketFiles).toHaveBeenCalledWith(3, 'The Final Empire')
@@ -42,6 +50,33 @@ describe('HardcoverUnmatchedRow', () => {
     await match!.trigger('click')
     expect(wrapper.emitted('match')).toEqual([['x/Final Empire.pdf']])
     vi.useRealTimers()
+  })
+
+  it('opens a bucket browser at the library folder from Choose file', async () => {
+    vi.mocked(fetchBucketFolders).mockResolvedValueOnce(['Mistborn']).mockResolvedValueOnce([])
+    vi.mocked(fetchFolderFiles)
+      .mockResolvedValueOnce({ files: [], truncated: false })
+      .mockResolvedValueOnce({
+        files: [{ key: 'books/Mistborn/Final Empire.epub', name: 'Final Empire.epub', folder: 'books/Mistborn', sizeBytes: 2048, linked: false }],
+        truncated: false,
+      })
+    const wrapper = mount(HardcoverUnmatchedRow, {
+      props: { libraryId: 3, book: { ...book, suggestions: [] }, pending: false, bucketPrefix: 'books/' },
+    })
+    await wrapper.find('button[aria-expanded]').trigger('click')
+    await flushPromises()
+    expect(fetchBucketFolders).toHaveBeenCalledWith('books/')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Mistborn')!
+      .trigger('click')
+    await flushPromises()
+    expect(fetchFolderFiles).toHaveBeenLastCalledWith(3, 'books/Mistborn/', true)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Match')!
+      .trigger('click')
+    expect(wrapper.emitted('match')).toEqual([['books/Mistborn/Final Empire.epub']])
   })
 
   it('hides the actions while a match runs', () => {

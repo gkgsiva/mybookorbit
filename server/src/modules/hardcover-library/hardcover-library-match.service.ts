@@ -140,9 +140,10 @@ export class HardcoverLibraryMatchService {
     else await this.repo.recordUnmatch(bookId);
   }
 
-  /** Every book file under a bucket folder, with whether each is already linked to a book. */
-  async folderFiles(prefix: string): Promise<HardcoverFolderFilesPage> {
-    const objects = await this.bucket.listBookObjects(prefix, { includeLinked: true });
+  /** Every book file under a bucket folder (or only directly in it), with whether each is already linked to a book. */
+  async folderFiles(prefix: string, direct = false): Promise<HardcoverFolderFilesPage> {
+    const all = await this.bucket.listBookObjects(prefix, { includeLinked: true });
+    const objects = direct ? all.filter((o) => !o.key.slice(prefix.length).includes('/')) : all;
     const listed = [...objects].sort((a, b) => a.key.localeCompare(b.key)).slice(0, MAX_FOLDER_FILES);
     const linked = await this.bucket.linkedBooks(listed.map((o) => o.key));
     return { files: listed.map((o) => ({ ...describeFile(o), linked: linked.has(o.key) })), truncated: objects.length > listed.length };
@@ -227,9 +228,8 @@ export class HardcoverLibraryMatchService {
   }
 
   /** Queues one match. A run already going for the library takes it on; otherwise a new run starts. */
-  async enqueue(libraryId: number, bucketPrefix: string, tasks: MatchTask[], user: RequestUser): Promise<HardcoverLibraryJobStatus> {
+  async enqueue(libraryId: number, tasks: MatchTask[], user: RequestUser): Promise<HardcoverLibraryJobStatus> {
     for (const task of tasks) {
-      if (!task.objectKey.startsWith(bucketPrefix)) throw new BadRequestException('That file is outside the bucket folder of this library');
       const book = await this.repo.findBook(task.bookId);
       if (!book || book.libraryId !== libraryId) throw new BadRequestException(`Book ${task.bookId} is not in this Hardcover library`);
     }

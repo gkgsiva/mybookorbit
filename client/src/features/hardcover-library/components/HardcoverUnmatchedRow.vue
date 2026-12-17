@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Download, FileSearch, Link2, Loader2, TriangleAlert } from '@lucide/vue'
 import type { HardcoverUnmatchedBook } from '@bookorbit/types'
 import { bookByline, formatSize } from '../lib/format'
+import HardcoverBucketBrowser from './HardcoverBucketBrowser.vue'
 import HardcoverFileSearch from './HardcoverFileSearch.vue'
 import HardcoverIrcPanel from './HardcoverIrcPanel.vue'
 
@@ -11,6 +12,7 @@ const props = defineProps<{
   book: HardcoverUnmatchedBook
   pending: boolean
   ircEnabled?: boolean
+  bucketPrefix?: string
 }>()
 
 const emit = defineEmits<{
@@ -20,12 +22,21 @@ const emit = defineEmits<{
 
 const searchOpen = ref(false)
 const ircOpen = ref(false)
+const searchMode = ref<'browse' | 'search'>('browse')
 const byline = computed(() => bookByline(props.book))
 const initialQuery = computed(() => props.book.title.split(':')[0] ?? props.book.title)
 const ircQuery = computed(() => [props.book.authors[0] ?? '', props.book.title.replace(/\s*\([^()]*\)/g, '')].join(' ').trim())
 
 function toggleSearch(): void {
   searchOpen.value = !searchOpen.value
+}
+
+function showBrowse(): void {
+  searchMode.value = 'browse'
+}
+
+function showSearch(): void {
+  searchMode.value = 'search'
 }
 
 function toggleIrc(): void {
@@ -109,12 +120,37 @@ function handleMatch(key: string): void {
       @downloaded="handleDownloaded"
     />
 
-    <HardcoverFileSearch
-      v-if="searchOpen && !pending"
-      :library-id="libraryId"
-      :initial-query="initialQuery"
-      action-label="Match"
-      @pick="handleMatch"
-    />
+    <div v-if="searchOpen && !pending" class="space-y-1.5">
+      <div class="flex gap-1 text-xs" role="tablist" aria-label="How to find the file">
+        <button
+          type="button"
+          role="tab"
+          class="rounded-md px-2 py-1 font-medium"
+          :class="searchMode === 'browse' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'"
+          :aria-selected="searchMode === 'browse'"
+          @click="showBrowse"
+        >
+          Browse bucket
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="rounded-md px-2 py-1 font-medium"
+          :class="searchMode === 'search' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'"
+          :aria-selected="searchMode === 'search'"
+          @click="showSearch"
+        >
+          Search by name
+        </button>
+      </div>
+      <HardcoverBucketBrowser
+        v-if="searchMode === 'browse'"
+        :library-id="libraryId"
+        :start-prefix="bucketPrefix ?? ''"
+        action-label="Match"
+        @pick="handleMatch"
+      />
+      <HardcoverFileSearch v-else :library-id="libraryId" :initial-query="initialQuery" action-label="Match" @pick="handleMatch" />
+    </div>
   </li>
 </template>

@@ -471,6 +471,7 @@ function nextPage(): void {
             :book="book"
             :pending="pending.has(book.bookId)"
             :irc-enabled="summary?.ircEnabled ?? false"
+            :bucket-prefix="summary?.bucketPrefix ?? ''"
             @match="(key: string) => handleMatch(book.bookId, key)"
             @downloaded="handleDownloaded"
           />
