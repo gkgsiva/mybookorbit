@@ -16,6 +16,8 @@ export function withDatabaseSslMode(databaseUrl: string, sslMode: string | undef
   return url.toString();
 }
 
+/** On a Heroku dyno (DYNO is set) SSL defaults to no-verify, since Heroku Postgres refuses unencrypted connections. */
 export function applyDatabaseSslModeToEnv(env: NodeJS.ProcessEnv = process.env): void {
-  if (env.DATABASE_URL) env.DATABASE_URL = withDatabaseSslMode(env.DATABASE_URL, env.DATABASE_SSL);
+  const mode = env.DATABASE_SSL ?? (env.DYNO ? 'no-verify' : undefined);
+  if (env.DATABASE_URL) env.DATABASE_URL = withDatabaseSslMode(env.DATABASE_URL, mode);
 }
