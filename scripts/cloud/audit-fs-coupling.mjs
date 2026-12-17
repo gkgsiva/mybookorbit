@@ -22,6 +22,10 @@ const SEAMS = [
   ["server/src/modules/book-cover-store/book-cover-store.service.ts", "cloudHooks.hydrateAppDataDir"],
   ["Dockerfile", "/deploy/cloud-migrations"],
   ["heroku.yml", "web: Dockerfile.heroku"],
+  ["server/src/app.module.ts", "ForkInfoModule"],
+  ["packages/types/src/index.ts", "./fork-info"],
+  ["client/src/router/index.ts", "fork-info/views/ForkInfoView.vue"],
+  ["client/src/components/sidebar/SidebarFooterBar.vue", "<ForkVersionLink"],
   ["server/src/db/db.module.ts", "config.get<number>('db.poolMax')"],
   ["server/src/config/config.ts", "DATABASE_POOL_MAX"],
   ["server/src/modules/seed/cleanup.service.ts", "table_schema = current_schema()"],
@@ -42,10 +46,12 @@ for (const [file, needle] of SEAMS) {
 }
 if (!failed) console.log(`All ${SEAMS.length} fork seams present.`);
 
-try {
-  execFileSync(process.execPath, [join(root, "scripts/cloud/gen-heroku-dockerfile.mjs"), "--check"], { stdio: "inherit" });
-} catch {
-  failed = true;
+for (const script of ["gen-heroku-dockerfile.mjs", "gen-changelog.mjs"]) {
+  try {
+    execFileSync(process.execPath, [join(root, "scripts/cloud", script), "--check"], { stdio: "inherit" });
+  } catch {
+    failed = true;
+  }
 }
 
 // server/src/scripts/cloud/schema-migrations.ts mirrors upstream's migrate.ts for a non-public schema.

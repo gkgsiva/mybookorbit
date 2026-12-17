@@ -118,7 +118,7 @@ Heroku builds `heroku.yml` itself, so a deploy needs no GitHub Actions:
 2. **Manual deploy**: pick `main` and press **Deploy Branch**. Heroku builds `Dockerfile.heroku`, runs the release phase (migrations), then restarts the web dyno with the dyno type set under Resources.
 3. Optional: **Enable Automatic Deploys** from `main` to deploy every merge.
 
-The build log shows on the same page, and the release phase output under **Activity**. The older GitHub Action (`.github/workflows/heroku-container-deploy.yml`) still works and does the same through the Container Registry, but it uses Actions minutes.
+The build log shows on the same page, and the release phase output under **Activity**. To see which build is running, open **About this build** (the "fork" link at the bottom of the sidebar): it shows the fork version, the BookOrbit release it is based on and the fork's changelog. With dyno metadata on (`heroku labs:enable runtime-dyno-metadata -a your-app`) it also shows the Heroku release number and, where Heroku provides it, the commit. The older GitHub Action (`.github/workflows/heroku-container-deploy.yml`) still works and does the same through the Container Registry, but it uses Actions minutes.
 
 ```sh
 heroku create your-app

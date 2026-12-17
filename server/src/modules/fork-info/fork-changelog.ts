@@ -1,0 +1,80 @@
+import type { ForkInfoResponse } from '@bookorbit/types';
+
+/**
+ * The fork's own releases, newest first, and the BookOrbit release it is based on. The About this
+ * build page reads this; CHANGELOG.md is generated from it (node scripts/cloud/gen-changelog.mjs).
+ */
+export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'releases'> = {
+  base: { name: 'BookOrbit', version: 'v3.13.0', commit: 'c79c0a5', url: 'https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0' },
+  repository: 'https://github.com/gkgsiva/mybookorbit',
+  releases: [
+    {
+      version: '0.6.0',
+      date: '2026-12-17',
+      title: 'Matching fixes, cleanup and this page',
+      pulls: [13, 14, 15],
+      changes: [
+        'Matching a file that another book in the same library already has moves the file to the Hardcover book and removes the emptied book.',
+        'The exact-link badge reads Best match, and exact links are matched again after an earlier failure.',
+        'IRC search shows a countdown while it waits for the search bot and ends with a clear message.',
+        'Deleting a library frees its bucket files for matching right away and removes its empty Hardcover collections; leftovers are cleaned at startup.',
+        'This About this build page and CHANGELOG.md.',
+      ],
+    },
+    {
+      version: '0.5.0',
+      date: '2026-12-17',
+      title: "Deploy with Heroku's own build",
+      pulls: [10, 11, 12],
+      changes: [
+        'heroku.yml builds the image on Heroku (Deploy tab), so deploys use no GitHub Actions minutes.',
+        "Dockerfile.heroku: the Dockerfile without BuildKit cache mounts, which Heroku's builder rejects.",
+        'The release phase waits up to 30 s for Postgres and retries on connection errors.',
+      ],
+    },
+    {
+      version: '0.4.0',
+      date: '2026-12-17',
+      title: 'Hardcover automation, IRC download and Library app matching',
+      pulls: [9],
+      changes: [
+        'Automatic Hardcover sync and bucket watcher.',
+        'Series gaps and next to read, reading status back to Hardcover, ratings, genres and moods.',
+        'Get from IRC for books without a file, ported from the Library app.',
+        "Exact matches from the Library app's downloads table (read only), a bucket browser in Choose file, a To download badge and an All / Has file / To download filter.",
+      ],
+    },
+    {
+      version: '0.3.0',
+      date: '2026-12-17',
+      title: 'Create a library from Hardcover',
+      pulls: [8],
+      changes: [
+        'Create from Hardcover: lists, Want to read and series become collections, every book starts without a file.',
+        'Match books to bucket files in place, unmatch, change file, and fill a collection from a bucket folder.',
+      ],
+    },
+    {
+      version: '0.2.0',
+      date: '2026-12-17',
+      title: 'Heroku deploy and a shared database',
+      pulls: [2, 3, 4, 5, 6, 7],
+      changes: [
+        'BookOrbit keeps its tables in its own Postgres schema (bookorbit), so it can share a database with other apps.',
+        'Heroku Postgres connections default to SSL no-verify.',
+        'Deploy workflow fixes: Docker v2 manifests, keeps the dyno type, defaults APP_URL, JWT_SECRET and NODE_OPTIONS.',
+      ],
+    },
+    {
+      version: '0.1.0',
+      date: '2026-12-16',
+      title: 'Run on Heroku with files in S3',
+      pulls: [1],
+      changes: [
+        "Book files and covers live in S3; the dyno's disk is only a cache.",
+        'Library folders can link existing bucket folders in place, without copies.',
+        'Scanning, drop folder and file writeback are replaced by an on-demand bucket sync.',
+      ],
+    },
+  ],
+};
