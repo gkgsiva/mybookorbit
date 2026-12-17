@@ -34,7 +34,8 @@ jobs:
       - name: Build and push web and release images
         run: |
           printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-start.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/web -
-          printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-release.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/release -
+          # curl lets Heroku stream the release output to the dashboard.
+          printf 'FROM bookorbit:base\nRUN apk add --no-cache curl\nCMD ["node", "dist/scripts/cloud/heroku-release.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/release -
           docker push registry.heroku.com/$APP/web
           docker push registry.heroku.com/$APP/release
       - name: Use the container stack
@@ -53,13 +54,6 @@ jobs:
             -H "Accept: application/vnd.heroku+json; version=3.docker-releases" \
             -H "Content-Type: application/json" \
             -d "{\"updates\":[{\"type\":\"web\",\"docker_image\":\"$WEB_ID\"},{\"type\":\"release\",\"docker_image\":\"$RELEASE_ID\"}]}"
-      - name: Run one Basic web dyno
-        run: |
-          curl -sf -X PATCH https://api.heroku.com/apps/$APP/formation/web \
-            -H "Authorization: Bearer $HEROKU_API_KEY" \
-            -H "Accept: application/vnd.heroku+json; version=3" \
-            -H "Content-Type: application/json" \
-            -d '{"quantity":1,"size":"basic"}' > /dev/null
       # Heroku runs the release image (migrations) after the formation update. Wait for it and print
       # its output and the release dyno's log here, so a failed release is visible in this run.
       - name: Wait for the release phase and show its log
@@ -79,3 +73,23 @@ jobs:
           echo "--- release and platform log ---"
           curl -s --max-time 30 "$LOGS" | grep -E 'app\[release\.|heroku\[' || true
           [ "$STATUS" = "succeeded" ]
+      # Scaling while the release phase is still pending can be dropped, so scale once it succeeded.
+      - name: Run one Basic web dyno
+        run: |
+          curl -sf -X PATCH https://api.heroku.com/apps/$APP/formation/web \
+            -H "Authorization: Bearer $HEROKU_API_KEY" \
+            -H "Accept: application/vnd.heroku+json; version=3" \
+            -H "Content-Type: application/json" \
+            -d '{"quantity":1,"size":"basic"}' > /dev/null
+      - name: Wait for the web dyno to start
+        run: |
+          api() { curl -sf -H "Authorization: Bearer $HEROKU_API_KEY" -H "Accept: application/vnd.heroku+json; version=3" "$@"; }
+          for i in $(seq 1 30); do
+            STATE=$(api https://api.heroku.com/apps/$APP/dynos | jq -r '[.[] | select(.type=="web") | .state] | join(",")')
+            echo "web dynos: ${STATE:-none}"
+            case "$STATE" in up*) break;; crashed*) break;; esac
+            sleep 10
+          done
+          LOGS=$(api -X POST -H "Content-Type: application/json" -d '{"lines":100,"tail":false}' https://api.heroku.com/apps/$APP/log-sessions | jq -r .logplex_url)
+          curl -s --max-time 30 "$LOGS" | grep -E 'heroku\[web\.' || true
+          case "$STATE" in up*) ;; *) exit 1;; esac
