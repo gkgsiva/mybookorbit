@@ -22,6 +22,7 @@ const SEAMS = [
   ["Dockerfile", "/deploy/cloud-migrations"],
   ["server/src/db/db.module.ts", "config.get<number>('db.poolMax')"],
   ["server/src/config/config.ts", "DATABASE_POOL_MAX"],
+  ["server/src/modules/seed/cleanup.service.ts", "table_schema = current_schema()"],
 ];
 
 let failed = false;
@@ -33,6 +34,27 @@ for (const [file, needle] of SEAMS) {
   }
 }
 if (!failed) console.log(`All ${SEAMS.length} cloud-storage seams present.`);
+
+// server/src/scripts/cloud/schema-migrations.ts mirrors upstream's migrate.ts for a non-public schema.
+// A new step upstream has to be looked at there too.
+const KNOWN_MIGRATE_STEPS = [
+  "installPostgresExtensions",
+  "readMigrationFiles",
+  "dropUnreleasedMigrationRows",
+  "reconcileMigrationLedgerTimestamps",
+  "prepareLegacySeriesIndexColumns",
+  "migrate",
+];
+const migrateText = readFileSync(join(src, "scripts/migrate.ts"), "utf8");
+const body = migrateText.slice(migrateText.indexOf("async function runMigrations"));
+const steps = [...body.matchAll(/(?:await |= )(\w+)\(/g)]
+  .map((m) => m[1])
+  .filter((name) => !["Pool", "resolveMigrationsFolder", "drizzle"].includes(name));
+const newSteps = steps.filter((name) => !KNOWN_MIGRATE_STEPS.includes(name));
+if (newSteps.length > 0) {
+  console.error(`NEW UPSTREAM MIGRATE STEP  ${newSteps.join(", ")}: check runUpstreamMigrationsInSchema in schema-migrations.ts`);
+  failed = true;
+}
 
 const rulesText = readFileSync(join(src, "modules/cloud-storage/hydration-routes.ts"), "utf8");
 const covered = new Set([...rulesText.matchAll(/'((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)].map((m) => m[1]));

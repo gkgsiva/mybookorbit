@@ -25,9 +25,13 @@
       "description": "Heroku Postgres needs no-verify",
       "value": "no-verify"
     },
+    "DATABASE_SCHEMA": {
+      "description": "Postgres schema for BookOrbit's tables, so the database can be shared with other apps",
+      "value": "bookorbit"
+    },
     "DATABASE_POOL_MAX": {
-      "description": "App connections to Postgres; Essential-0 and -1 allow 20 in total",
-      "value": "10"
+      "description": "App connections to Postgres; Essential-0 and -1 allow 20 in total, across every app on the database",
+      "value": "5"
     },
     "STORAGE_DRIVER": {
       "description": "s3 keeps books and covers in the bucket",

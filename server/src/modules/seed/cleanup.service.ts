@@ -22,7 +22,7 @@ export class CleanupService implements OnApplicationBootstrap {
     const result = await this.db.execute<{ table_name: string }>(sql`
       select table_name
       from information_schema.tables
-      where table_schema = 'public'
+      where table_schema = current_schema()
         and table_name = 'notifications'
     `);
     return result.rows.length === 1;
@@ -32,7 +32,7 @@ export class CleanupService implements OnApplicationBootstrap {
     const result = await this.db.execute<{ table_name: string }>(sql`
       select table_name
       from information_schema.tables
-      where table_schema = 'public'
+      where table_schema = current_schema()
         and table_name in ('refresh_tokens', 'password_reset_tokens', 'oidc_sessions', 'auth_sessions')
     `);
     return result.rows.length === 4;

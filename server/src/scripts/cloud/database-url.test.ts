@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyDatabaseSslModeToEnv, withDatabaseSslMode } from './database-url';
+import { applyDatabaseEnv, applyDatabaseSslModeToEnv, databaseSchema, withDatabaseSslMode, withSearchPath } from './database-url';
 
 describe('withDatabaseSslMode', () => {
   const url = 'postgres://u:p@host.example:5432/db';
@@ -35,5 +35,26 @@ describe('withDatabaseSslMode', () => {
     const local: NodeJS.ProcessEnv = { DATABASE_URL: url };
     applyDatabaseSslModeToEnv(local);
     expect(local.DATABASE_URL).toBe(url);
+  });
+
+  it('keeps BookOrbit in its own schema on Heroku and in public elsewhere', () => {
+    expect(databaseSchema({ DYNO: 'web.1' })).toBe('bookorbit');
+    expect(databaseSchema({})).toBe('public');
+    expect(databaseSchema({ DYNO: 'web.1', DATABASE_SCHEMA: 'public' })).toBe('public');
+    expect(() => databaseSchema({ DATABASE_SCHEMA: 'Bad-Name' })).toThrow(/DATABASE_SCHEMA/);
+  });
+
+  it('puts the schema first on the search path, once', () => {
+    const withPath = withSearchPath(url, 'bookorbit');
+    expect(new URL(withPath).searchParams.get('options')).toBe('-c search_path=bookorbit,public');
+    expect(withSearchPath(withPath, 'bookorbit')).toBe(withPath);
+    expect(withSearchPath(url, 'public')).toBe(url);
+
+    const env: NodeJS.ProcessEnv = { DATABASE_URL: url, DYNO: 'release.1' };
+    applyDatabaseEnv(env);
+    applyDatabaseEnv(env);
+    const params = new URL(env.DATABASE_URL!).searchParams;
+    expect(params.get('sslmode')).toBe('no-verify');
+    expect(params.get('options')).toBe('-c search_path=bookorbit,public');
   });
 });
