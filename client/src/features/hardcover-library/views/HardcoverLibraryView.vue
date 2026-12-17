@@ -21,8 +21,13 @@ import { formatNumber } from '@/i18n/formatters'
 import HardcoverBucketFolderPicker from '../components/HardcoverBucketFolderPicker.vue'
 import HardcoverFolderCollectionModal from '../components/HardcoverFolderCollectionModal.vue'
 import HardcoverMatchedRow from '../components/HardcoverMatchedRow.vue'
+import HardcoverNextPanel from '../components/HardcoverNextPanel.vue'
+import HardcoverSeriesPanel from '../components/HardcoverSeriesPanel.vue'
 import HardcoverUnmatchedRow from '../components/HardcoverUnmatchedRow.vue'
 import { useHardcoverLibrary, type HardcoverBookTab } from '../composables/useHardcoverLibrary'
+import { useHardcoverStatusSync } from '../composables/useHardcoverNext'
+
+type Section = HardcoverBookTab | 'series' | 'next'
 
 const JOB_TITLES: Record<string, string> = { sync: 'Hardcover sync', match: 'Matching', collection: 'Collection from folder' }
 
@@ -58,6 +63,14 @@ const {
   refresh,
 } = useHardcoverLibrary(libraryId)
 const folderModalOpen = ref(false)
+const section = ref<Section>('unmatched')
+const showsBooks = computed(() => section.value === 'unmatched' || section.value === 'matched')
+const statusSync = useHardcoverStatusSync(libraryId)
+const lastAutoMatch = computed(() => {
+  if (!summary.value?.lastAutoMatchAt) return null
+  const at = new Date(summary.value.lastAutoMatchAt).toLocaleString()
+  return `${at}, ${formatNumber(summary.value.lastAutoMatchCount ?? 0)} queued`
+})
 
 const search = ref('')
 const debouncedSearch = refDebounced(search, 300)
@@ -67,7 +80,13 @@ watch(debouncedSearch, (value) => {
 })
 
 const settingsOpen = ref(false)
-const settings = reactive({ bucketPrefix: '', apiToken: '', include: { ...DEFAULT_HARDCOVER_LIBRARY_INCLUDE } as HardcoverLibraryInclude })
+const settings = reactive({
+  bucketPrefix: '',
+  apiToken: '',
+  autoSync: true,
+  autoMatch: true,
+  include: { ...DEFAULT_HARDCOVER_LIBRARY_INCLUDE } as HardcoverLibraryInclude,
+})
 const autoQueued = ref<number | null>(null)
 
 const syncRunning = computed(() => summary.value?.syncJob.state === 'running')
@@ -93,6 +112,8 @@ function openSettings(): void {
   if (!summary.value) return
   settings.bucketPrefix = summary.value.bucketPrefix
   settings.apiToken = ''
+  settings.autoSync = summary.value.autoSync
+  settings.autoMatch = summary.value.autoMatch
   settings.include = { ...summary.value.include }
   settingsOpen.value = !settingsOpen.value
 }
@@ -100,6 +121,8 @@ function openSettings(): void {
 async function handleSaveSettings(): Promise<void> {
   const saved = await save({
     bucketPrefix: settings.bucketPrefix,
+    autoSync: settings.autoSync,
+    autoMatch: settings.autoMatch,
     include: { ...settings.include },
     ...(settings.apiToken.trim() ? { apiToken: settings.apiToken.trim() } : {}),
   })
@@ -127,16 +150,33 @@ async function handleUnmatch(bookId: number): Promise<void> {
   await unmatch(bookId)
 }
 
-function selectTab(next: HardcoverBookTab): void {
-  tab.value = next
+function selectSection(next: Section): void {
+  section.value = next
+  if (next === 'unmatched' || next === 'matched') tab.value = next
 }
 
 function showUnmatched(): void {
-  selectTab('unmatched')
+  selectSection('unmatched')
 }
 
 function showMatched(): void {
-  selectTab('matched')
+  selectSection('matched')
+}
+
+function showSeries(): void {
+  selectSection('series')
+}
+
+function showNext(): void {
+  selectSection('next')
+}
+
+function sectionClass(name: Section): string {
+  return section.value === name ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
+}
+
+async function handleStatusSyncToggle(): Promise<void> {
+  await statusSync.toggle(!statusSync.state.value?.libraryIncluded)
 }
 
 function openFolderModal(): void {
@@ -268,6 +308,44 @@ function nextPage(): void {
         <span class="text-sm font-medium text-foreground">Bucket folder to match files from</span>
         <HardcoverBucketFolderPicker v-model="settings.bucketPrefix" />
       </div>
+      <fieldset class="space-y-1.5">
+        <legend class="mb-1 text-sm font-medium text-foreground">Automatic</legend>
+        <label class="flex items-center gap-2 text-sm text-foreground">
+          <input v-model="settings.autoSync" type="checkbox" class="size-4 accent-primary" /> Sync from Hardcover once a day
+        </label>
+        <label class="flex items-center gap-2 text-sm text-foreground">
+          <input v-model="settings.autoMatch" type="checkbox" class="size-4 accent-primary" /> Match new bucket files after each sync and every few
+          hours
+        </label>
+        <p v-if="lastAutoMatch" class="text-xs text-muted-foreground">Last bucket check: {{ lastAutoMatch }}</p>
+      </fieldset>
+      <div class="space-y-1.5 rounded-md border border-border p-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="min-w-0 flex-1 text-sm font-medium text-foreground">Send reading status and progress to Hardcover</span>
+          <button
+            v-if="statusSync.state.value?.permitted"
+            type="button"
+            class="h-8 rounded-md border border-input px-3 text-xs font-medium hover:bg-muted disabled:opacity-50"
+            :disabled="statusSync.saving.value"
+            @click="handleStatusSyncToggle"
+          >
+            {{ statusSync.state.value?.libraryIncluded ? 'Turn off' : 'Turn on' }}
+          </button>
+        </div>
+        <p class="text-xs text-muted-foreground">
+          <template v-if="!statusSync.state.value">Checking</template>
+          <template v-else-if="!statusSync.state.value.permitted">Your account is not allowed to sync to Hardcover. An admin can grant it.</template>
+          <template v-else-if="statusSync.state.value.libraryIncluded"
+            >On. When you start, finish or rate a book of this library, Hardcover is updated.
+            {{ statusSync.state.value.selectedOnly ? 'Only books you pick one by one sync (Settings, Hardcover).' : '' }}</template
+          >
+          <template v-else
+            >Off. Turning it on uses BookOrbit's Hardcover sync with this library's key
+            {{ statusSync.state.value.connected ? '' : 'and leaves your other libraries out' }}.</template
+          >
+        </p>
+        <p v-if="statusSync.error.value" class="text-xs text-destructive">{{ statusSync.error.value }}</p>
+      </div>
       <label class="block space-y-1.5">
         <span class="text-sm font-medium text-foreground">New Hardcover API key</span>
         <input
@@ -291,13 +369,13 @@ function nextPage(): void {
 
     <section class="rounded-lg border border-border bg-card">
       <div class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <div class="flex min-w-0 flex-1 gap-1" role="tablist" aria-label="Books">
+        <div class="flex min-w-0 flex-1 flex-wrap gap-1" role="tablist" aria-label="Books">
           <button
             type="button"
             role="tab"
             class="h-8 rounded-md px-3 text-sm font-medium"
-            :class="tab === 'unmatched' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'"
-            :aria-selected="tab === 'unmatched'"
+            :class="sectionClass('unmatched')"
+            :aria-selected="section === 'unmatched'"
             @click="showUnmatched"
           >
             Not matched ({{ formatNumber(unmatchedCount) }})
@@ -306,15 +384,35 @@ function nextPage(): void {
             type="button"
             role="tab"
             class="h-8 rounded-md px-3 text-sm font-medium"
-            :class="tab === 'matched' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'"
-            :aria-selected="tab === 'matched'"
+            :class="sectionClass('matched')"
+            :aria-selected="section === 'matched'"
             @click="showMatched"
           >
             Matched ({{ formatNumber(summary?.matchedCount ?? 0) }})
           </button>
+          <button
+            type="button"
+            role="tab"
+            class="h-8 rounded-md px-3 text-sm font-medium"
+            :class="sectionClass('series')"
+            :aria-selected="section === 'series'"
+            @click="showSeries"
+          >
+            Series
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="h-8 rounded-md px-3 text-sm font-medium"
+            :class="sectionClass('next')"
+            :aria-selected="section === 'next'"
+            @click="showNext"
+          >
+            Next to read
+          </button>
         </div>
         <button
-          v-if="summary?.cloudStorageEnabled && tab === 'unmatched'"
+          v-if="summary?.cloudStorageEnabled && section === 'unmatched'"
           type="button"
           class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-input px-3 text-[13px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
           :disabled="busy || unmatchedCount === 0"
@@ -324,67 +422,71 @@ function nextPage(): void {
           <Wand2 :size="14" aria-hidden="true" /> Match all clear matches
         </button>
       </div>
-      <p v-if="autoQueued !== null && matchRunning" class="border-b border-border px-4 py-2 text-xs text-muted-foreground">
-        {{ formatNumber(autoQueued) }} books queued for matching.
-      </p>
-      <div class="border-b border-border px-4 py-2">
-        <label class="relative block">
-          <Search :size="14" class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <input
-            v-model="search"
-            type="search"
-            class="h-8 w-full rounded-md border border-input bg-background ps-8 pe-2 text-sm"
-            :placeholder="tab === 'matched' ? 'Filter by title, author, series or file' : 'Filter by title, author or series'"
+      <HardcoverSeriesPanel v-if="section === 'series'" :library-id="libraryId" />
+      <HardcoverNextPanel v-else-if="section === 'next'" :library-id="libraryId" />
+      <template v-if="showsBooks">
+        <p v-if="autoQueued !== null && matchRunning" class="border-b border-border px-4 py-2 text-xs text-muted-foreground">
+          {{ formatNumber(autoQueued) }} books queued for matching.
+        </p>
+        <div class="border-b border-border px-4 py-2">
+          <label class="relative block">
+            <Search :size="14" class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <input
+              v-model="search"
+              type="search"
+              class="h-8 w-full rounded-md border border-input bg-background ps-8 pe-2 text-sm"
+              :placeholder="tab === 'matched' ? 'Filter by title, author, series or file' : 'Filter by title, author or series'"
+            />
+          </label>
+        </div>
+        <p v-if="loadingBooks && shownCount === 0" class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+          <Loader2 class="size-4 motion-safe:animate-spin" aria-hidden="true" /> Loading books
+        </p>
+        <p v-else-if="tab === 'matched' && matchedItems.length === 0" class="px-4 py-6 text-sm text-muted-foreground">No book has a file yet.</p>
+        <ul v-else-if="tab === 'matched'" class="divide-y divide-border">
+          <HardcoverMatchedRow
+            v-for="book in matchedItems"
+            :key="book.bookId"
+            :library-id="libraryId"
+            :book="book"
+            :pending="pending.has(book.bookId)"
+            @change="(key: string) => handleChangeFile(book.bookId, key)"
+            @unmatch="handleUnmatch(book.bookId)"
           />
-        </label>
-      </div>
-      <p v-if="loadingBooks && shownCount === 0" class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-        <Loader2 class="size-4 motion-safe:animate-spin" aria-hidden="true" /> Loading books
-      </p>
-      <p v-else-if="tab === 'matched' && matchedItems.length === 0" class="px-4 py-6 text-sm text-muted-foreground">No book has a file yet.</p>
-      <ul v-else-if="tab === 'matched'" class="divide-y divide-border">
-        <HardcoverMatchedRow
-          v-for="book in matchedItems"
-          :key="book.bookId"
-          :library-id="libraryId"
-          :book="book"
-          :pending="pending.has(book.bookId)"
-          @change="(key: string) => handleChangeFile(book.bookId, key)"
-          @unmatch="handleUnmatch(book.bookId)"
-        />
-      </ul>
-      <p v-else-if="items.length === 0" class="px-4 py-6 text-sm text-muted-foreground">
-        {{ syncRunning ? 'Books appear here as the sync adds them.' : 'Every book has a file.' }}
-      </p>
-      <ul v-else class="divide-y divide-border">
-        <HardcoverUnmatchedRow
-          v-for="book in items"
-          :key="book.bookId"
-          :library-id="libraryId"
-          :book="book"
-          :pending="pending.has(book.bookId)"
-          @match="(key: string) => handleMatch(book.bookId, key)"
-        />
-      </ul>
-      <nav v-if="pageCount > 1" class="flex items-center justify-between border-t border-border px-4 py-2 text-sm" aria-label="Pages">
-        <button
-          type="button"
-          class="inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-muted disabled:opacity-40"
-          :disabled="page <= 1"
-          @click="prevPage"
-        >
-          <ChevronLeft :size="14" class="rtl:rotate-180" aria-hidden="true" /> Previous
-        </button>
-        <span class="text-muted-foreground tabular-nums">Page {{ page }} of {{ pageCount }} · {{ formatNumber(total) }} books</span>
-        <button
-          type="button"
-          class="inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-muted disabled:opacity-40"
-          :disabled="page >= pageCount"
-          @click="nextPage"
-        >
-          Next <ChevronRight :size="14" class="rtl:rotate-180" aria-hidden="true" />
-        </button>
-      </nav>
+        </ul>
+        <p v-else-if="items.length === 0" class="px-4 py-6 text-sm text-muted-foreground">
+          {{ syncRunning ? 'Books appear here as the sync adds them.' : 'Every book has a file.' }}
+        </p>
+        <ul v-else class="divide-y divide-border">
+          <HardcoverUnmatchedRow
+            v-for="book in items"
+            :key="book.bookId"
+            :library-id="libraryId"
+            :book="book"
+            :pending="pending.has(book.bookId)"
+            @match="(key: string) => handleMatch(book.bookId, key)"
+          />
+        </ul>
+        <nav v-if="pageCount > 1" class="flex items-center justify-between border-t border-border px-4 py-2 text-sm" aria-label="Pages">
+          <button
+            type="button"
+            class="inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-muted disabled:opacity-40"
+            :disabled="page <= 1"
+            @click="prevPage"
+          >
+            <ChevronLeft :size="14" class="rtl:rotate-180" aria-hidden="true" /> Previous
+          </button>
+          <span class="text-muted-foreground tabular-nums">Page {{ page }} of {{ pageCount }} · {{ formatNumber(total) }} books</span>
+          <button
+            type="button"
+            class="inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-muted disabled:opacity-40"
+            :disabled="page >= pageCount"
+            @click="nextPage"
+          >
+            Next <ChevronRight :size="14" class="rtl:rotate-180" aria-hidden="true" />
+          </button>
+        </nav>
+      </template>
     </section>
     <HardcoverFolderCollectionModal
       v-if="folderModalOpen && summary"

@@ -7,6 +7,9 @@ import type {
   HardcoverLibraryJobStatus,
   HardcoverLibrarySummary,
   HardcoverMatchedPage,
+  HardcoverNextBook,
+  HardcoverSeriesPage,
+  HardcoverStatusSyncState,
   HardcoverUnmatchedPage,
   UpdateHardcoverLibraryPayload,
 } from '@bookorbit/types'
@@ -93,4 +96,23 @@ export async function fetchMyCollections(): Promise<{ id: number; name: string }
 
 export async function autoMatch(libraryId: number, minScore?: number): Promise<{ queued: number }> {
   return read(await api(`${BASE}/${libraryId}/auto-match`, json('POST', minScore === undefined ? {} : { minScore })), 'Could not start matching')
+}
+
+export async function fetchSeries(libraryId: number, page: number, size: number, q: string, gapsOnly: boolean): Promise<HardcoverSeriesPage> {
+  const query = new URLSearchParams({ page: String(page), size: String(size) })
+  if (q.trim()) query.set('q', q.trim())
+  if (gapsOnly) query.set('gaps', 'true')
+  return read(await api(`${BASE}/${libraryId}/series?${query}`), 'Could not load series')
+}
+
+export async function fetchNextToRead(libraryId: number): Promise<HardcoverNextBook[]> {
+  return read(await api(`${BASE}/${libraryId}/next`), 'Could not load what to read next')
+}
+
+export async function fetchStatusSync(libraryId: number): Promise<HardcoverStatusSyncState> {
+  return read(await api(`${BASE}/${libraryId}/status-sync`), 'Could not load the reading status setting')
+}
+
+export async function setStatusSync(libraryId: number, enabled: boolean): Promise<HardcoverStatusSyncState> {
+  return read(await api(`${BASE}/${libraryId}/status-sync`, json('PUT', { enabled })), 'Could not change the reading status setting')
 }

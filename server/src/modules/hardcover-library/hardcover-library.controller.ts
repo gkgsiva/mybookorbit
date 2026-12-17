@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
 
 import {
   Permission,
@@ -7,6 +7,9 @@ import {
   type HardcoverLibraryJobStatus,
   type HardcoverLibrarySummary,
   type HardcoverMatchedPage,
+  type HardcoverNextBook,
+  type HardcoverSeriesPage,
+  type HardcoverStatusSyncState,
   type HardcoverUnmatchedPage,
 } from '@bookorbit/types';
 
@@ -19,6 +22,7 @@ import {
   FolderCollectionDto,
   HardcoverAutoMatchDto,
   HardcoverMatchDto,
+  HardcoverStatusSyncDto,
   HardcoverUnmatchDto,
   UpdateHardcoverLibraryDto,
 } from './dto/hardcover-library.dto';
@@ -146,5 +150,36 @@ export class HardcoverLibraryController {
     @CurrentUser() user: RequestUser,
   ): Promise<HardcoverLibraryJobStatus> {
     return this.service.folderCollection(libraryId, dto, user);
+  }
+
+  @Get(':libraryId/series')
+  series(
+    @Param('libraryId', ParseIntPipe) libraryId: number,
+    @Query('page', new OptionalIntQueryPipe(1)) page: number,
+    @Query('size', new OptionalIntQueryPipe(20)) size: number,
+    @Query('q') q: string | undefined,
+    @Query('gaps') gaps: string | undefined,
+    @CurrentUser() user: RequestUser,
+  ): Promise<HardcoverSeriesPage> {
+    return this.service.series(libraryId, Math.max(1, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE), q, gaps === 'true', user);
+  }
+
+  @Get(':libraryId/next')
+  nextToRead(@Param('libraryId', ParseIntPipe) libraryId: number, @CurrentUser() user: RequestUser): Promise<HardcoverNextBook[]> {
+    return this.service.nextToRead(libraryId, user);
+  }
+
+  @Get(':libraryId/status-sync')
+  statusSync(@Param('libraryId', ParseIntPipe) libraryId: number, @CurrentUser() user: RequestUser): Promise<HardcoverStatusSyncState> {
+    return this.service.statusSync(libraryId, user);
+  }
+
+  @Put(':libraryId/status-sync')
+  setStatusSync(
+    @Param('libraryId', ParseIntPipe) libraryId: number,
+    @Body() dto: HardcoverStatusSyncDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<HardcoverStatusSyncState> {
+    return this.service.setStatusSync(libraryId, dto.enabled, user);
   }
 }

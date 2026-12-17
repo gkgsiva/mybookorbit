@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { join } from 'path';
 
 import type { HardcoverLibraryInclude } from '@bookorbit/types';
@@ -23,6 +24,8 @@ const MAX_SERIES_PER_BOOK = 3;
 
 interface ShelfData extends ShelfInput {
   bookIds: number[];
+  /** For a series: each book's place in it, in the order of bookIds. */
+  positions?: number[];
 }
 
 export interface HardcoverSnapshot {
@@ -73,7 +76,23 @@ export function metadataFor(book: HcBook): UpdateBookMetadataDto {
   if (book.releaseYear !== null && book.releaseYear > 0 && book.releaseYear < 10_000) dto.publishedYear = book.releaseYear;
   if (book.pages !== null && book.pages > 0) dto.pageCount = Math.round(book.pages);
   if (book.description) dto.description = book.description;
+  if (book.genres.length > 0) dto.genres = book.genres;
+  if (book.moods.length > 0) dto.tags = book.moods;
+  if (book.rating !== null && book.rating > 0 && book.rating <= 5) {
+    dto.communityRatings = [
+      {
+        provider: 'hardcover',
+        rating: Math.round(book.rating * 100) / 100,
+        ratingCount: book.ratingsCount !== null ? Math.round(book.ratingsCount) : null,
+      },
+    ] as UpdateBookMetadataDto['communityRatings'];
+  }
   return dto;
+}
+
+/** Changes whenever the details written for a book would change. */
+export function detailsHashOf(dto: UpdateBookMetadataDto): string {
+  return createHash('sha256').update(JSON.stringify(dto)).digest('hex');
 }
 
 /** Names to try for a shelf's collection, so one of the user's own collections is never taken over. */
@@ -147,7 +166,15 @@ export class HardcoverLibrarySyncService {
       );
       wanted.forEach((s, i) => {
         const list = seriesBooks.get(s.id);
-        if (list && list.length > 0) shelves.push({ kind: 'series', hardcoverId: s.id, name: s.name, position: i, bookIds: remember(list) });
+        if (list && list.length > 0)
+          shelves.push({
+            kind: 'series',
+            hardcoverId: s.id,
+            name: s.name,
+            position: i,
+            bookIds: remember(list),
+            positions: list.map((book, j) => book.series.find((ref) => ref.id === s.id)?.position ?? j + 1),
+          });
       });
     }
     return { username: me.username, shelves, books };
@@ -166,7 +193,12 @@ export class HardcoverLibrarySyncService {
       await this.repo.updateLibrary(libraryId, { hardcoverUsername: snap.username });
 
       const states = new Map((await this.repo.bookStates(libraryId)).map((s) => [s.hardcoverBookId, s]));
-      const todo = [...snap.books.values()].filter((book) => !states.get(book.id)?.detailsApplied);
+      const details = new Map([...snap.books.values()].map((book) => [book.id, metadataFor(book)]));
+      const hashes = new Map([...details].map(([id, dto]) => [id, detailsHashOf(dto)]));
+      const todo = [...snap.books.values()].filter((book) => {
+        const state = states.get(book.id);
+        return !state?.detailsApplied || state.detailsHash !== hashes.get(book.id);
+      });
       job.setTotal(todo.length);
       let created = 0;
       let updated = 0;
@@ -184,14 +216,14 @@ export class HardcoverLibrarySyncService {
             seriesPosition: seriesIndexOf(primary?.position ?? null),
           });
           created++;
-          state = { ...placeholder, hardcoverBookId: book.id, detailsApplied: false, status: 'missing' };
+          state = { ...placeholder, hardcoverBookId: book.id, detailsApplied: false, detailsHash: null, status: 'missing' };
           states.set(book.id, state);
         } else {
           updated++;
         }
         try {
-          await this.bookService.updateMetadata(state.bookId, metadataFor(book), user);
-          await this.repo.markDetailsApplied(state.id);
+          await this.bookService.updateMetadata(state.bookId, details.get(book.id)!, user);
+          await this.repo.markDetailsApplied(state.id, hashes.get(book.id)!);
         } catch (err) {
           // Left for the next sync, which retries every book whose details were not written.
           failed++;
@@ -201,6 +233,9 @@ export class HardcoverLibrarySyncService {
         }
         job.step(`Adding books (${created + updated} of ${todo.length})`);
       }
+
+      job.message('Reading your Hardcover reading statuses');
+      await this.repo.setStatuses(libraryId, await this.api.statuses(library.apiToken));
 
       job.message('Removing books that left your Hardcover shelves');
       const stale = await this.repo.staleUnmatchedBookIds(libraryId, [...snap.books.keys()]);
@@ -212,7 +247,7 @@ export class HardcoverLibrarySyncService {
       for (const shelf of snap.shelves) {
         const row = shelfRows.find((r) => r.kind === shelf.kind && r.hardcoverId === shelf.hardcoverId);
         if (!row) continue;
-        await this.repo.replaceShelfBooks(row.id, shelf.bookIds);
+        await this.repo.replaceShelfBooks(row.id, shelf.bookIds, shelf.positions);
         let collectionId = row.collectionId;
         if (collectionId === null || !(await this.repo.collectionExists(collectionId))) {
           collectionId = await this.repo.createCollection(

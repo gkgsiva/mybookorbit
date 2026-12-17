@@ -45,6 +45,30 @@ The **Matched** tab lists books that have a file, with the bucket file each is l
 
 It runs in the background like a sync, and the page shows its progress.
 
+## Automatic sync and bucket checks
+
+Both are on for a new library and can be turned off under **Settings** on the Hardcover page.
+
+- **Sync from Hardcover once a day.** A background check every 15 minutes starts a sync for any library last synced a day ago or more.
+- **Match new bucket files.** After every sync, and every 6 hours in between, the bucket folder is listed again and books still waiting for a file get any new file that clearly fits (the same rule as Match all clear matches). The Settings panel shows when the bucket was last checked and how many books that queued.
+
+On an Eco dyno the app sleeps when nobody uses it, so these run while it is awake and catch up a couple of minutes after it wakes.
+
+## Series and Next to read
+
+- **Series** lists every series of the library with one chip per book: filled when the book has a file, dashed when it is missing, with a tick when you marked it read on Hardcover. Tick **Only series with missing books** to see the gaps.
+- **Next to read** lists the books you are reading on Hardcover, then for each series you have read a book of the next book you have not finished, then your Want to read shelf. Books with a file come first in each group.
+
+Reading statuses are read from Hardcover on every sync.
+
+## Ratings, genres and moods
+
+Each book gets its Hardcover average rating (as a community rating), its top genres as genres and its moods as tags, so smart scopes and filters can use them. A sync writes a book's details again whenever they changed on Hardcover.
+
+## Reading status back to Hardcover
+
+**Settings, Send reading status and progress to Hardcover** turns on BookOrbit's own Hardcover sync for this library: starting, finishing, progress and ratings of its books are sent to Hardcover. If Hardcover was not connected in **Settings, Hardcover** yet, it connects with this library's key and leaves your other libraries out. Turning it off here only leaves this library out.
+
 ## Sync again
 
 **Sync from Hardcover** brings in new books and refreshes every collection. A book without a file that left all your Hardcover lists, shelves and series is removed. A book with a file always stays. A list that was deleted on Hardcover takes its collection with it.

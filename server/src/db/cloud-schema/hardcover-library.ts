@@ -21,6 +21,10 @@ export const hardcoverLibraries = pgTable('hcl_libraries', {
   include: jsonb('include').$type<HardcoverLibraryInclude>().notNull(),
   lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
   lastSyncError: text('last_sync_error'),
+  autoSync: boolean('auto_sync').notNull().default(true),
+  autoMatch: boolean('auto_match').notNull().default(true),
+  lastAutoMatchAt: timestamp('last_auto_match_at', { withTimezone: true }),
+  lastAutoMatchCount: integer('last_auto_match_count'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .defaultNow()
@@ -78,6 +82,10 @@ export const hardcoverLibraryBooks = pgTable(
     seriesPosition: varchar('series_position', { length: 20 }),
     /** False until the Hardcover details were written to the book, so an interrupted sync finishes them. */
     detailsApplied: boolean('details_applied').notNull().default(false),
+    /** Fingerprint of the Hardcover details last written, so a changed book on Hardcover is written again. */
+    detailsHash: varchar('details_hash', { length: 64 }),
+    /** The account's reading status of the book on Hardcover (1 want to read, 2 reading, 3 read, 4 paused, 5 did not finish). */
+    hcStatus: integer('hc_status'),
     matchedObjectKey: varchar('matched_object_key', { length: 1024 }),
     matchedAt: timestamp('matched_at', { withTimezone: true }),
     matchError: text('match_error'),

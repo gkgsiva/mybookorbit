@@ -27,9 +27,17 @@ export interface CreateHardcoverLibraryPayload {
   /** Bucket folder ("" for the whole bucket, else ending in "/") whose files books are matched to. */
   bucketPrefix?: string;
   include?: Partial<HardcoverLibraryInclude>;
+  /** Defaults to true. */
+  autoSync?: boolean;
+  /** Defaults to true. */
+  autoMatch?: boolean;
 }
 
 export interface UpdateHardcoverLibraryPayload {
+  /** Sync from Hardcover once a day on its own. */
+  autoSync?: boolean;
+  /** After each sync, and every few hours, match waiting books to new bucket files that clearly fit. */
+  autoMatch?: boolean;
   apiToken?: string;
   bucketPrefix?: string;
   include?: Partial<HardcoverLibraryInclude>;
@@ -61,6 +69,11 @@ export interface HardcoverLibrarySummary {
   lastSyncedAt: string | null;
   lastSyncError: string | null;
   cloudStorageEnabled: boolean;
+  autoSync: boolean;
+  autoMatch: boolean;
+  /** When the bucket was last checked for new files on its own, and how many books that queued. */
+  lastAutoMatchAt: string | null;
+  lastAutoMatchCount: number | null;
   /** The Hardcover sync. */
   syncJob: HardcoverLibraryJobStatus;
   /** Matches waiting or running: each one links a bucket file to a book. */
@@ -154,4 +167,59 @@ export interface HardcoverFolderCollectionPayload {
 export interface HardcoverAutoMatchPayload {
   /** Only matches whose best file scores at least this (default 90). */
   minScore?: number;
+}
+
+export interface HardcoverSeriesBook {
+  hardcoverBookId: number;
+  /** The BookOrbit book, when the book is in this library. */
+  bookId: number | null;
+  title: string;
+  position: number;
+  hasFile: boolean;
+  /** Your reading status on Hardcover: 1 want to read, 2 reading, 3 read, 4 paused, 5 did not finish. */
+  hardcoverStatus: number | null;
+}
+
+export interface HardcoverSeriesProgress {
+  shelfId: number;
+  name: string;
+  collectionId: number | null;
+  books: HardcoverSeriesBook[];
+  /** Books of the series with a file. */
+  owned: number;
+  /** Books of the series you marked read on Hardcover. */
+  read: number;
+}
+
+export interface HardcoverSeriesPage {
+  items: HardcoverSeriesProgress[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+export interface HardcoverNextBook {
+  bookId: number;
+  title: string;
+  authors: string[];
+  seriesName: string | null;
+  seriesPosition: string | null;
+  hasFile: boolean;
+  /** Why it is next: you are reading it, it follows the last book you read in a series, or it is on Want to read. */
+  reason: "reading" | "series" | "want_to_read";
+}
+
+export interface HardcoverStatusSyncState {
+  /** You may sync reading status to Hardcover at all (a permission an admin grants). */
+  permitted: boolean;
+  /** A Hardcover key is saved in Settings, Hardcover. */
+  connected: boolean;
+  /** Sending reading status to Hardcover is on, and this library is not left out. */
+  libraryIncluded: boolean;
+  /** Only books picked one by one sync (Settings, Hardcover). */
+  selectedOnly: boolean;
+}
+
+export interface HardcoverStatusSyncPayload {
+  enabled: boolean;
 }
