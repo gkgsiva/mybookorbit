@@ -9,6 +9,7 @@ import SidebarAppLinks from '@/components/sidebar/SidebarAppLinks.vue'
 import { buildSidebarVersionUi } from '@/components/sidebar/versionUi'
 import { useAppInfo } from '@/features/settings/composables/useAppInfo'
 import { useWhatsNew } from '@/features/whats-new/composables/useWhatsNew'
+import ForkVersionLink from '@/features/fork-info/components/ForkVersionLink.vue'
 
 defineProps<{ isRail: boolean }>()
 
@@ -67,6 +68,7 @@ function handleNavigate() {
             :aria-label="t('components.sidebar.newReleaseNotes')"
           />
         </RouterLink>
+        <ForkVersionLink @navigate="handleNavigate" />
 
         <Tooltip v-if="versionUi.showUpdate">
           <TooltipTrigger as-child>

@@ -1,0 +1,55 @@
+# Changelog
+
+<!-- GENERATED from server/src/modules/fork-info/fork-changelog.ts by scripts/cloud/gen-changelog.mjs. Do not edit. -->
+
+This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0) (commit `c79c0a5`). The versions below are the fork's own.
+
+## 0.6.0 (2026-12-17): Matching fixes, cleanup and this page
+
+- Matching a file that another book in the same library already has moves the file to the Hardcover book and removes the emptied book.
+- The exact-link badge reads Best match, and exact links are matched again after an earlier failure.
+- IRC search shows a countdown while it waits for the search bot and ends with a clear message.
+- Deleting a library frees its bucket files for matching right away and removes its empty Hardcover collections; leftovers are cleaned at startup.
+- This About this build page and CHANGELOG.md.
+
+Pull requests: [#13](https://github.com/gkgsiva/mybookorbit/pull/13), [#14](https://github.com/gkgsiva/mybookorbit/pull/14), [#15](https://github.com/gkgsiva/mybookorbit/pull/15)
+
+## 0.5.0 (2026-12-17): Deploy with Heroku's own build
+
+- heroku.yml builds the image on Heroku (Deploy tab), so deploys use no GitHub Actions minutes.
+- Dockerfile.heroku: the Dockerfile without BuildKit cache mounts, which Heroku's builder rejects.
+- The release phase waits up to 30 s for Postgres and retries on connection errors.
+
+Pull requests: [#10](https://github.com/gkgsiva/mybookorbit/pull/10), [#11](https://github.com/gkgsiva/mybookorbit/pull/11), [#12](https://github.com/gkgsiva/mybookorbit/pull/12)
+
+## 0.4.0 (2026-12-17): Hardcover automation, IRC download and Library app matching
+
+- Automatic Hardcover sync and bucket watcher.
+- Series gaps and next to read, reading status back to Hardcover, ratings, genres and moods.
+- Get from IRC for books without a file, ported from the Library app.
+- Exact matches from the Library app's downloads table (read only), a bucket browser in Choose file, a To download badge and an All / Has file / To download filter.
+
+Pull requests: [#9](https://github.com/gkgsiva/mybookorbit/pull/9)
+
+## 0.3.0 (2026-12-17): Create a library from Hardcover
+
+- Create from Hardcover: lists, Want to read and series become collections, every book starts without a file.
+- Match books to bucket files in place, unmatch, change file, and fill a collection from a bucket folder.
+
+Pull requests: [#8](https://github.com/gkgsiva/mybookorbit/pull/8)
+
+## 0.2.0 (2026-12-17): Heroku deploy and a shared database
+
+- BookOrbit keeps its tables in its own Postgres schema (bookorbit), so it can share a database with other apps.
+- Heroku Postgres connections default to SSL no-verify.
+- Deploy workflow fixes: Docker v2 manifests, keeps the dyno type, defaults APP_URL, JWT_SECRET and NODE_OPTIONS.
+
+Pull requests: [#2](https://github.com/gkgsiva/mybookorbit/pull/2), [#3](https://github.com/gkgsiva/mybookorbit/pull/3), [#4](https://github.com/gkgsiva/mybookorbit/pull/4), [#5](https://github.com/gkgsiva/mybookorbit/pull/5), [#6](https://github.com/gkgsiva/mybookorbit/pull/6), [#7](https://github.com/gkgsiva/mybookorbit/pull/7)
+
+## 0.1.0 (2026-12-16): Run on Heroku with files in S3
+
+- Book files and covers live in S3; the dyno's disk is only a cache.
+- Library folders can link existing bucket folders in place, without copies.
+- Scanning, drop folder and file writeback are replaced by an on-demand bucket sync.
+
+Pull requests: [#1](https://github.com/gkgsiva/mybookorbit/pull/1)

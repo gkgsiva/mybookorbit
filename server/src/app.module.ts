@@ -35,6 +35,7 @@ import { GLOBAL_GUARDS } from './common/guards/global-guards';
 import { DbModule } from './db/db.module';
 import { CloudStorageModule } from './modules/cloud-storage/cloud-storage.module';
 import { HardcoverLibraryModule } from './modules/hardcover-library/hardcover-library.module';
+import { ForkInfoModule } from './modules/fork-info/fork-info.module';
 import { AnnotationModule } from './modules/annotation/annotation.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { HealthModule } from './modules/health/health.module';
@@ -166,6 +167,7 @@ import { BulkRunsModule } from './modules/bulk-runs/bulk-runs.module';
     DbModule,
     CloudStorageModule,
     HardcoverLibraryModule,
+    ForkInfoModule,
     SeriesIdentityModule,
     CommonModule,
     LibraryScopeModule,

@@ -674,6 +674,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { titleRow: true, title: () => 'Hardcover library' },
       },
       {
+        path: '/about-build',
+        name: 'about-build',
+        component: () => import('@/features/fork-info/views/ForkInfoView.vue'),
+        meta: { titleRow: true, title: () => 'About this build' },
+      },
+      {
         path: '/smart-scope/:id',
         name: 'smartScope',
         component: () => import('@/views/SmartScopeView.vue'),
