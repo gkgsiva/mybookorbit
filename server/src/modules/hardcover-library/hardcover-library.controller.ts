@@ -27,6 +27,12 @@ export class HardcoverLibraryController {
     return this.service.libraryIds(user);
   }
 
+  /** Folders of the bucket, one level at a time, to pick the folder a library's books are matched from. */
+  @Get('bucket-folders')
+  bucketFolders(@Query('prefix') prefix: string | undefined): Promise<string[]> {
+    return this.service.bucketFolders(prefix);
+  }
+
   @Post()
   create(@Body() dto: CreateHardcoverLibraryDto, @CurrentUser() user: RequestUser): Promise<HardcoverLibrarySummary> {
     return this.service.create(dto, user);
@@ -50,15 +56,6 @@ export class HardcoverLibraryController {
   @HttpCode(HttpStatus.ACCEPTED)
   sync(@Param('libraryId', ParseIntPipe) libraryId: number, @CurrentUser() user: RequestUser): Promise<HardcoverLibraryJobStatus> {
     return this.service.startSyncFor(libraryId, user);
-  }
-
-  @Get(':libraryId/bucket-folders')
-  bucketFolders(
-    @Param('libraryId', ParseIntPipe) libraryId: number,
-    @Query('prefix') prefix: string | undefined,
-    @CurrentUser() user: RequestUser,
-  ): Promise<string[]> {
-    return this.service.bucketFolders(libraryId, prefix, user);
   }
 
   @Get(':libraryId/unmatched')

@@ -163,6 +163,21 @@ export function scoreFile(book: MatchableBook, key: string): number {
   return Math.max(0, Math.min(100, Math.round(score * 10)));
 }
 
+const FORMAT_ORDER = ['epub', 'kepub', 'azw3', 'mobi', 'pdf'];
+
+/** Lower is better: a reader-friendly format wins when two files of the same book score the same. */
+export function formatRank(key: string): number {
+  const ext = /\.(\w+)$/.exec(key)?.[1]?.toLowerCase() ?? '';
+  const rank = FORMAT_ORDER.indexOf(ext === 'epub' && /\.kepub\.epub$/i.test(key) ? 'kepub' : ext);
+  return rank === -1 ? FORMAT_ORDER.length : rank;
+}
+
+/** The same book in another format: same folder and same name apart from the extension. */
+export function sameBook(a: string, b: string): boolean {
+  const base = (key: string) => key.replace(/(\.kepub)?\.\w+$/i, '').toLowerCase();
+  return base(a) === base(b);
+}
+
 export interface ScoredKey {
   key: string;
   score: number;
@@ -200,7 +215,7 @@ export class BucketWordIndex {
       const score = scoreFile(book, this.keys[i]);
       if (score > 0) scored.push({ key: this.keys[i], score });
     }
-    scored.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
+    scored.sort((a, b) => b.score - a.score || formatRank(a.key) - formatRank(b.key) || a.key.localeCompare(b.key));
     return scored.slice(0, limit);
   }
 }

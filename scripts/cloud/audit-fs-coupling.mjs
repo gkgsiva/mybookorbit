@@ -23,6 +23,11 @@ const SEAMS = [
   ["server/src/db/db.module.ts", "config.get<number>('db.poolMax')"],
   ["server/src/config/config.ts", "DATABASE_POOL_MAX"],
   ["server/src/modules/seed/cleanup.service.ts", "table_schema = current_schema()"],
+  ["server/src/app.module.ts", "HardcoverLibraryModule"],
+  ["packages/types/src/index.ts", "./hardcover-library"],
+  ["client/src/router/index.ts", "hardcover-library/views/HardcoverLibraryView.vue"],
+  ["client/src/views/HomeView.vue", "<HardcoverLibraryButton"],
+  ["client/src/features/library/components/LibraryCreatorModal.vue", "<HardcoverCreateEntry"],
 ];
 
 let failed = false;
@@ -33,7 +38,7 @@ for (const [file, needle] of SEAMS) {
     failed = true;
   }
 }
-if (!failed) console.log(`All ${SEAMS.length} cloud-storage seams present.`);
+if (!failed) console.log(`All ${SEAMS.length} fork seams present.`);
 
 // server/src/scripts/cloud/schema-migrations.ts mirrors upstream's migrate.ts for a non-public schema.
 // A new step upstream has to be looked at there too.

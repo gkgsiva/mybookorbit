@@ -165,8 +165,8 @@ export class HardcoverLibraryService {
     });
   }
 
-  async bucketFolders(libraryId: number, prefix: string | undefined, user: RequestUser): Promise<string[]> {
-    await this.owned(libraryId, user);
+  async bucketFolders(prefix: string | undefined): Promise<string[]> {
+    if (!this.bucket.enabled()) return [];
     return this.bucket.listFolders(normalizeBucketPrefix(prefix));
   }
 

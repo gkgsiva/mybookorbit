@@ -1,4 +1,4 @@
-import { BucketWordIndex, fileStem, normalizeWords, scoreFile, surname } from './match-text';
+import { BucketWordIndex, fileStem, formatRank, normalizeWords, sameBook, scoreFile, surname } from './match-text';
 
 const mistborn = { title: 'Mistborn: The Final Empire', authors: ['Brandon Sanderson'] };
 
@@ -52,6 +52,17 @@ describe('match-text', () => {
 
   it('tolerates a typo in a long word', () => {
     expect(scoreFile({ title: 'Assassins Apprentice', authors: ['Robin Hobb'] }, 'Robin Hobb - Assasins Apprentice.epub')).toBeGreaterThan(0);
+  });
+
+  it('puts EPUB first among formats of the same file', () => {
+    const index = new BucketWordIndex(['S/Brandon Sanderson - The Final Empire.pdf', 'S/Brandon Sanderson - The Final Empire.epub']);
+    expect(index.best(mistborn, 2).map((s) => s.key)).toEqual([
+      'S/Brandon Sanderson - The Final Empire.epub',
+      'S/Brandon Sanderson - The Final Empire.pdf',
+    ]);
+    expect(sameBook('S/A.epub', 'S/a.pdf')).toBe(true);
+    expect(sameBook('S/A.epub', 'T/A.epub')).toBe(false);
+    expect(formatRank('x.kepub.epub')).toBeGreaterThan(formatRank('x.epub'));
   });
 
   it('ranks the right file first among many', () => {

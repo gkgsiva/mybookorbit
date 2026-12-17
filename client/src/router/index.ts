@@ -668,6 +668,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { titleRow: true, title: (to) => fallbackById('titles.library', numericParam(to, 'id')) },
       },
       {
+        path: '/hardcover-library/:id',
+        name: 'hardcover-library',
+        component: () => import('@/features/hardcover-library/views/HardcoverLibraryView.vue'),
+        meta: { titleRow: true, title: () => 'Hardcover library' },
+      },
+      {
         path: '/smart-scope/:id',
         name: 'smartScope',
         component: () => import('@/views/SmartScopeView.vue'),

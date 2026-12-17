@@ -10,7 +10,7 @@ import { bookFileObjects, hardcoverLibraryBooks, hardcoverShelves } from '../src
 import { bookMetadata, bookSeries, bookSeriesMemberships, books, collectionBooks, collections } from '../src/db/schema';
 import { HardcoverLibraryApi, type HcBook } from '../src/modules/hardcover-library/hardcover-library.api';
 import { closeE2EContext, createE2EContext, type E2EContext } from './e2e/app-harness';
-import { createEpubFixture } from './e2e/reader-state-isolation/reader-state-isolation-fixture-builder';
+import { createEpubFixture, writeFixtureFile } from './e2e/reader-state-isolation/reader-state-isolation-fixture-builder';
 
 const book = (id: number, title: string, series?: { id: number; name: string; position: number; count: number }): HcBook => ({
   id,
@@ -55,6 +55,8 @@ describe('Hardcover library (e2e)', () => {
     process.env.TMP_DIR = join(root, 'tmp');
     process.env.CLOUD_SYNC_INTERVAL_MS = '3600000';
     await createEpubFixture(bucket, `${prefix}/Mistborn/Brandon Sanderson - The Final Empire.epub`, { title: 'The Final Empire' });
+    // The same book as a PDF must not stop the EPUB from being matched automatically.
+    await writeFixtureFile(bucket, `${prefix}/Mistborn/Brandon Sanderson - The Final Empire.pdf`, '%PDF-1.4');
     await createEpubFixture(bucket, `${prefix}/Other/Brandon Sanderson - Elantris.epub`, { title: 'Elantris' });
 
     listBooks = [elantris, finalEmpire];

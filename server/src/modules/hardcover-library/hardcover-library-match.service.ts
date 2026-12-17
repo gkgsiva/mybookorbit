@@ -7,7 +7,7 @@ import type { RequestUser } from '../../common/types/request-user';
 import { CloudBucketLinkService, type BucketBookObject } from '../cloud-storage/cloud-bucket-link.service';
 import { HardcoverLibraryJobs, type JobHandle } from './hardcover-library-jobs';
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
-import { BucketWordIndex, normalizeWords, wordSet, fileStem } from './match-text';
+import { BucketWordIndex, fileStem, normalizeWords, sameBook, wordSet } from './match-text';
 
 const SUGGESTIONS_PER_BOOK = 3;
 const SEARCH_LIMIT = 30;
@@ -161,7 +161,8 @@ export class HardcoverLibraryMatchService {
 
   /**
    * Picks a file for every book without one whose best file is clearly right: it scores at least
-   * minScore and beats the runner-up. A file is never given to two books. Returns how many were queued.
+   * minScore and beats the best file of any other name. Among formats of one file, EPUB wins. A file
+   * is never given to two books. Returns how many were queued.
    */
   async autoMatch(libraryId: number, bucketPrefix: string, minScore: number | undefined, user: RequestUser): Promise<{ queued: number }> {
     const event = 'hardcover_library.auto_match';
@@ -177,8 +178,11 @@ export class HardcoverLibraryMatchService {
       for (const row of rows) {
         scanned++;
         if (row.matchError) continue;
-        const [best, second] = index.best({ title: row.title, authors: row.authors }, 2);
-        if (!best || best.score < threshold || (second && best.score - second.score < AUTO_MARGIN)) continue;
+        const top = index.best({ title: row.title, authors: row.authors }, 6);
+        const best = top[0];
+        // Another format of the same file is no rival: the best format already sorts first.
+        const rival = top.find((s) => best && !sameBook(s.key, best.key));
+        if (!best || best.score < threshold || (rival && best.score - rival.score < AUTO_MARGIN)) continue;
         const taken = picks.get(best.key);
         if (taken || contested.has(best.key)) {
           picks.delete(best.key);
