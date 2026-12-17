@@ -10,6 +10,8 @@ import {
   unmatchBook,
   updateHardcoverLibrary,
 } from '../api/hardcover-library.api'
+import { useCollections } from '@/features/collection/composables/useCollections'
+import { useLibraries } from '@/features/library/composables/useLibraries'
 
 const POLL_MS = 2000
 export const UNMATCHED_PAGE_SIZE = 25
@@ -30,17 +32,28 @@ export function useHardcoverLibrary(libraryId: Ref<number>) {
   /** Books whose match was asked for and has not finished yet. */
   const pending = ref<Set<number>>(new Set())
   let timer: ReturnType<typeof setTimeout> | null = null
+  const { refreshLibraries } = useLibraries()
+  const { refreshCollections } = useCollections()
 
   const busy = computed(() => [summary.value?.syncJob, summary.value?.matchJob, summary.value?.collectionJob].some((job) => job?.state === 'running'))
   const pageCount = computed(() => Math.max(1, Math.ceil(total.value / UNMATCHED_PAGE_SIZE)))
 
+  /** A sync adds collections, and a new library may not be in the sidebar yet: both are cached lists. */
+  function refreshSidebar(): void {
+    void refreshLibraries()
+    void refreshCollections()
+  }
+
   async function loadSummary(): Promise<void> {
     try {
       const wasBusy = busy.value
+      const first = summary.value?.libraryId !== libraryId.value
       summary.value = await fetchHardcoverLibrary(libraryId.value)
       error.value = null
+      if (first) refreshSidebar()
       if (wasBusy && !busy.value) {
         pending.value = new Set()
+        refreshSidebar()
         await loadBooks()
       }
     } catch (err) {

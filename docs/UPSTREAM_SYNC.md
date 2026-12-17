@@ -8,6 +8,7 @@ This fork adds Heroku and Amazon S3 support. The fork's code lives in its own fi
 | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `server/src/modules/cloud-storage/`                                                                                          | The whole cloud storage feature: S3 provider, sync loop, local cache, hydration interceptor, inbox sync, status API                                 |
 | `server/src/modules/hardcover-library/`, `client/src/features/hardcover-library/`, `packages/types/src/hardcover-library.ts` | Create from Hardcover: a library built from a Hardcover account, matched to bucket files later (see `docs/HARDCOVER_LIBRARY.md`)                    |
+| `server/src/modules/irc-download/`, `packages/types/src/irc-download.ts`                                                     | IRC book download ported from the Library app, used by the Hardcover library                                                                        |
 | `server/src/common/cloud-hooks.ts`                                                                                           | The hook registry that upstream code calls. All hooks are no-ops unless cloud storage is enabled                                                    |
 | `server/src/db/cloud-schema/`, `server/src/db/cloud-migrations/`, `server/drizzle.cloud.config.ts`                           | Fork tables and migrations. They use their own ledger table (`drizzle.__drizzle_migrations_cloud`), so upstream migration numbering never conflicts |
 | `server/src/scripts/cloud/`                                                                                                  | Heroku release and start scripts, cloud migrations runner, `push-folder` CLI                                                                        |
@@ -21,26 +22,28 @@ Upstream never touches these paths, so they merge cleanly.
 
 These are the only edits to upstream files. `node scripts/cloud/audit-fs-coupling.mjs` checks that each one is still present.
 
-| File                                                              | Seam                                                                                                                            |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `server/src/app.module.ts`                                        | `CloudStorageModule` in the imports list                                                                                        |
-| `server/src/common/utils/file-range-response.utils.ts`            | `sendFileResponse` tries `cloudHooks.respondWithBookFile` first, then falls back to `sendLocalFileResponse` (the original body) |
-| `server/src/modules/book/book.service.ts`                         | `getFileInfo` asks `cloudHooks.describeBookFile` before `stat`                                                                  |
-| `server/src/modules/book/book.controller.ts`                      | `return sendFileResponse(...)` in `serve`, `await sendFileResponse(...)` in `download`                                          |
-| `server/src/modules/audiobook/audiobook.controller.ts`            | `return sendFileResponse(...)`                                                                                                  |
-| `server/src/modules/scanner/scanner.service.ts`                   | `runScan` calls `cloudHooks.syncLibrary` and skips the folder walk when it returns totals                                       |
-| `server/src/modules/scanner/file-watcher.service.ts`              | `startWatcher` returns early when `cloudHooks.enabled()`                                                                        |
-| `server/src/modules/book-dock/book-dock-watcher.service.ts`       | `onApplicationBootstrap` returns early when `cloudHooks.enabled()`                                                              |
-| `server/src/modules/book-cover-store/book-cover-store.service.ts` | `cloudHooks.hydrateAppDataDir(...)` in `resolve` and `requireContext`                                                           |
-| `server/src/config/config.ts`, `server/src/db/db.module.ts`       | `DATABASE_POOL_MAX` sets the pool size (default 20, same as upstream)                                                           |
-| `Dockerfile`                                                      | Copies `cloud-migrations` into `/deploy/cloud-migrations`                                                                       |
-| `server/src/app.module.ts`                                        | `HardcoverLibraryModule` in the imports list                                                                                    |
-| `packages/types/src/index.ts`                                     | `export * from "./hardcover-library"`                                                                                           |
-| `client/src/router/index.ts`                                      | The `hardcover-library` route                                                                                                   |
-| `client/src/views/HomeView.vue`                                   | `<HardcoverLibraryButton>` in the library header actions, and its import                                                        |
-| `client/src/features/library/components/LibraryCreatorModal.vue`  | `<HardcoverCreateEntry>` in the header, its import and `handleHardcoverCreated`                                                 |
-| `README.md`, `server/.env.example`                                | A short section and a commented block pointing to the cloud docs                                                                |
-| `server/package.json`, `pnpm-lock.yaml`                           | AWS SDK dependencies and three `cloud:*` scripts                                                                                |
+| File                                                                       | Seam                                                                                                                                            |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server/src/app.module.ts`                                                 | `CloudStorageModule` in the imports list                                                                                                        |
+| `server/src/common/utils/file-range-response.utils.ts`                     | `sendFileResponse` tries `cloudHooks.respondWithBookFile` first, then falls back to `sendLocalFileResponse` (the original body)                 |
+| `server/src/modules/book/book.service.ts`                                  | `getFileInfo` asks `cloudHooks.describeBookFile` before `stat`                                                                                  |
+| `server/src/modules/book/book.controller.ts`                               | `return sendFileResponse(...)` in `serve`, `await sendFileResponse(...)` in `download`                                                          |
+| `server/src/modules/audiobook/audiobook.controller.ts`                     | `return sendFileResponse(...)`                                                                                                                  |
+| `server/src/modules/scanner/scanner.service.ts`                            | `runScan` calls `cloudHooks.syncLibrary` and skips the folder walk when it returns totals                                                       |
+| `server/src/modules/scanner/file-watcher.service.ts`                       | `startWatcher` returns early when `cloudHooks.enabled()`                                                                                        |
+| `server/src/modules/book-dock/book-dock-watcher.service.ts`                | `onApplicationBootstrap` returns early when `cloudHooks.enabled()`                                                                              |
+| `server/src/modules/book-cover-store/book-cover-store.service.ts`          | `cloudHooks.hydrateAppDataDir(...)` in `resolve` and `requireContext`                                                                           |
+| `server/src/config/config.ts`, `server/src/db/db.module.ts`                | `DATABASE_POOL_MAX` sets the pool size (default 20, same as upstream)                                                                           |
+| `Dockerfile`                                                               | Copies `cloud-migrations` into `/deploy/cloud-migrations`                                                                                       |
+| `server/src/app.module.ts`                                                 | `HardcoverLibraryModule` in the imports list                                                                                                    |
+| `packages/types/src/index.ts`                                              | `export * from "./hardcover-library"`                                                                                                           |
+| `packages/types/src/index.ts`                                              | `export * from "./irc-download"`                                                                                                                |
+| `client/src/router/index.ts`                                               | The `hardcover-library` route                                                                                                                   |
+| `client/src/views/HomeView.vue`                                            | `<HardcoverLibraryButton>` in the library header actions, `<HardcoverFileFilter v-model="filter">` before the filter control, and their imports |
+| `client/src/features/book/components/BookCoverCard.vue`, `BookListRow.vue` | `useToDownload(() => props.book)`: a "To download" badge instead of MISSING for books of a Hardcover library                                    |
+| `client/src/features/library/components/LibraryCreatorModal.vue`           | `<HardcoverCreateEntry>` in the header, its import and `handleHardcoverCreated`                                                                 |
+| `README.md`, `server/.env.example`                                         | A short section and a commented block pointing to the cloud docs                                                                                |
+| `server/package.json`, `pnpm-lock.yaml`                                    | AWS SDK dependencies and three `cloud:*` scripts                                                                                                |
 
 ## Merge steps
 

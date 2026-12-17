@@ -2,12 +2,29 @@ import { existsSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
-import type { HardcoverFolderFilesPage, HardcoverLibrarySummary, HardcoverMatchedPage, HardcoverUnmatchedPage } from '@bookorbit/types';
+import type {
+  HardcoverFolderFilesPage,
+  HardcoverLibrarySummary,
+  HardcoverMatchedPage,
+  HardcoverNextBook,
+  HardcoverSeriesPage,
+  HardcoverStatusSyncState,
+  HardcoverUnmatchedPage,
+} from '@bookorbit/types';
 
 import { bookFileObjects, hardcoverLibraryBooks, hardcoverShelves } from '../src/db/cloud-schema';
-import { bookFiles, bookMetadata, bookSeries, bookSeriesMemberships, books, collectionBooks, collections } from '../src/db/schema';
+import {
+  bookFiles,
+  bookMetadata,
+  hardcoverUserSettings,
+  bookSeries,
+  bookSeriesMemberships,
+  books,
+  collectionBooks,
+  collections,
+} from '../src/db/schema';
 import { HardcoverLibraryApi, type HcBook } from '../src/modules/hardcover-library/hardcover-library.api';
 import { closeE2EContext, createE2EContext, type E2EContext } from './e2e/app-harness';
 import { createEpubFixture, writeFixtureFile } from './e2e/reader-state-isolation/reader-state-isolation-fixture-builder';
@@ -20,6 +37,10 @@ const book = (id: number, title: string, series?: { id: number; name: string; po
   pages: 500,
   releaseYear: 2006,
   description: null,
+  rating: id === 101 ? 4.5 : null,
+  ratingsCount: id === 101 ? 1200 : null,
+  genres: id === 101 ? ['Fantasy'] : [],
+  moods: id === 101 ? ['adventurous'] : [],
 });
 
 const mistborn = (position: number, title: string, id: number) => book(id, title, { id: 997, name: 'Mistborn', position, count: 3 });
@@ -46,6 +67,7 @@ describe('Hardcover library (e2e)', () => {
   // Linked keys stay in the shared e2e database between runs, so each run uses its own folder.
   const prefix = `run-${Date.now()}/library`;
   const saved = { ...process.env };
+  let madeDownloadsTable = false;
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'hcl-e2e-'));
@@ -65,12 +87,28 @@ describe('Hardcover library (e2e)', () => {
     vi.spyOn(HardcoverLibraryApi.prototype, 'listBooks').mockImplementation(() => Promise.resolve(new Map([[7, listBooks]])));
     vi.spyOn(HardcoverLibraryApi.prototype, 'statusBooks').mockResolvedValue([{ status: 1, book: heroOfAges }]);
     vi.spyOn(HardcoverLibraryApi.prototype, 'series').mockResolvedValue({ followed: [{ id: 997, name: 'Mistborn', count: 3 }], read: [] });
+    vi.spyOn(HardcoverLibraryApi.prototype, 'statuses').mockResolvedValue(
+      new Map([
+        [101, 3],
+        [103, 1],
+      ]),
+    );
     vi.spyOn(HardcoverLibraryApi.prototype, 'seriesBooks').mockResolvedValue(new Map([[997, [finalEmpire, wellOfAscension, heroOfAges]]]));
 
     ctx = await createE2EContext({ isolateAppData: true, multipart: true, realMetadata: true });
+    // A stand-in for the Library app's table in the shared database, read only by BookOrbit.
+    const existing = await ctx.db.execute(sql`select to_regclass('public.downloads') is not null as present`);
+    if (!(existing.rows[0] as { present: boolean }).present) {
+      await ctx.db.execute(
+        sql`create table public.downloads (id serial primary key, book_id int, storage varchar(10), key text, size int, ext varchar(10), superseded int, is_default int)`,
+      );
+      madeDownloadsTable = true;
+    }
   }, 120_000);
 
   afterAll(async () => {
+    if (madeDownloadsTable) await ctx.db.execute(sql`drop table if exists public.downloads`);
+    else await ctx.db.execute(sql`delete from public.downloads where key like ${`${prefix}/%`}`);
     await closeE2EContext(ctx);
     vi.restoreAllMocks();
     process.env = saved;
@@ -86,7 +124,7 @@ describe('Hardcover library (e2e)', () => {
       method: 'POST',
       url: '/api/v1/hardcover-libraries',
       headers: auth(),
-      payload: { name: `From Hardcover ${Date.now()}`, apiToken: 'Bearer secret', bucketPrefix: prefix },
+      payload: { name: `From Hardcover ${Date.now()}`, apiToken: 'Bearer secret', bucketPrefix: prefix, autoMatch: false },
     });
     expect(created.statusCode).toBe(201);
     libraryId = (created.json() as HardcoverLibrarySummary).libraryId;
@@ -172,13 +210,15 @@ describe('Hardcover library (e2e)', () => {
     // leaves the series and, having no file, goes.
     listBooks = [finalEmpire];
     vi.spyOn(HardcoverLibraryApi.prototype, 'seriesBooks').mockResolvedValue(new Map([[997, [finalEmpire, heroOfAges]]]));
+    await ctx.app.inject({ method: 'PATCH', url: `/api/v1/hardcover-libraries/${libraryId}`, headers: auth(), payload: { autoMatch: true } });
     const resync = await ctx.app.inject({ method: 'POST', url: `/api/v1/hardcover-libraries/${libraryId}/sync`, headers: auth() });
     expect(resync.statusCode).toBe(202);
     const after = await waitFor(
       () => summary(libraryId),
       (s) => s.syncJob.state !== 'running',
     );
-    expect(after).toMatchObject({ bookCount: 3, matchedCount: 2 });
+    expect(after).toMatchObject({ bookCount: 3, matchedCount: 2, autoMatch: true, lastAutoMatchCount: 0 });
+    expect(after.lastAutoMatchAt).not.toBeNull();
     expect(await collectionOrder('Favourites')).toEqual(['The Final Empire']);
     const left = await ctx.db
       .select({ title: hardcoverLibraryBooks.title })
@@ -292,6 +332,70 @@ describe('Hardcover library (e2e)', () => {
     });
     expect(outside.statusCode).toBe(400);
   }, 120_000);
+
+  it('shows series progress, what to read next, Hardcover details, and automatic and status settings', async () => {
+    const base = `/api/v1/hardcover-libraries/${libraryId}`;
+    const series = (await ctx.app.inject({ method: 'GET', url: `${base}/series`, headers: auth() })).json() as HardcoverSeriesPage;
+    expect(series.total).toBe(1);
+    expect(series.items[0]).toMatchObject({ name: 'Mistborn', owned: 2, read: 1 });
+    expect(series.items[0]!.books.map((b) => [b.title, b.position, b.hasFile, b.hardcoverStatus])).toEqual([
+      ['The Final Empire', 1, true, 3],
+      ['The Hero of Ages', 3, true, 1],
+    ]);
+    const gaps = (await ctx.app.inject({ method: 'GET', url: `${base}/series?gaps=true`, headers: auth() })).json() as HardcoverSeriesPage;
+    expect(gaps.total).toBe(0);
+
+    const next = (await ctx.app.inject({ method: 'GET', url: `${base}/next`, headers: auth() })).json() as HardcoverNextBook[];
+    expect(next.map((b) => [b.title, b.reason, b.hasFile])).toEqual([['The Hero of Ages', 'series', true]]);
+
+    const [rated] = await ctx.db
+      .select({ genres: bookMetadata.hardcoverId })
+      .from(hardcoverLibraryBooks)
+      .innerJoin(bookMetadata, eq(bookMetadata.bookId, hardcoverLibraryBooks.bookId))
+      .where(and(eq(hardcoverLibraryBooks.libraryId, libraryId), eq(hardcoverLibraryBooks.hardcoverBookId, 101)));
+    expect(rated?.genres).toBe('101');
+    const [details] = await ctx.db
+      .select({ hash: hardcoverLibraryBooks.detailsHash })
+      .from(hardcoverLibraryBooks)
+      .where(and(eq(hardcoverLibraryBooks.libraryId, libraryId), eq(hardcoverLibraryBooks.hardcoverBookId, 101)));
+    expect(details?.hash).toMatch(/^[0-9a-f]{64}$/);
+
+    const patched = await ctx.app.inject({ method: 'PATCH', url: base, headers: auth(), payload: { autoSync: false, autoMatch: false } });
+    expect(patched.json()).toMatchObject({ autoSync: false, autoMatch: false });
+
+    const before = (await ctx.app.inject({ method: 'GET', url: `${base}/status-sync`, headers: auth() })).json() as HardcoverStatusSyncState;
+    expect(before.permitted).toBe(true);
+    const on = await ctx.app.inject({ method: 'PUT', url: `${base}/status-sync`, headers: auth(), payload: { enabled: true } });
+    expect(on.json()).toMatchObject({ connected: true, libraryIncluded: true });
+    const off = await ctx.app.inject({ method: 'PUT', url: `${base}/status-sync`, headers: auth(), payload: { enabled: false } });
+    expect(off.json()).toMatchObject({ connected: true, libraryIncluded: false });
+    if (!before.connected) await ctx.db.delete(hardcoverUserSettings).where(eq(hardcoverUserSettings.apiToken, 'secret'));
+  }, 60_000);
+
+  it("matches a book to the file the Library app filed under it, whatever the file's name", async () => {
+    const base = `/api/v1/hardcover-libraries/${libraryId}`;
+    const matched = (await ctx.app.inject({ method: 'GET', url: `${base}/matched`, headers: auth() })).json() as HardcoverMatchedPage;
+    const target = matched.items.find((b) => b.hardcoverBookId === 103)!;
+    const unmatched = await ctx.app.inject({ method: 'POST', url: `${base}/unmatch`, headers: auth(), payload: { bookId: target.bookId } });
+    expect(unmatched.statusCode).toBe(200);
+    const key = `${prefix}/books/9001/file_9001.epub`;
+    await createEpubFixture(bucket, key, { title: `Library app copy ${Date.now()}` });
+    await ctx.db.execute(
+      sql`insert into public.downloads (book_id, storage, key, size, ext) values (${target.hardcoverBookId}, 's3', ${key}, 1000, 'epub'), (${target.hardcoverBookId}, 'local', 'x.epub', 1, 'epub')`,
+    );
+
+    const page = (await ctx.app.inject({ method: 'GET', url: `${base}/unmatched`, headers: auth() })).json() as HardcoverUnmatchedPage;
+    expect(page.items.find((b) => b.bookId === target.bookId)?.suggestions[0]).toMatchObject({ key, score: 100, fromLibraryApp: true });
+
+    const auto = await ctx.app.inject({ method: 'POST', url: `${base}/auto-match`, headers: auth(), payload: {} });
+    expect((auto.json() as { queued: number }).queued).toBeGreaterThanOrEqual(1);
+    await waitFor(
+      () => summary(libraryId),
+      (s) => s.matchJob.state !== 'running',
+    );
+    const [row] = await ctx.db.select().from(hardcoverLibraryBooks).where(eq(hardcoverLibraryBooks.bookId, target.bookId));
+    expect(row?.matchedObjectKey).toBe(key);
+  }, 60_000);
 
   it('refuses another user without library rights', async () => {
     const response = await ctx.app.inject({ method: 'GET', url: '/api/v1/hardcover-libraries/999999', headers: auth() });

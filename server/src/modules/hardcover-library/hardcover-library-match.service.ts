@@ -14,6 +14,7 @@ import type { RequestUser } from '../../common/types/request-user';
 import { CloudBucketLinkService, type BucketBookObject } from '../cloud-storage/cloud-bucket-link.service';
 import { HardcoverLibraryJobs, type JobHandle } from './hardcover-library-jobs';
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
+import { LibraryAppLinksRepository, type LibraryAppFile } from './library-app-links.repository';
 import { BucketWordIndex, fileStem, normalizeWords, sameBook, wordSet } from './match-text';
 
 const SUGGESTIONS_PER_BOOK = 3;
@@ -48,6 +49,13 @@ export function describeFile(object: BucketBookObject): HardcoverBucketFile {
   return { key: object.key, name: parts.at(-1) ?? object.key, folder: parts.slice(0, -1).join('/'), sizeBytes: object.size };
 }
 
+/** The Library app's own file for the book comes first, marked as such. */
+function withLibraryAppFile(file: LibraryAppFile | undefined, suggestions: HardcoverBucketSuggestion[]): HardcoverBucketSuggestion[] {
+  if (!file) return suggestions;
+  const own: HardcoverBucketSuggestion = { ...describeFile({ key: file.key, size: file.size }), score: 100, fromLibraryApp: true };
+  return [own, ...suggestions.filter((s) => s.key !== file.key)].slice(0, SUGGESTIONS_PER_BOOK);
+}
+
 /** Links bucket files to the books of a Hardcover library: suggestions, search, and a queue of matches. */
 @Injectable()
 export class HardcoverLibraryMatchService {
@@ -59,6 +67,7 @@ export class HardcoverLibraryMatchService {
     private readonly repo: HardcoverLibraryRepository,
     private readonly bucket: CloudBucketLinkService,
     private readonly jobs: HardcoverLibraryJobs,
+    private readonly libraryApp: LibraryAppLinksRepository,
   ) {}
 
   status(libraryId: number): HardcoverLibraryJobStatus {
@@ -78,6 +87,7 @@ export class HardcoverLibraryMatchService {
     const { rows, total } = await this.repo.unmatchedPage(libraryId, page, size, q);
     const indexed = this.bucket.enabled() ? await this.indexFor(bucketPrefix) : null;
     const sizes = new Map(indexed?.objects.map((o) => [o.key, o.size]) ?? []);
+    const appFiles = this.bucket.enabled() ? await this.libraryApp.filesFor(rows.map((row) => row.hardcoverBookId)) : new Map();
     return {
       page,
       size,
@@ -90,8 +100,12 @@ export class HardcoverLibraryMatchService {
         seriesName: row.seriesName,
         seriesPosition: row.seriesPosition,
         matchError: row.matchError,
-        suggestions: (indexed?.index.best({ title: row.title, authors: row.authors }, SUGGESTIONS_PER_BOOK) ?? []).map(
-          (s): HardcoverBucketSuggestion => ({ ...describeFile({ key: s.key, size: sizes.get(s.key) ?? 0 }), score: s.score }),
+        suggestions: withLibraryAppFile(
+          appFiles.get(row.hardcoverBookId),
+          (indexed?.index.best({ title: row.title, authors: row.authors }, SUGGESTIONS_PER_BOOK) ?? []).map((s): HardcoverBucketSuggestion => ({
+            ...describeFile({ key: s.key, size: sizes.get(s.key) ?? 0 }),
+            score: s.score,
+          })),
         ),
       })),
     };
@@ -140,9 +154,10 @@ export class HardcoverLibraryMatchService {
     else await this.repo.recordUnmatch(bookId);
   }
 
-  /** Every book file under a bucket folder, with whether each is already linked to a book. */
-  async folderFiles(prefix: string): Promise<HardcoverFolderFilesPage> {
-    const objects = await this.bucket.listBookObjects(prefix, { includeLinked: true });
+  /** Every book file under a bucket folder (or only directly in it), with whether each is already linked to a book. */
+  async folderFiles(prefix: string, direct = false): Promise<HardcoverFolderFilesPage> {
+    const all = await this.bucket.listBookObjects(prefix, { includeLinked: true });
+    const objects = direct ? all.filter((o) => !o.key.slice(prefix.length).includes('/')) : all;
     const listed = [...objects].sort((a, b) => a.key.localeCompare(b.key)).slice(0, MAX_FOLDER_FILES);
     const linked = await this.bucket.linkedBooks(listed.map((o) => o.key));
     return { files: listed.map((o) => ({ ...describeFile(o), linked: linked.has(o.key) })), truncated: objects.length > listed.length };
@@ -227,9 +242,8 @@ export class HardcoverLibraryMatchService {
   }
 
   /** Queues one match. A run already going for the library takes it on; otherwise a new run starts. */
-  async enqueue(libraryId: number, bucketPrefix: string, tasks: MatchTask[], user: RequestUser): Promise<HardcoverLibraryJobStatus> {
+  async enqueue(libraryId: number, tasks: MatchTask[], user: RequestUser): Promise<HardcoverLibraryJobStatus> {
     for (const task of tasks) {
-      if (!task.objectKey.startsWith(bucketPrefix)) throw new BadRequestException('That file is outside the bucket folder of this library');
       const book = await this.repo.findBook(task.bookId);
       if (!book || book.libraryId !== libraryId) throw new BadRequestException(`Book ${task.bookId} is not in this Hardcover library`);
     }
@@ -310,12 +324,21 @@ export class HardcoverLibraryMatchService {
 
   private async pickMatches(libraryId: number, index: BucketWordIndex, threshold: number): Promise<MatchTask[]> {
     const picks = new Map<string, MatchTask>();
+    /** Files the Library app itself filed under the book: no guessing involved. */
+    const sure = new Map<string, MatchTask>();
     const contested = new Set<string>();
     for (let after = 0; ;) {
       const rows = await this.repo.unmatchedAfter(libraryId, after, AUTO_PAGE);
       if (rows.length === 0) break;
+      const appFiles = await this.libraryApp.filesFor(rows.filter((row) => !row.matchError).map((row) => row.hardcoverBookId));
+      const linked = await this.bucket.linkedBooks([...appFiles.values()].map((f) => f.key));
       for (const row of rows) {
         if (row.matchError) continue;
+        const appFile = appFiles.get(row.hardcoverBookId);
+        if (appFile && !linked.has(appFile.key)) {
+          sure.set(appFile.key, { bookId: row.bookId, objectKey: appFile.key });
+          continue;
+        }
         const top = index.best({ title: row.title, authors: row.authors }, 6);
         const best = top[0];
         // Another format of the same file is no rival: the best format already sorts first.
@@ -330,6 +353,7 @@ export class HardcoverLibraryMatchService {
       }
       after = rows.at(-1)!.id;
     }
-    return [...picks.values()];
+    const sureBooks = new Set([...sure.values()].map((t) => t.bookId));
+    return [...sure.values(), ...[...picks.values()].filter((t) => !sure.has(t.objectKey) && !sureBooks.has(t.bookId))];
   }
 }

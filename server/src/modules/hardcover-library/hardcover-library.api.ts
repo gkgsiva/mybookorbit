@@ -29,6 +29,11 @@ export interface HcBook {
   pages: number | null;
   releaseYear: number | null;
   description: string | null;
+  /** Average rating on Hardcover, 0 to 5. */
+  rating: number | null;
+  ratingsCount: number | null;
+  genres: string[];
+  moods: string[];
 }
 
 export interface HcList {
@@ -43,7 +48,7 @@ export interface HcSeries {
 }
 
 const BOOK_FIELDS = `
-  id title pages release_year description
+  id title pages release_year description rating ratings_count cached_tags
   contributions { author { name } }
   book_series { position series { id name primary_books_count } }`;
 
@@ -58,6 +63,10 @@ const SERIES_QUERY = `query HclSeries {
 
 const STATUS_BOOKS_QUERY = `query HclStatusBooks($statuses: [Int!], $limit: Int!, $offset: Int!) {
   me { user_books(where: {status_id: {_in: $statuses}}, order_by: {id: asc}, limit: $limit, offset: $offset) { status_id book {${BOOK_FIELDS} } } }
+}`;
+
+const USER_STATUSES_QUERY = `query HclStatuses($limit: Int!, $offset: Int!) {
+  me { user_books(order_by: {id: asc}, limit: $limit, offset: $offset) { book_id status_id } }
 }`;
 
 const LISTS_BOOKS_QUERY = `query HclListsBooks($ids: [Int!], $limit: Int!, $offset: Int!) {
@@ -98,6 +107,19 @@ function seriesRef(raw: unknown, position: unknown): HcSeriesRef | null {
   return { id, name, position: asNum(position), count: asNum(series?.primary_books_count) };
 }
 
+const MAX_TAGS = 10;
+
+/** Tag names of one kind ("Genre", "Mood") from a book's cached_tags, most used first. */
+export function tagNames(cachedTags: unknown, kind: string): string[] {
+  const names: string[] = [];
+  for (const entry of asRows(asRow(cachedTags)?.[kind])) {
+    const name = asStr(entry.tag)?.trim();
+    if (name && !names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name);
+    if (names.length >= MAX_TAGS) break;
+  }
+  return names;
+}
+
 export function parseBook(raw: unknown): HcBook | null {
   const row = asRow(raw);
   const id = asNum(row?.id);
@@ -121,6 +143,10 @@ export function parseBook(raw: unknown): HcBook | null {
     pages: asNum(row.pages),
     releaseYear: asNum(row.release_year),
     description: asStr(row.description),
+    rating: asNum(row.rating),
+    ratingsCount: asNum(row.ratings_count),
+    genres: tagNames(row.cached_tags, 'Genre'),
+    moods: tagNames(row.cached_tags, 'Mood'),
   };
 }
 
@@ -223,6 +249,20 @@ export class HardcoverLibraryApi {
         const book = parseBook(ub.book);
         const status = asNum(ub.status_id);
         if (book && status !== null) out.push({ status, book });
+      }
+      if (rows.length < PAGE) return out;
+    }
+  }
+
+  /** The account's reading status of every book it has a status for, by Hardcover book id. */
+  async statuses(token: string): Promise<Map<number, number>> {
+    const out = new Map<number, number>();
+    for (let offset = 0; ; offset += PAGE) {
+      const rows = asRows(meRow(await this.query(token, USER_STATUSES_QUERY, { limit: PAGE, offset })).user_books);
+      for (const ub of rows) {
+        const bookId = asNum(ub.book_id);
+        const status = asNum(ub.status_id);
+        if (bookId !== null && status !== null) out.set(bookId, status);
       }
       if (rows.length < PAGE) return out;
     }

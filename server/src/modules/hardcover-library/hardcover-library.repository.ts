@@ -39,7 +39,30 @@ export interface LibraryBookState {
   bookId: number;
   hardcoverBookId: number;
   detailsApplied: boolean;
+  detailsHash: string | null;
   status: string;
+}
+
+export interface SeriesBookRow {
+  shelfId: number;
+  position: number;
+  hardcoverBookId: number;
+  bookId: number | null;
+  title: string | null;
+  authors: string[] | null;
+  seriesName: string | null;
+  seriesPosition: string | null;
+  hcStatus: number | null;
+  status: string | null;
+}
+
+export interface ScheduledLibrary {
+  libraryId: number;
+  userId: number;
+  autoSync: boolean;
+  autoMatch: boolean;
+  lastSyncedAt: Date | null;
+  lastAutoMatchAt: Date | null;
 }
 
 const PG_UNIQUE_VIOLATION = '23505';
@@ -65,6 +88,22 @@ export class HardcoverLibraryRepository {
       .where(eq(hardcoverLibraries.libraryId, libraryId))
       .limit(1);
     return row ? { ...row.library, libraryName: row.libraryName } : null;
+  }
+
+  /** Every Hardcover library with automatic work turned on, for the background scheduler. */
+  async scheduledLibraries(): Promise<ScheduledLibrary[]> {
+    return this.db
+      .select({
+        libraryId: hardcoverLibraries.libraryId,
+        userId: hardcoverLibraries.userId,
+        autoSync: hardcoverLibraries.autoSync,
+        autoMatch: hardcoverLibraries.autoMatch,
+        lastSyncedAt: hardcoverLibraries.lastSyncedAt,
+        lastAutoMatchAt: hardcoverLibraries.lastAutoMatchAt,
+      })
+      .from(hardcoverLibraries)
+      .where(sql`${hardcoverLibraries.autoSync} or ${hardcoverLibraries.autoMatch}`)
+      .orderBy(asc(hardcoverLibraries.libraryId));
   }
 
   async libraryIdsForUser(userId: number): Promise<number[]> {
@@ -115,12 +154,15 @@ export class HardcoverLibraryRepository {
     });
   }
 
-  async replaceShelfBooks(shelfId: number, hardcoverBookIds: number[]): Promise<void> {
+  /** Positions default to the order given; a series passes each book's place in the series. */
+  async replaceShelfBooks(shelfId: number, hardcoverBookIds: number[], positions?: number[]): Promise<void> {
     await this.db.transaction(async (tx) => {
       await tx.delete(hardcoverShelfBooks).where(eq(hardcoverShelfBooks.shelfId, shelfId));
       for (let i = 0; i < hardcoverBookIds.length; i += 1000) {
         const slice = hardcoverBookIds.slice(i, i + 1000);
-        await tx.insert(hardcoverShelfBooks).values(slice.map((hardcoverBookId, j) => ({ shelfId, hardcoverBookId, position: i + j })));
+        await tx
+          .insert(hardcoverShelfBooks)
+          .values(slice.map((hardcoverBookId, j) => ({ shelfId, hardcoverBookId, position: positions?.[i + j] ?? i + j })));
       }
     });
   }
@@ -132,6 +174,7 @@ export class HardcoverLibraryRepository {
         bookId: hardcoverLibraryBooks.bookId,
         hardcoverBookId: hardcoverLibraryBooks.hardcoverBookId,
         detailsApplied: hardcoverLibraryBooks.detailsApplied,
+        detailsHash: hardcoverLibraryBooks.detailsHash,
         status: books.status,
       })
       .from(hardcoverLibraryBooks)
@@ -168,8 +211,25 @@ export class HardcoverLibraryRepository {
     });
   }
 
-  async markDetailsApplied(id: number): Promise<void> {
-    await this.db.update(hardcoverLibraryBooks).set({ detailsApplied: true }).where(eq(hardcoverLibraryBooks.id, id));
+  async markDetailsApplied(id: number, detailsHash: string): Promise<void> {
+    await this.db.update(hardcoverLibraryBooks).set({ detailsApplied: true, detailsHash }).where(eq(hardcoverLibraryBooks.id, id));
+  }
+
+  /** Records the account's Hardcover reading status of each book of the library; books without one get none. */
+  async setStatuses(libraryId: number, statuses: Map<number, number>): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.update(hardcoverLibraryBooks).set({ hcStatus: null }).where(eq(hardcoverLibraryBooks.libraryId, libraryId));
+      const entries = [...statuses];
+      for (let i = 0; i < entries.length; i += 1000) {
+        const values = sql.join(
+          entries.slice(i, i + 1000).map(([bookId, status]) => sql`(${bookId}::int, ${status}::int)`),
+          sql`, `,
+        );
+        await tx.execute(
+          sql`update ${hardcoverLibraryBooks} set hc_status = v.status from (values ${values}) as v(hc_id, status) where ${hardcoverLibraryBooks.libraryId} = ${libraryId} and ${hardcoverLibraryBooks.hardcoverBookId} = v.hc_id`,
+        );
+      }
+    });
   }
 
   /** Books with no file whose Hardcover book is on none of the library's shelves anymore. */
@@ -335,6 +395,14 @@ export class HardcoverLibraryRepository {
     });
   }
 
+  /** A file downloaded for the book (from IRC) is BookOrbit's own, not a bucket file. */
+  async recordDownload(bookId: number): Promise<void> {
+    await this.db
+      .update(hardcoverLibraryBooks)
+      .set({ matchedObjectKey: null, matchedAt: new Date(), matchError: null })
+      .where(eq(hardcoverLibraryBooks.bookId, bookId));
+  }
+
   async recordUnmatch(bookId: number): Promise<void> {
     await this.db
       .update(hardcoverLibraryBooks)
@@ -363,5 +431,98 @@ export class HardcoverLibraryRepository {
       }
       await tx.update(collections).set({ updatedAt: new Date() }).where(eq(collections.id, collectionId));
     });
+  }
+
+  /** Series of the library a page at a time, by name, optionally only those with a book still missing. */
+  async seriesPage(
+    libraryId: number,
+    page: number,
+    size: number,
+    q: string | undefined,
+    gapsOnly: boolean,
+  ): Promise<{ shelves: HardcoverShelfRow[]; total: number }> {
+    const search = q?.trim() ? `%${q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+    const where = and(
+      eq(hardcoverShelves.libraryId, libraryId),
+      eq(hardcoverShelves.kind, 'series'),
+      search ? sql`${hardcoverShelves.name} ilike ${search}` : undefined,
+      gapsOnly
+        ? sql`exists (
+            select 1 from ${hardcoverShelfBooks}
+            left join ${hardcoverLibraryBooks} on ${hardcoverLibraryBooks.libraryId} = ${libraryId}
+              and ${hardcoverLibraryBooks.hardcoverBookId} = ${hardcoverShelfBooks.hardcoverBookId}
+            left join ${books} on ${books.id} = ${hardcoverLibraryBooks.bookId}
+            where ${hardcoverShelfBooks.shelfId} = ${hardcoverShelves.id} and (${books.id} is null or ${books.status} = 'missing'))`
+        : undefined,
+    );
+    const [countRow] = await this.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(hardcoverShelves)
+      .where(where);
+    const shelves = await this.db
+      .select()
+      .from(hardcoverShelves)
+      .where(where)
+      .orderBy(asc(hardcoverShelves.name), asc(hardcoverShelves.id))
+      .limit(size)
+      .offset((page - 1) * size);
+    return { shelves, total: countRow?.total ?? 0 };
+  }
+
+  /** The books of the given series shelves, in series order, with whether each has a file and its Hardcover status. */
+  async seriesBooks(libraryId: number, shelfIds: number[]): Promise<SeriesBookRow[]> {
+    if (shelfIds.length === 0) return [];
+    return this.db
+      .select({
+        shelfId: hardcoverShelfBooks.shelfId,
+        position: hardcoverShelfBooks.position,
+        hardcoverBookId: hardcoverShelfBooks.hardcoverBookId,
+        bookId: hardcoverLibraryBooks.bookId,
+        title: hardcoverLibraryBooks.title,
+        authors: hardcoverLibraryBooks.authors,
+        seriesName: hardcoverLibraryBooks.seriesName,
+        seriesPosition: hardcoverLibraryBooks.seriesPosition,
+        hcStatus: hardcoverLibraryBooks.hcStatus,
+        status: books.status,
+      })
+      .from(hardcoverShelfBooks)
+      .leftJoin(
+        hardcoverLibraryBooks,
+        and(eq(hardcoverLibraryBooks.libraryId, libraryId), eq(hardcoverLibraryBooks.hardcoverBookId, hardcoverShelfBooks.hardcoverBookId)),
+      )
+      .leftJoin(books, eq(books.id, hardcoverLibraryBooks.bookId))
+      .where(inArray(hardcoverShelfBooks.shelfId, shelfIds))
+      .orderBy(asc(hardcoverShelfBooks.shelfId), asc(hardcoverShelfBooks.position));
+  }
+
+  async seriesShelfIds(libraryId: number): Promise<number[]> {
+    const rows = await this.db
+      .select({ id: hardcoverShelves.id })
+      .from(hardcoverShelves)
+      .where(and(eq(hardcoverShelves.libraryId, libraryId), eq(hardcoverShelves.kind, 'series')))
+      .orderBy(asc(hardcoverShelves.name));
+    return rows.map((r) => r.id);
+  }
+
+  /** Books of the library with one of these Hardcover statuses, most recently added to the library first. */
+  async booksWithStatus(libraryId: number, statuses: number[], limit: number): Promise<SeriesBookRow[]> {
+    return this.db
+      .select({
+        shelfId: sql<number>`0`,
+        position: sql<number>`0`,
+        hardcoverBookId: hardcoverLibraryBooks.hardcoverBookId,
+        bookId: hardcoverLibraryBooks.bookId,
+        title: hardcoverLibraryBooks.title,
+        authors: hardcoverLibraryBooks.authors,
+        seriesName: hardcoverLibraryBooks.seriesName,
+        seriesPosition: hardcoverLibraryBooks.seriesPosition,
+        hcStatus: hardcoverLibraryBooks.hcStatus,
+        status: books.status,
+      })
+      .from(hardcoverLibraryBooks)
+      .innerJoin(books, eq(books.id, hardcoverLibraryBooks.bookId))
+      .where(and(eq(hardcoverLibraryBooks.libraryId, libraryId), inArray(hardcoverLibraryBooks.hcStatus, statuses)))
+      .orderBy(sql`${books.status} = 'missing'`, asc(hardcoverLibraryBooks.title))
+      .limit(limit);
   }
 }

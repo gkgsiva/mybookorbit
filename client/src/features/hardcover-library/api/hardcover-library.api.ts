@@ -7,7 +7,11 @@ import type {
   HardcoverLibraryJobStatus,
   HardcoverLibrarySummary,
   HardcoverMatchedPage,
+  HardcoverNextBook,
+  HardcoverSeriesPage,
+  HardcoverStatusSyncState,
   HardcoverUnmatchedPage,
+  IrcJobView,
   UpdateHardcoverLibraryPayload,
 } from '@bookorbit/types'
 
@@ -77,8 +81,9 @@ export async function unmatchBook(libraryId: number, bookId: number): Promise<Ha
   return read(await api(`${BASE}/${libraryId}/unmatch`, json('POST', { bookId })), 'Could not unmatch the book')
 }
 
-export async function fetchFolderFiles(libraryId: number, prefix: string): Promise<HardcoverFolderFilesPage> {
+export async function fetchFolderFiles(libraryId: number, prefix: string, direct = false): Promise<HardcoverFolderFilesPage> {
   const query = new URLSearchParams({ prefix })
+  if (direct) query.set('direct', 'true')
   return read(await api(`${BASE}/${libraryId}/folder-files?${query}`), 'Could not list the folder')
 }
 
@@ -93,4 +98,36 @@ export async function fetchMyCollections(): Promise<{ id: number; name: string }
 
 export async function autoMatch(libraryId: number, minScore?: number): Promise<{ queued: number }> {
   return read(await api(`${BASE}/${libraryId}/auto-match`, json('POST', minScore === undefined ? {} : { minScore })), 'Could not start matching')
+}
+
+export async function fetchSeries(libraryId: number, page: number, size: number, q: string, gapsOnly: boolean): Promise<HardcoverSeriesPage> {
+  const query = new URLSearchParams({ page: String(page), size: String(size) })
+  if (q.trim()) query.set('q', q.trim())
+  if (gapsOnly) query.set('gaps', 'true')
+  return read(await api(`${BASE}/${libraryId}/series?${query}`), 'Could not load series')
+}
+
+export async function fetchNextToRead(libraryId: number): Promise<HardcoverNextBook[]> {
+  return read(await api(`${BASE}/${libraryId}/next`), 'Could not load what to read next')
+}
+
+export async function fetchStatusSync(libraryId: number): Promise<HardcoverStatusSyncState> {
+  return read(await api(`${BASE}/${libraryId}/status-sync`), 'Could not load the reading status setting')
+}
+
+export async function setStatusSync(libraryId: number, enabled: boolean): Promise<HardcoverStatusSyncState> {
+  return read(await api(`${BASE}/${libraryId}/status-sync`, json('PUT', { enabled })), 'Could not change the reading status setting')
+}
+
+export async function startIrcSearch(libraryId: number, bookId: number, query?: string): Promise<IrcJobView> {
+  const payload = query?.trim() ? { query: query.trim() } : {}
+  return read(await api(`${BASE}/${libraryId}/books/${bookId}/irc-search`, json('POST', payload)), 'Could not start the IRC search')
+}
+
+export async function startIrcDownload(libraryId: number, bookId: number, searchJobId: string, index: number): Promise<IrcJobView> {
+  return read(await api(`${BASE}/${libraryId}/books/${bookId}/irc-download`, json('POST', { searchJobId, index })), 'Could not start the download')
+}
+
+export async function fetchIrcJob(libraryId: number, bookId: number, jobId: string): Promise<IrcJobView> {
+  return read(await api(`${BASE}/${libraryId}/books/${bookId}/irc-jobs/${encodeURIComponent(jobId)}`), 'Could not read the IRC job')
 }

@@ -12,6 +12,9 @@ import {
   type HardcoverLibraryJobStatus,
   type HardcoverLibrarySummary,
   type HardcoverMatchedPage,
+  type HardcoverNextBook,
+  type HardcoverSeriesPage,
+  type HardcoverStatusSyncState,
   type HardcoverUnmatchedPage,
 } from '@bookorbit/types';
 
@@ -20,11 +23,14 @@ import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import type { RequestUser } from '../../common/types/request-user';
 import type { HardcoverLibraryRow } from '../../db/cloud-schema';
 import { CloudBucketLinkService } from '../cloud-storage/cloud-bucket-link.service';
+import { HardcoverSettingsService } from '../hardcover/hardcover-settings.service';
+import { IrcDownloadService } from '../irc-download/irc-download.service';
 import { LibraryService } from '../library/library.service';
 import type { CreateLibraryDto } from '../library/dto/create-library.dto';
 import { cleanToken, HardcoverLibraryApi } from './hardcover-library.api';
 import { HardcoverLibraryJobs } from './hardcover-library-jobs';
 import { HardcoverLibraryMatchService } from './hardcover-library-match.service';
+import { HardcoverLibraryProgressService } from './hardcover-library-progress.service';
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
 import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
 import type { CreateHardcoverLibraryDto, FolderCollectionDto, UpdateHardcoverLibraryDto } from './dto/hardcover-library.dto';
@@ -67,11 +73,14 @@ export class HardcoverLibraryService {
     private readonly jobs: HardcoverLibraryJobs,
     private readonly bucket: CloudBucketLinkService,
     private readonly libraries: LibraryService,
+    private readonly progress: HardcoverLibraryProgressService,
+    private readonly hardcoverSettings: HardcoverSettingsService,
+    private readonly irc: IrcDownloadService,
     @Inject(storageConfig.KEY) private readonly paths: ConfigType<typeof storageConfig>,
   ) {}
 
   /** The Hardcover library, after checking the user owns it (or is a superuser). */
-  private async owned(libraryId: number, user: RequestUser): Promise<HardcoverLibraryRow & { libraryName: string }> {
+  async owned(libraryId: number, user: RequestUser): Promise<HardcoverLibraryRow & { libraryName: string }> {
     const library = await this.repo.findLibrary(libraryId);
     if (!library) throw new NotFoundException('This is not a Hardcover library');
     if (library.userId !== user.id && !user.isSuperuser) throw new ForbiddenException('This Hardcover library belongs to someone else');
@@ -115,7 +124,16 @@ export class HardcoverLibraryService {
       throw err;
     }
 
-    await this.repo.insertLibrary({ libraryId, userId: user.id, apiToken: token, hardcoverUsername: me.username, bucketPrefix, include });
+    await this.repo.insertLibrary({
+      libraryId,
+      userId: user.id,
+      apiToken: token,
+      hardcoverUsername: me.username,
+      bucketPrefix,
+      include,
+      autoSync: dto.autoSync ?? true,
+      autoMatch: dto.autoMatch ?? true,
+    });
     this.startSync(libraryId, user);
     this.logger.log(`[${event}] [end] userId=${user.id} libraryId=${libraryId} durationMs=${Date.now() - startedAt} - Hardcover library created`);
     return this.summary(libraryId, user);
@@ -134,6 +152,11 @@ export class HardcoverLibraryService {
       lastSyncedAt: library.lastSyncedAt?.toISOString() ?? null,
       lastSyncError: library.lastSyncError,
       cloudStorageEnabled: this.bucket.enabled(),
+      ircEnabled: this.irc.enabled(),
+      autoSync: library.autoSync,
+      autoMatch: library.autoMatch,
+      lastAutoMatchAt: library.lastAutoMatchAt?.toISOString() ?? null,
+      lastAutoMatchCount: library.lastAutoMatchCount,
       syncJob: this.jobs.status(libraryId, 'sync'),
       matchJob: this.matcher.status(libraryId),
       collectionJob: this.jobs.status(libraryId, 'collection'),
@@ -149,6 +172,8 @@ export class HardcoverLibraryService {
       values.apiToken = token;
     }
     if (dto.bucketPrefix !== undefined) values.bucketPrefix = normalizeBucketPrefix(dto.bucketPrefix);
+    if (dto.autoSync !== undefined) values.autoSync = dto.autoSync;
+    if (dto.autoMatch !== undefined) values.autoMatch = dto.autoMatch;
     if (dto.include !== undefined) values.include = { ...DEFAULT_HARDCOVER_LIBRARY_INCLUDE, ...library.include, ...dto.include };
     if (Object.keys(values).length > 0) await this.repo.updateLibrary(libraryId, values);
     return this.summary(libraryId, user);
@@ -165,8 +190,30 @@ export class HardcoverLibraryService {
       const parts = [`${outcome.created} new books`, `${outcome.shelves} lists and series`];
       if (outcome.removed > 0) parts.push(`${outcome.removed} removed`);
       if (outcome.failed > 0) parts.push(`${outcome.failed} to retry on the next sync`);
+      const library = await this.repo.findLibrary(libraryId);
+      if (library?.autoMatch && this.bucket.enabled()) {
+        job.message('Looking for new bucket files');
+        const queued = await this.runAutoMatch(libraryId, library.bucketPrefix, user);
+        if (queued > 0) parts.push(`${queued} books queued for matching`);
+      }
       return `Synced: ${parts.join(', ')}.`;
     });
+  }
+
+  /** The scheduler's bucket check: matches books still waiting for a file to new files that clearly fit. */
+  async autoMatchInBackground(libraryId: number, user: RequestUser): Promise<number> {
+    const library = await this.owned(libraryId, user);
+    if (!this.bucket.enabled()) {
+      await this.repo.updateLibrary(libraryId, { lastAutoMatchAt: new Date(), lastAutoMatchCount: 0 });
+      return 0;
+    }
+    return this.runAutoMatch(libraryId, library.bucketPrefix, user);
+  }
+
+  private async runAutoMatch(libraryId: number, bucketPrefix: string, user: RequestUser): Promise<number> {
+    const { queued } = await this.matcher.autoMatch(libraryId, bucketPrefix, undefined, user);
+    await this.repo.updateLibrary(libraryId, { lastAutoMatchAt: new Date(), lastAutoMatchCount: queued });
+    return queued;
   }
 
   async bucketFolders(prefix: string | undefined): Promise<string[]> {
@@ -185,8 +232,8 @@ export class HardcoverLibraryService {
   }
 
   async match(libraryId: number, bookId: number, objectKey: string, replace: boolean, user: RequestUser): Promise<HardcoverLibraryJobStatus> {
-    const library = await this.owned(libraryId, user);
-    return this.matcher.enqueue(libraryId, library.bucketPrefix, [{ bookId, objectKey, replace }], user);
+    await this.owned(libraryId, user);
+    return this.matcher.enqueue(libraryId, [{ bookId, objectKey, replace }], user);
   }
 
   async matched(libraryId: number, page: number, size: number, q: string | undefined, user: RequestUser): Promise<HardcoverMatchedPage> {
@@ -200,10 +247,10 @@ export class HardcoverLibraryService {
     return this.summary(libraryId, user);
   }
 
-  async folderFiles(libraryId: number, prefix: string | undefined, user: RequestUser): Promise<HardcoverFolderFilesPage> {
+  async folderFiles(libraryId: number, prefix: string | undefined, direct: boolean, user: RequestUser): Promise<HardcoverFolderFilesPage> {
     await this.owned(libraryId, user);
     if (!this.bucket.enabled()) return { files: [], truncated: false };
-    return this.matcher.folderFiles(normalizeBucketPrefix(prefix));
+    return this.matcher.folderFiles(normalizeBucketPrefix(prefix), direct);
   }
 
   /** Starts filling a new or existing collection of the user with the books of chosen bucket files. */
@@ -240,5 +287,56 @@ export class HardcoverLibraryService {
   async autoMatch(libraryId: number, minScore: number | undefined, user: RequestUser): Promise<{ queued: number }> {
     const library = await this.owned(libraryId, user);
     return this.matcher.autoMatch(libraryId, library.bucketPrefix, minScore, user);
+  }
+
+  async series(
+    libraryId: number,
+    page: number,
+    size: number,
+    q: string | undefined,
+    gapsOnly: boolean,
+    user: RequestUser,
+  ): Promise<HardcoverSeriesPage> {
+    await this.owned(libraryId, user);
+    return this.progress.series(libraryId, page, size, q, gapsOnly);
+  }
+
+  async nextToRead(libraryId: number, user: RequestUser): Promise<HardcoverNextBook[]> {
+    await this.owned(libraryId, user);
+    return this.progress.nextToRead(libraryId);
+  }
+
+  async statusSync(libraryId: number, user: RequestUser): Promise<HardcoverStatusSyncState> {
+    await this.owned(libraryId, user);
+    const settings = await this.hardcoverSettings.getSettings(user.id);
+    return {
+      permitted: settings.disabledReason !== 'permission_denied',
+      connected: settings.tokenConfigured,
+      libraryIncluded: settings.effectiveEnabled && !settings.excludedLibraryIds.includes(libraryId),
+      selectedOnly: settings.bookSyncMode === 'selected_only',
+    };
+  }
+
+  /**
+   * Turns sending reading status and progress to Hardcover on or off for this library, through
+   * BookOrbit's own Hardcover sync. Connecting for the first time uses this library's key and
+   * leaves every other library out, so nothing else starts syncing unasked.
+   */
+  async setStatusSync(libraryId: number, enabled: boolean, user: RequestUser): Promise<HardcoverStatusSyncState> {
+    const library = await this.owned(libraryId, user);
+    const settings = await this.hardcoverSettings.getSettings(user.id);
+    if (settings.disabledReason === 'permission_denied') throw new ForbiddenException('You are not allowed to sync reading status to Hardcover');
+    if (enabled && !settings.tokenConfigured) {
+      const others = (await this.libraries.findAccessibleLibraryIds(user)).filter((id) => id !== libraryId);
+      await this.hardcoverSettings.upsertSettings(user.id, { apiToken: library.apiToken, enabled: true, excludedLibraryIds: others });
+    } else if (enabled) {
+      await this.hardcoverSettings.upsertSettings(user.id, {
+        enabled: true,
+        excludedLibraryIds: settings.excludedLibraryIds.filter((id) => id !== libraryId),
+      });
+    } else if (settings.tokenConfigured) {
+      await this.hardcoverSettings.upsertSettings(user.id, { excludedLibraryIds: [...settings.excludedLibraryIds, libraryId] });
+    }
+    return this.statusSync(libraryId, user);
   }
 }

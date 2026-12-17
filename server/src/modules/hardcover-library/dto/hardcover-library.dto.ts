@@ -20,7 +20,10 @@ import type {
   HardcoverFolderCollectionPayload,
   HardcoverLibraryInclude,
   HardcoverMatchRequest,
+  HardcoverStatusSyncPayload,
   HardcoverUnmatchRequest,
+  IrcDownloadPayload,
+  IrcSearchPayload,
   UpdateHardcoverLibraryPayload,
 } from '@bookorbit/types';
 
@@ -33,6 +36,8 @@ export class HardcoverLibraryIncludeDto implements Partial<HardcoverLibraryInclu
 }
 
 export class CreateHardcoverLibraryDto implements CreateHardcoverLibraryPayload {
+  @IsOptional() @IsBoolean() autoSync?: boolean;
+  @IsOptional() @IsBoolean() autoMatch?: boolean;
   @IsString() @IsNotEmpty() @MaxLength(255) name!: string;
   @IsString() @IsNotEmpty() @MaxLength(2048) apiToken!: string;
   @IsOptional() @IsString() @MaxLength(1024) bucketPrefix?: string;
@@ -40,6 +45,8 @@ export class CreateHardcoverLibraryDto implements CreateHardcoverLibraryPayload 
 }
 
 export class UpdateHardcoverLibraryDto implements UpdateHardcoverLibraryPayload {
+  @IsOptional() @IsBoolean() autoSync?: boolean;
+  @IsOptional() @IsBoolean() autoMatch?: boolean;
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(2048) apiToken?: string;
   @IsOptional() @IsString() @MaxLength(1024) bucketPrefix?: string;
   @IsOptional() @ValidateNested() @Type(() => HardcoverLibraryIncludeDto) include?: HardcoverLibraryIncludeDto;
@@ -69,4 +76,17 @@ export class FolderCollectionDto implements HardcoverFolderCollectionPayload {
 
 export class HardcoverAutoMatchDto implements HardcoverAutoMatchPayload {
   @IsOptional() @IsInt() @Min(50) @Max(100) minScore?: number;
+}
+
+export class HardcoverStatusSyncDto implements HardcoverStatusSyncPayload {
+  @IsBoolean() enabled!: boolean;
+}
+
+export class IrcSearchDto implements IrcSearchPayload {
+  @IsOptional() @IsString() @MaxLength(200) query?: string;
+}
+
+export class IrcDownloadDto implements IrcDownloadPayload {
+  @IsString() @IsNotEmpty() @MaxLength(64) searchJobId!: string;
+  @IsInt() @Min(0) index!: number;
 }

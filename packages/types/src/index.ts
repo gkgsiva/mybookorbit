@@ -127,3 +127,4 @@ export * from "./story-guide";
 export * from "./story-guide-fixes";
 export * from "./setup-overview";
 export * from "./hardcover-library";
+export * from "./irc-download";

@@ -1,5 +1,6 @@
+import { ircMatchOf, ircQueryFor } from './hardcover-library-irc.service';
 import { cleanToken, parseBook } from './hardcover-library.api';
-import { metadataFor, placeholderFolder, seriesIndexOf } from './hardcover-library-sync.service';
+import { detailsHashOf, metadataFor, placeholderFolder, seriesIndexOf } from './hardcover-library-sync.service';
 import { folderSlug, normalizeBucketPrefix } from './hardcover-library.service';
 
 const raw = {
@@ -8,6 +9,12 @@ const raw = {
   pages: 541,
   release_year: 2006,
   description: 'Ash falls.',
+  rating: 4.4567,
+  ratings_count: 9000,
+  cached_tags: {
+    Genre: [{ tag: 'Fantasy', count: 90 }, { tag: 'fantasy' }, { tag: 'Epic Fantasy' }, { nope: 1 }],
+    Mood: [{ tag: 'adventurous' }, { tag: 'tense' }],
+  },
   contributions: [{ author: { name: 'Brandon Sanderson' } }, { author: { name: 'Brandon Sanderson' } }, { author: null }],
   book_series: [
     { position: 1, series: { id: 997, name: 'Mistborn', primary_books_count: 7 } },
@@ -29,6 +36,10 @@ describe('Hardcover library helpers', () => {
       pages: 541,
       releaseYear: 2006,
       description: 'Ash falls.',
+      rating: 4.4567,
+      ratingsCount: 9000,
+      genres: ['Fantasy', 'Epic Fantasy'],
+      moods: ['adventurous', 'tense'],
     });
     expect(parseBook({ id: 1 })).toBeNull();
     expect(parseBook(null)).toBeNull();
@@ -54,7 +65,19 @@ describe('Hardcover library helpers', () => {
         { seriesName: 'Mistborn', seriesIndex: '1', expectedBookCount: 7 },
         { seriesName: 'The Cosmere', seriesIndex: '2.5' },
       ],
+      genres: ['Fantasy', 'Epic Fantasy'],
+      tags: ['adventurous', 'tense'],
+      communityRatings: [{ provider: 'hardcover', rating: 4.46, ratingCount: 9000 }],
     });
+    const plain = metadataFor({ ...parseBook(raw)!, rating: null, genres: [], moods: [] });
+    expect(plain).not.toHaveProperty('genres');
+    expect(plain).not.toHaveProperty('communityRatings');
+  });
+
+  it('fingerprints the written details so a change on Hardcover is written again', () => {
+    const book = parseBook(raw)!;
+    expect(detailsHashOf(metadataFor(book))).toBe(detailsHashOf(metadataFor({ ...book })));
+    expect(detailsHashOf(metadataFor(book))).not.toBe(detailsHashOf(metadataFor({ ...book, rating: 3.9 })));
   });
 
   it('puts each book in its own folder named by author, title and Hardcover id', () => {
@@ -69,5 +92,20 @@ describe('Hardcover library helpers', () => {
     expect(normalizeBucketPrefix('/library/books/')).toBe('library/books/');
     expect(() => normalizeBucketPrefix('library/../x')).toThrow();
     expect(folderSlug('Siva’s Hardcover!')).toBe('sivas-hardcover');
+  });
+});
+
+describe('IRC search for a Hardcover book', () => {
+  it('searches author and title without a long subtitle', () => {
+    expect(ircQueryFor({ title: 'Mistborn: The Final Empire (Mistborn, #1)', authors: ['Brandon Sanderson'] })).toBe(
+      'Brandon Sanderson Mistborn The Final Empire',
+    );
+    expect(ircQueryFor({ title: 'V2: A Novel of World War II and more', authors: ['Robert Harris'] })).toBe('Robert Harris V2');
+  });
+
+  it('scores results named like the book and rejects other books', () => {
+    const matchOf = ircMatchOf({ title: 'Mistborn', authors: ['Brandon Sanderson'] });
+    expect(matchOf({ bot: 'B', title: 'Brandon Sanderson - Mistborn.epub', request: '', size: null, ext: 'epub' })).toBeGreaterThanOrEqual(9.5);
+    expect(matchOf({ bot: 'B', title: 'Jane Doe - Mistborn.epub', request: '', size: null, ext: 'epub' })).toBeNull();
   });
 });
