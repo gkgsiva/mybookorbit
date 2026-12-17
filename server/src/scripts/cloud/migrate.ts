@@ -6,6 +6,7 @@ import { Pool } from 'pg';
 
 import { createPostgresClientConfig } from '../../db/postgres-connection-config';
 import { applyDatabaseEnv, databaseSchema } from './database-url';
+import { RELEASE_CONNECT_TIMEOUT_MS } from './release-retry';
 import { rewriteMigrationsForSchema } from './schema-migrations';
 
 export const CLOUD_MIGRATIONS_TABLE = '__drizzle_migrations_cloud';
@@ -28,7 +29,9 @@ export async function runCloudMigrations(): Promise<void> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error('DATABASE_URL is required');
 
-  const pool = new Pool(createPostgresClientConfig(connectionString, { max: 2, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 5_000 }));
+  const pool = new Pool(
+    createPostgresClientConfig(connectionString, { max: 2, idleTimeoutMillis: 10_000, connectionTimeoutMillis: RELEASE_CONNECT_TIMEOUT_MS }),
+  );
   try {
     const folder = resolveCloudMigrationsFolder();
     const migrationsFolder = schema === 'public' ? folder : await rewriteMigrationsForSchema(folder, schema);
