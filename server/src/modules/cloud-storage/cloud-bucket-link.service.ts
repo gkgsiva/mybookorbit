@@ -11,6 +11,7 @@ import type { RequestUser } from '../../common/types/request-user';
 import { BookService } from '../book/book.service';
 import { UploadService } from '../upload/upload.service';
 import { BookFileObjectsRepository } from './book-file-objects.repository';
+import type { BookFileObject } from '../../db/cloud-schema';
 import { CloudStorageSettings } from './cloud-storage.settings';
 import { sha256OfFile } from './fs-walk';
 import { LocalCacheService } from './local-cache.service';
@@ -118,11 +119,36 @@ export class CloudBucketLinkService {
    * no file becomes present), and links the new file row to the object in place. Nothing is copied
    * back to the bucket.
    */
-  async attachToBook(bookId: number, key: string, user: RequestUser): Promise<{ fileId: number }> {
-    return this.linkThroughUpload('cloud_storage.bucket_attach', `bookId=${bookId}`, key, user, async (filename, stream) => {
-      const added = await this.moduleRef.get(UploadService, { strict: false }).addFileToBook(bookId, filename, stream, user);
-      return { bookId, fileId: added.id };
-    });
+  async attachToBook(
+    bookId: number,
+    key: string,
+    user: RequestUser,
+    options: { takeOver?: boolean } = {},
+  ): Promise<{ fileId: number; releasedFromBookId: number | null }> {
+    let releasedFromBookId: number | null = null;
+    const added = await this.linkThroughUpload(
+      'cloud_storage.bucket_attach',
+      `bookId=${bookId}`,
+      key,
+      user,
+      async (filename, stream) => {
+        const file = await this.moduleRef.get(UploadService, { strict: false }).addFileToBook(bookId, filename, stream, user);
+        return { fileId: file.id };
+      },
+      async (existing) => {
+        const file = await this.repo.findFile(existing.bookFileId);
+        if (file?.bookId === bookId) return { fileId: existing.bookFileId };
+        if (!file || !options.takeOver || isOwnKey(this.settings.config.keyPrefix, existing.objectKey)) return null;
+        const [owner, target] = await Promise.all([this.repo.describeFileOwner(file.id), this.repo.libraryOfBook(bookId)]);
+        if (!owner || owner.libraryId !== target) return null;
+        // The same bucket file is already another book's in this library: it moves here, and that book keeps its other files.
+        await this.moduleRef.get(BookService, { strict: false }).deleteFile(file.id, user);
+        await this.repo.deleteObjects([file.id]);
+        releasedFromBookId = file.bookId;
+        return 'continue';
+      },
+    );
+    return { fileId: added.fileId, releasedFromBookId };
   }
 
   /** Makes a new book in a library from a bucket file, linked in place like attachToBook. */
@@ -169,12 +195,20 @@ export class CloudBucketLinkService {
     }
   }
 
+  private async alreadyInBookOrbitMessage(bookFileId: number): Promise<string> {
+    const where = await this.repo.describeFileOwner(bookFileId);
+    return where
+      ? `This file is already book "${where.title}" in library ${where.libraryName}`
+      : `This file is already in BookOrbit (book file ${bookFileId})`;
+  }
+
   private async linkThroughUpload<T extends { fileId: number }>(
     event: string,
     target: string,
     key: string,
     user: RequestUser,
     add: (filename: string, stream: Readable) => Promise<T>,
+    onExisting?: (existing: BookFileObject) => Promise<T | 'continue' | null>,
   ): Promise<T> {
     const provider = this.provider();
     const keyPrefix = this.settings.config.keyPrefix;
@@ -189,8 +223,12 @@ export class CloudBucketLinkService {
       const object: StoredObject = await provider.downloadToFile(key, localPath);
       const { size } = await stat(localPath);
       const sha256 = await sha256OfFile(localPath);
-      const existing = await this.repo.findBySha256(sha256, size);
-      if (existing) throw new ConflictException(`This file is already in BookOrbit (book file ${existing.bookFileId})`);
+      const existing = (await this.repo.findByKey(key)) ?? (await this.repo.findBySha256(sha256, size));
+      if (existing) {
+        const handled = onExisting ? await onExisting(existing) : null;
+        if (handled === null) throw new ConflictException(await this.alreadyInBookOrbitMessage(existing.bookFileId));
+        if (handled !== 'continue') return handled;
+      }
 
       const added = await add(basename(key), createReadStream(localPath));
       const file = await this.repo.findFile(added.fileId);

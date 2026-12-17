@@ -397,6 +397,31 @@ describe('Hardcover library (e2e)', () => {
     expect(row?.matchedObjectKey).toBe(key);
   }, 60_000);
 
+  it('takes over a bucket file that another book already has, and removes that emptied book', async () => {
+    const base = `/api/v1/hardcover-libraries/${libraryId}`;
+    const newKey = `${prefix}/Cosmere/Jane Doe - Lighthouse Keeping.epub`;
+    const [stray] = await ctx.db
+      .select({ bookId: bookFiles.bookId })
+      .from(bookFileObjects)
+      .innerJoin(bookFiles, eq(bookFiles.id, bookFileObjects.bookFileId))
+      .where(eq(bookFileObjects.objectKey, newKey));
+    expect(stray).toBeDefined();
+    const matched = (await ctx.app.inject({ method: 'GET', url: `${base}/matched?q=final`, headers: auth() })).json() as HardcoverMatchedPage;
+    const waiting = matched.items[0];
+    expect(waiting).toBeDefined();
+    await ctx.app.inject({ method: 'POST', url: `${base}/unmatch`, headers: auth(), payload: { bookId: waiting!.bookId } });
+
+    await ctx.app.inject({ method: 'POST', url: `${base}/match`, headers: auth(), payload: { bookId: waiting!.bookId, objectKey: newKey } });
+    await waitFor(
+      () => summary(libraryId),
+      (s) => s.matchJob.state !== 'running',
+    );
+    const [row] = await ctx.db.select().from(hardcoverLibraryBooks).where(eq(hardcoverLibraryBooks.bookId, waiting!.bookId));
+    expect(row).toMatchObject({ matchedObjectKey: newKey, matchError: null });
+    expect(await ctx.db.select().from(books).where(eq(books.id, stray!.bookId))).toHaveLength(0);
+    expect(existsSync(join(bucket, newKey))).toBe(true);
+  }, 60_000);
+
   it('refuses another user without library rights', async () => {
     const response = await ctx.app.inject({ method: 'GET', url: '/api/v1/hardcover-libraries/999999', headers: auth() });
     expect(response.statusCode).toBe(404);

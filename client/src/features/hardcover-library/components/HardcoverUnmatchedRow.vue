@@ -94,9 +94,9 @@ function handleMatch(key: string): void {
         <span
           class="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
           :class="file.fromLibraryApp || file.score >= 90 ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'"
-          :title="file.fromLibraryApp ? 'The Library app has this file filed under this book' : 'How well the file name fits the title and author'"
+          :title="file.fromLibraryApp ? 'This file is linked to this exact Hardcover book' : 'How well the file name fits the title and author'"
         >
-          {{ file.fromLibraryApp ? 'Library app' : file.score }}
+          {{ file.fromLibraryApp ? 'Best match' : file.score }}
         </span>
         <span class="min-w-0 flex-1">
           <span class="block truncate text-xs text-foreground" :title="file.key">{{ file.name }}</span>

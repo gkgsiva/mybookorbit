@@ -33,6 +33,8 @@ const SERVICE_NICKS = new Set(['chanserv', 'nickserv', 'memoserv', 'botserv', 'o
 const SHORT_WAIT_S = 60;
 const MAX_JOBS = 50;
 const RANK_TTL_MS = 15_000;
+/** How often a waiting search refreshes its status, so the page shows it is still alive. */
+const STATUS_TICK_MS = 5000;
 const DOWNLOAD_RETRIES = 1;
 const RETRY_BACKOFF_MS = 5000;
 const RETRY_REASONS: IrcFailReason[] = ['disconnected', 'stalled', 'transfer'];
@@ -359,23 +361,33 @@ export class IrcDownloadService implements OnModuleDestroy {
     this.session.attach(events);
     try {
       await this.sendSearch(job);
+      const startedAt = Date.now();
       job.status = `Searching for "${job.query}"`;
       let heard = false;
       let resent = 0;
       let deadline = Date.now() + this.cfg.searchTimeoutMs;
       let firstReply = Date.now() + this.cfg.searchReplyTimeoutMs;
+      const label = () => `Searching for "${job.query}"${resent > 0 ? ' (asked again)' : ''}`;
       for (;;) {
-        const ev = await events.next(heard ? deadline : Math.min(deadline, firstReply));
+        const until = heard ? deadline : Math.min(deadline, firstReply);
+        const ev = await events.next(Math.min(until, Date.now() + STATUS_TICK_MS));
+        if (!ev && Date.now() < until) {
+          if (!heard) job.status = `${label()}: no answer from the search bot yet, giving up in ${Math.ceil((until - Date.now()) / 1000)}s`;
+          continue;
+        }
         if (!ev) {
           if (!heard && resent < 1 && Date.now() < deadline) {
             resent += 1;
             this.session.close('reconnecting');
-            job.status = `Searching for "${job.query}" (asking again)`;
+            job.status = `${label()}: no answer, reconnecting and asking again`;
             await this.sendSearch(job);
             firstReply = Date.now() + this.cfg.searchReplyTimeoutMs;
             continue;
           }
-          throw new IrcJobError('No answer from the search bot. Try again later.', 'timeout');
+          throw new IrcJobError(
+            `No answer from the search bot in ${this.cfg.channel} on ${this.cfg.host} after ${Math.round((Date.now() - startedAt) / 1000)}s. The bot may be offline or ignoring this server; try again later.`,
+            'timeout',
+          );
         }
         if (ev.kind === 'disconnected') throw new IrcJobError(`Disconnected from IRC: ${ev.error}`, 'disconnected');
         if (ev.kind === 'left') continue;
@@ -383,6 +395,9 @@ export class IrcDownloadService implements OnModuleDestroy {
           if (isServiceNotice(ev.nick, ev.text)) continue;
           heard = true;
           job.status = `${ev.nick}: ${ev.text}`;
+          this.logger.log(
+            `[irc_download.search_reply] [end] jobId=${job.id} nick="${sanitizeLogValue(ev.nick)}" text="${sanitizeLogValue(ev.text, 200)}" - search bot replied`,
+          );
           const low = ev.text.toLowerCase();
           const wait = rateLimitWait(low);
           if (wait !== null && (wait > SHORT_WAIT_S || low.includes('ignor'))) {

@@ -11,6 +11,7 @@ import type {
 
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import type { RequestUser } from '../../common/types/request-user';
+import { BookService } from '../book/book.service';
 import { CloudBucketLinkService, type BucketBookObject } from '../cloud-storage/cloud-bucket-link.service';
 import { HardcoverLibraryJobs, type JobHandle } from './hardcover-library-jobs';
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
@@ -68,6 +69,7 @@ export class HardcoverLibraryMatchService {
     private readonly bucket: CloudBucketLinkService,
     private readonly jobs: HardcoverLibraryJobs,
     private readonly libraryApp: LibraryAppLinksRepository,
+    private readonly books: BookService,
   ) {}
 
   status(libraryId: number): HardcoverLibraryJobStatus {
@@ -291,9 +293,10 @@ export class HardcoverLibraryMatchService {
     if (book.status !== 'missing' && !task.replace) return;
     if (book.status !== 'missing' && book.matchedObjectKey === task.objectKey) return;
     try {
-      const { fileId } = await this.bucket.attachToBook(task.bookId, task.objectKey, user);
+      const { fileId, releasedFromBookId } = await this.bucket.attachToBook(task.bookId, task.objectKey, user, { takeOver: true });
       if (book.status !== 'missing') await this.bucket.detachFromBook(task.bookId, user, { except: [fileId] });
       await this.repo.recordMatch(task.bookId, { objectKey: task.objectKey });
+      if (releasedFromBookId !== null) await this.removeEmptiedBook(releasedFromBookId, user);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       await this.repo.recordMatch(task.bookId, { error: message });
@@ -302,6 +305,15 @@ export class HardcoverLibraryMatchService {
       );
       throw err;
     }
+  }
+
+  /**
+   * The file a match took came from another book, such as one a bucket import made. That book is
+   * removed once it has no file left, unless it is a Hardcover book waiting for a file of its own.
+   */
+  private async removeEmptiedBook(bookId: number, user: RequestUser): Promise<void> {
+    if (await this.repo.findBook(bookId)) return;
+    if (await this.repo.markMissingIfEmpty(bookId)) await this.books.deleteMissingBookRecords([bookId], user);
   }
 
   /**
@@ -330,15 +342,17 @@ export class HardcoverLibraryMatchService {
     for (let after = 0; ;) {
       const rows = await this.repo.unmatchedAfter(libraryId, after, AUTO_PAGE);
       if (rows.length === 0) break;
-      const appFiles = await this.libraryApp.filesFor(rows.filter((row) => !row.matchError).map((row) => row.hardcoverBookId));
+      const appFiles = await this.libraryApp.filesFor(rows.map((row) => row.hardcoverBookId));
       const linked = await this.bucket.linkedBooks([...appFiles.values()].map((f) => f.key));
+      const heldByHardcover = await this.repo.hardcoverBookIds([...linked.values()]);
       for (const row of rows) {
-        if (row.matchError) continue;
         const appFile = appFiles.get(row.hardcoverBookId);
-        if (appFile && !linked.has(appFile.key)) {
+        const holder = appFile ? linked.get(appFile.key) : undefined;
+        if (appFile && (holder === undefined || !heldByHardcover.has(holder))) {
           sure.set(appFile.key, { bookId: row.bookId, objectKey: appFile.key });
           continue;
         }
+        if (row.matchError) continue;
         const top = index.best({ title: row.title, authors: row.authors }, 6);
         const best = top[0];
         // Another format of the same file is no rival: the best format already sorts first.
