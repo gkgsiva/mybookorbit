@@ -24,21 +24,33 @@ const BATCH = 1000;
 @Injectable()
 export class LibraryAppLinksRepository {
   private readonly logger = new Logger(LibraryAppLinksRepository.name);
-  private checked: { at: number; available: boolean } | null = null;
+  private checked: { at: number; schema: string | null } | null = null;
 
   constructor(@Inject(DB) private readonly db: NodePgDatabase<typeof schema>) {}
 
-  async available(): Promise<boolean> {
-    if (this.checked && Date.now() - this.checked.at < CHECK_TTL_MS) return this.checked.available;
-    let available: boolean;
+  /**
+   * The schema of the Library app's downloads table: the one (public first) whose `downloads` table
+   * has the columns the Library app writes. Found once per 10 minutes; null when there is none.
+   */
+  private async schema(): Promise<string | null> {
+    if (this.checked && Date.now() - this.checked.at < CHECK_TTL_MS) return this.checked.schema;
+    let schema: string | null;
     try {
-      const result = await this.db.execute(sql`select to_regclass('public.downloads') is not null as present`);
-      available = Boolean((result.rows[0] as { present?: boolean } | undefined)?.present);
+      const result = await this.db.execute(sql`
+        select table_schema
+        from information_schema.columns
+        where table_name = 'downloads' and column_name in ('book_id', 'storage', 'key', 'superseded', 'is_default', 'ext')
+        group by table_schema
+        having count(distinct column_name) = 6
+        order by (table_schema = 'public') desc, table_schema
+        limit 1
+      `);
+      schema = (result.rows[0] as { table_schema?: string } | undefined)?.table_schema ?? null;
     } catch {
-      available = false;
+      schema = null;
     }
-    this.checked = { at: Date.now(), available };
-    return available;
+    this.checked = { at: Date.now(), schema };
+    return schema;
   }
 
   /**
@@ -48,13 +60,14 @@ export class LibraryAppLinksRepository {
   async filesFor(hardcoverBookIds: number[]): Promise<Map<number, LibraryAppFile>> {
     const out = new Map<number, LibraryAppFile>();
     const ids = [...new Set(hardcoverBookIds)];
-    if (ids.length === 0 || !(await this.available())) return out;
+    const schema = ids.length === 0 ? null : await this.schema();
+    if (!schema) return out;
     try {
       for (let i = 0; i < ids.length; i += BATCH) {
         const batch = ids.slice(i, i + BATCH);
         const result = await this.db.execute(sql`
           select distinct on (book_id) book_id, key, coalesce(size, 0) as size
-          from public.downloads
+          from ${sql.identifier(schema)}.downloads
           where storage = 's3'
             and key is not null
             and book_id = any(${`{${batch.join(',')}}`}::int[])
