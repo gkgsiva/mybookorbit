@@ -1,0 +1,30 @@
+import { Module } from '@nestjs/common';
+
+import { BookModule } from '../book/book.module';
+import { CloudStorageModule } from '../cloud-storage/cloud-storage.module';
+import { LibraryModule } from '../library/library.module';
+import { HardcoverLibraryApi } from './hardcover-library.api';
+import { HardcoverLibraryController } from './hardcover-library.controller';
+import { HardcoverLibraryJobs } from './hardcover-library-jobs';
+import { HardcoverLibraryMatchService } from './hardcover-library-match.service';
+import { HardcoverLibraryRepository } from './hardcover-library.repository';
+import { HardcoverLibraryService } from './hardcover-library.service';
+import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
+
+/**
+ * Fork feature: a library built from a Hardcover account (lists, shelves and series), whose books
+ * are matched to files in the bucket later. See docs/HARDCOVER_LIBRARY.md.
+ */
+@Module({
+  imports: [BookModule, LibraryModule, CloudStorageModule],
+  controllers: [HardcoverLibraryController],
+  providers: [
+    HardcoverLibraryApi,
+    HardcoverLibraryRepository,
+    HardcoverLibraryJobs,
+    HardcoverLibrarySyncService,
+    HardcoverLibraryMatchService,
+    HardcoverLibraryService,
+  ],
+})
+export class HardcoverLibraryModule {}

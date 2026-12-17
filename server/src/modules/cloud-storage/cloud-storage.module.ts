@@ -6,6 +6,7 @@ import { AppDataMirrorService } from './app-data-mirror.service';
 import { BookFileObjectsRepository } from './book-file-objects.repository';
 import { BookFileSyncService } from './book-file-sync.service';
 import { BucketMountService } from './bucket-mount.service';
+import { CloudBucketLinkService } from './cloud-bucket-link.service';
 import { CloudFileResponder } from './cloud-file-responder.service';
 import { CloudHooksRegistrar } from './cloud-hooks.registrar';
 import { CloudHydrationInterceptor } from './cloud-hydration.interceptor';
@@ -52,6 +53,8 @@ import { STORAGE_PROVIDER, type StorageProvider } from './providers/storage-prov
     CloudSyncService,
     CloudStorageService,
     CloudHooksRegistrar,
+    CloudBucketLinkService,
   ],
+  exports: [CloudBucketLinkService],
 })
 export class CloudStorageModule {}

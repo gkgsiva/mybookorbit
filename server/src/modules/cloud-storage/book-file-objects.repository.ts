@@ -82,6 +82,25 @@ export class BookFileObjectsRepository {
     return row ?? null;
   }
 
+  /** Keys under a bucket prefix that some book file already uses. */
+  async linkedKeysUnder(prefix: string): Promise<Set<string>> {
+    const rows = await this.db
+      .select({ key: bookFileObjects.objectKey })
+      .from(bookFileObjects)
+      .where(sql`starts_with(${bookFileObjects.objectKey}, ${prefix})`);
+    return new Set(rows.map((row) => row.key));
+  }
+
+  async bookIdsForKeys(keys: string[]): Promise<Map<string, number>> {
+    if (keys.length === 0) return new Map();
+    const rows = await this.db
+      .select({ key: bookFileObjects.objectKey, bookId: bookFiles.bookId })
+      .from(bookFileObjects)
+      .innerJoin(bookFiles, eq(bookFiles.id, bookFileObjects.bookFileId))
+      .where(inArray(bookFileObjects.objectKey, keys));
+    return new Map(rows.map((row) => [row.key, row.bookId]));
+  }
+
   /** Objects whose book file row is gone, oldest id first, a page at a time. */
   async findOrphans(afterBookFileId: number, limit: number): Promise<BookFileObject[]> {
     return this.db

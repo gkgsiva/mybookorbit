@@ -44,6 +44,7 @@ import LibraryCreatorMetadata from './LibraryCreatorMetadata.vue'
 import LibraryCreatorReading from './LibraryCreatorReading.vue'
 import LibraryCreatorScanner from './LibraryCreatorScanner.vue'
 import LibraryCreatorSchedule from './LibraryCreatorSchedule.vue'
+import HardcoverCreateEntry from '@/features/hardcover-library/components/HardcoverCreateEntry.vue'
 
 const { t } = useI18n()
 
@@ -429,6 +430,10 @@ async function handleSave() {
   emit('saved', saved)
 }
 
+function handleHardcoverCreated() {
+  emit('close')
+}
+
 function finishCreate() {
   if (createdLibrary.value) emit('saved', createdLibrary.value)
 }
@@ -617,6 +622,7 @@ onMounted(async () => {
               {{ !isWide && activeEntry ? headerTitle : headerSubtitle }}
             </p>
           </div>
+          <HardcoverCreateEntry v-if="creating && !createdLibrary" @created="handleHardcoverCreated" />
           <button
             type="button"
             class="-me-1 flex size-9 shrink-0 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-muted disabled:opacity-50"

@@ -74,6 +74,7 @@ import { usePageTitle } from '@/composables/usePageTitle'
 import { COVER_ASPECT_RATIO_KEY, DEFAULT_COVER_ASPECT_RATIO } from '@/features/book/lib/cover-aspect-ratio'
 import { useDisplaySettings } from '@/composables/useDisplaySettings'
 import { usePermissions } from '@/features/auth/composables/usePermissions'
+import HardcoverLibraryButton from '@/features/hardcover-library/components/HardcoverLibraryButton.vue'
 import { useBookViewContext } from '@/features/book/composables/useBookViewContext'
 import { useBookTableShell } from '@/features/book/composables/useBookTableShell'
 import { useInfiniteScrollSentinel } from '@/composables/useInfiniteScrollSentinel'
@@ -818,6 +819,7 @@ defineOptions({ name: 'HomeView' })
 
         <template #actions>
           <BrowseScanButton v-if="canManageLibraries && currentLibrary" class="hidden md:inline-flex" :library="currentLibrary" />
+          <HardcoverLibraryButton v-if="canManageLibraries && libraryId !== null" :library-id="libraryId" />
           <button v-if="canUpload && currentLibrary" type="button" :class="cn(outlineButton, 'hidden md:inline-flex')" @click="openUpload">
             <Upload :size="14" class="text-muted-foreground" aria-hidden="true" />
             {{ t('book.detail.addFile.upload') }}
