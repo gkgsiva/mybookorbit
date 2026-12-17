@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SECRET_INPUT_ATTRS } from '@/lib/secret-input'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { refDebounced } from '@vueuse/core'
@@ -202,9 +203,9 @@ function nextPage(): void {
         <span class="text-sm font-medium text-foreground">New Hardcover API key</span>
         <input
           v-model="settings.apiToken"
-          type="password"
-          autocomplete="off"
-          class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          v-bind="SECRET_INPUT_ATTRS"
+          type="text"
+          class="input-secret h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
           placeholder="Leave empty to keep the current key"
         />
       </label>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SECRET_INPUT_ATTRS } from '@/lib/secret-input'
 import { computed, reactive, ref } from 'vue'
 import { BookMarked, Loader2, TriangleAlert, X } from '@lucide/vue'
 import { DEFAULT_HARDCOVER_LIBRARY_INCLUDE, type HardcoverLibraryInclude, type HardcoverLibrarySummary } from '@bookorbit/types'
@@ -94,10 +95,10 @@ async function handleSubmit(): Promise<void> {
             <span class="text-sm font-medium text-foreground">Hardcover API key</span>
             <input
               v-model="form.apiToken"
-              type="password"
-              autocomplete="off"
+              v-bind="SECRET_INPUT_ATTRS"
+              type="text"
               required
-              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              class="input-secret h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               placeholder="From hardcover.app, Settings, API access"
             />
             <span class="block text-xs text-muted-foreground"
