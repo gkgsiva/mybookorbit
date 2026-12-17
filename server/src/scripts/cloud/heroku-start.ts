@@ -9,6 +9,8 @@ process.env.STORAGE_DRIVER ??= 's3';
 process.env.APP_DATA_PATH ??= '/tmp/bookorbit/data';
 process.env.LIBRARY_BROWSE_ROOT ??= '/tmp/bookorbit/libraries';
 process.env.TRUST_PROXY ??= 'true';
+// Heroku sets HEROKU_APP_DEFAULT_DOMAIN_NAME when Dyno Metadata is on; an APP_URL config var wins.
+if (!process.env.APP_URL && process.env.HEROKU_APP_DEFAULT_DOMAIN_NAME) process.env.APP_URL = `https://${process.env.HEROKU_APP_DEFAULT_DOMAIN_NAME}`;
 // Essential-0 and Essential-1 Postgres plans allow 20 connections, which may be shared with other apps.
 process.env.DATABASE_POOL_MAX ??= '5';
 process.env.INGEST_CONCURRENCY ??= '1';

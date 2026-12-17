@@ -45,6 +45,7 @@ GET /books/:id/write-log
 GET /books/files/:fileId/download
 GET /books/files/:fileId/progress
 GET /books/files/:fileId/serve
+GET /hardcover-libraries/:libraryId/books/:bookId/irc-jobs/:jobId
 GET /hardcover/books/:bookId/editions
 GET /hardcover/books/:bookId/sync-state
 GET /kobo/:deviceToken/v1/books/:bookId/:version/thumbnail/:width/:height/false/image.jpg
@@ -103,6 +104,8 @@ POST /books/:id/files
 POST /books/:id/refresh-metadata
 POST /books/files/:fileId/progress
 POST /books/files/:fileId/sessions
+POST /hardcover-libraries/:libraryId/books/:bookId/irc-download
+POST /hardcover-libraries/:libraryId/books/:bookId/irc-search
 POST /hardcover/books/:bookId/sync
 POST /kobo/devices/:id/books/:bookId/replacement
 POST /koreader/books/:bookId/reset-hold/release
