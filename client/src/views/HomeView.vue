@@ -74,6 +74,7 @@ import { usePageTitle } from '@/composables/usePageTitle'
 import { COVER_ASPECT_RATIO_KEY, DEFAULT_COVER_ASPECT_RATIO } from '@/features/book/lib/cover-aspect-ratio'
 import { useDisplaySettings } from '@/composables/useDisplaySettings'
 import { usePermissions } from '@/features/auth/composables/usePermissions'
+import HardcoverFileFilter from '@/features/hardcover-library/components/HardcoverFileFilter.vue'
 import HardcoverLibraryButton from '@/features/hardcover-library/components/HardcoverLibraryButton.vue'
 import { useBookViewContext } from '@/features/book/composables/useBookViewContext'
 import { useBookTableShell } from '@/features/book/composables/useBookTableShell'
@@ -879,6 +880,7 @@ defineOptions({ name: 'HomeView' })
             <SortPanel v-model="localSortModel" @shuffle="reshuffle" />
           </BrowseSortControl>
           <BookShuffleButton v-if="randomSortActive" desktop-only compact @shuffle="reshuffle" />
+          <HardcoverFileFilter v-if="libraryId !== null" v-model="filter" :library-id="libraryId" />
           <BrowseFilterControl :open="filterOpen" :count="filterRuleCount" :anchor="filterAnchor" @update:open="setFilterOpen">
             <FilterPanel v-model="filter" :view="filterView" :match-count="filterMatchCount" :counts="filterValueCounts" @close="closeFilterPanel">
               <template v-if="filterRuleCount > 0 || hasSavedFilter" #builder-footer>

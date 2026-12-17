@@ -57,6 +57,7 @@ import { useLibraryPermissions } from '@/features/library/composables/useLibrary
 import { useDisplaySettings, type GridCardLabelField } from '@/composables/useDisplaySettings'
 import { COVER_ASPECT_RATIO_KEY, DEFAULT_COVER_ASPECT_RATIO, coverAspectRatioValue, fittedCoverFrameStyle } from '../lib/cover-aspect-ratio'
 import { useBookDownload } from '@/features/book/composables/useBookDownload'
+import { useToDownload } from '@/features/hardcover-library/composables/useToDownload'
 import SendBookDialog from '@/features/email/components/SendBookDialog.vue'
 import BookCreateMenuItems from './BookCreateMenuItems.vue'
 import BookCoverArtwork from './BookCoverArtwork.vue'
@@ -254,6 +255,7 @@ const coverImageRatio = ref<number | null>(null)
 const coverHovered = ref(false)
 const coverFocused = ref(false)
 const isMissing = computed(() => props.book.status === 'missing')
+const toDownload = useToDownload(() => props.book)
 const showMobileOverlay = ref(false)
 /** An open dock menu blocks the pointer from the page, so without this the card would lose its hover and slide the menu with it. */
 const dockMenuOpen = ref(false)
@@ -638,7 +640,11 @@ const secondaryLabelLocation = computed(() => (props.selectionMode ? null : reso
         :style="{ aspectRatio: effectiveCoverAspectRatio }"
       >
         <!-- Missing border overlay: mirror selected overlay pattern so border is never clipped/hidden -->
-        <div v-if="isMissing" class="absolute inset-0 z-30 pointer-events-none rounded-sm ring-2 ring-inset ring-amber-500" />
+        <div
+          v-if="isMissing"
+          class="absolute inset-0 z-30 pointer-events-none rounded-sm ring-2 ring-inset"
+          :class="toDownload ? 'ring-primary/60' : 'ring-amber-500'"
+        />
 
         <BookCoverArtwork
           :src="coverSrc"
@@ -777,6 +783,14 @@ const secondaryLabelLocation = computed(() => (props.selectionMode ? null : reso
           <!-- Missing badge -->
           <div v-if="isMissing" class="absolute top-1.5 right-1.5 z-20">
             <span
+              v-if="toDownload"
+              class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-widest px-1.5 py-0.5 rounded-xs bg-primary/90 text-primary-foreground"
+            >
+              <Download class="size-2.5 shrink-0" />
+              To download
+            </span>
+            <span
+              v-else
               class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-widest px-1.5 py-0.5 rounded-xs bg-amber-600/95 text-white"
             >
               <TriangleAlert class="size-2.5 shrink-0" />

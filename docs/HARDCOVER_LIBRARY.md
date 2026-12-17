@@ -18,6 +18,10 @@ The books it brings in, by default the same as the Library app: every list, Want
 
 Nothing is ever written to Hardcover. Reading progress sync is a separate upstream feature (Settings, Hardcover).
 
+## Has file and To download
+
+In the library view, books of a Hardcover library that have no file yet show a **To download** badge instead of the MISSING warning. The **All / Has file / To download** switch next to the filter shows one kind or the other; it sets the File Availability rule of the filter, so other filter rules stay.
+
 ## Matching books to bucket files
 
 Open the library and press **Hardcover** in its header, or go to `/hardcover-library/<id>`.

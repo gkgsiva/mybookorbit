@@ -28,6 +28,7 @@ import {
   Send,
   Trash2,
   TriangleAlert,
+  Download,
 } from '@lucide/vue'
 import {
   DropdownMenu,
@@ -56,6 +57,7 @@ import ActivateLink from '@/components/ActivateLink.vue'
 import { useOpenInNewTab } from '@/composables/useOpenInNewTab'
 import { issueCountText, issueOrNumberText } from '@/features/series/lib/magazine-summary'
 import { bookSeriesKind, seriesLocation as seriesPageLocation } from '@/features/series/lib/series-location'
+import { useToDownload } from '@/features/hardcover-library/composables/useToDownload'
 import { seriesNameWithPosition } from '@/features/series/lib/series-unit-label'
 
 const COLLAPSED_SERIES_COVER_LIMIT = 3
@@ -134,6 +136,7 @@ const seriesLine = computed(() => {
 })
 
 const isMissing = computed(() => props.book.status === 'missing')
+const toDownload = useToDownload(() => props.book)
 const primaryFile = computed(() => getPrimaryBookFile(props.book.files))
 const mediaProfile = computed(() => getBookMediaProfile(props.book.files))
 const isAudiobook = computed(() => mediaProfile.value.primaryMediaKind === 'audiobook')
@@ -491,7 +494,14 @@ function handleRowAuxClick(event: MouseEvent) {
       <!-- Format badges -->
       <div class="flex items-center gap-1">
         <span
-          v-if="isMissing"
+          v-if="toDownload"
+          class="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-xs bg-primary/15 text-primary"
+        >
+          <Download class="size-3 shrink-0" />
+          <span class="hidden sm:inline">To download</span>
+        </span>
+        <span
+          v-else-if="isMissing"
           class="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-xs bg-amber-500/15 text-amber-600 dark:text-amber-400"
         >
           <TriangleAlert class="size-3 shrink-0" />
