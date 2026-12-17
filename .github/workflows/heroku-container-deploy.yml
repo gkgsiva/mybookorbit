@@ -60,3 +60,22 @@ jobs:
             -H "Accept: application/vnd.heroku+json; version=3" \
             -H "Content-Type: application/json" \
             -d '{"quantity":1,"size":"basic"}' > /dev/null
+      # Heroku runs the release image (migrations) after the formation update. Wait for it and print
+      # its output and the release dyno's log here, so a failed release is visible in this run.
+      - name: Wait for the release phase and show its log
+        run: |
+          api() { curl -sf -H "Authorization: Bearer $HEROKU_API_KEY" -H "Accept: application/vnd.heroku+json; version=3" "$@"; }
+          for i in $(seq 1 60); do
+            RELEASE=$(api -H "Range: version ..; order=desc, max=1" https://api.heroku.com/apps/$APP/releases | jq '.[0]')
+            STATUS=$(echo "$RELEASE" | jq -r .status)
+            [ "$STATUS" != "pending" ] && break
+            sleep 10
+          done
+          echo "Release v$(echo "$RELEASE" | jq -r .version): $STATUS"
+          STREAM=$(echo "$RELEASE" | jq -r '.output_stream_url // empty')
+          if [ -n "$STREAM" ]; then echo "--- release output ---"; curl -s --max-time 30 "$STREAM" || true; fi
+          LOGS=$(api -X POST -H "Content-Type: application/json" -d '{"lines":300,"tail":false}' https://api.heroku.com/apps/$APP/log-sessions | jq -r .logplex_url)
+          # Only the release dyno and Heroku's own platform lines: the repository's run logs may be public.
+          echo "--- release and platform log ---"
+          curl -s --max-time 30 "$LOGS" | grep -E 'app\[release\.|heroku\[' || true
+          [ "$STATUS" = "succeeded" ]
