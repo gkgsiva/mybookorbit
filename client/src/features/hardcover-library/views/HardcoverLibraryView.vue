@@ -22,12 +22,13 @@ import HardcoverBucketFolderPicker from '../components/HardcoverBucketFolderPick
 import HardcoverFolderCollectionModal from '../components/HardcoverFolderCollectionModal.vue'
 import HardcoverMatchedRow from '../components/HardcoverMatchedRow.vue'
 import HardcoverNextPanel from '../components/HardcoverNextPanel.vue'
+import HardcoverSeriesLinksPanel from '../components/HardcoverSeriesLinksPanel.vue'
 import HardcoverSeriesPanel from '../components/HardcoverSeriesPanel.vue'
 import HardcoverUnmatchedRow from '../components/HardcoverUnmatchedRow.vue'
 import { useHardcoverLibrary, type HardcoverBookTab } from '../composables/useHardcoverLibrary'
 import { useHardcoverStatusSync } from '../composables/useHardcoverNext'
 
-type Section = HardcoverBookTab | 'series' | 'next'
+type Section = HardcoverBookTab | 'series' | 'gaps' | 'next'
 
 const JOB_TITLES: Record<string, string> = { sync: 'Hardcover sync', match: 'Matching', collection: 'Collection from folder' }
 
@@ -171,6 +172,10 @@ function showMatched(): void {
 
 function showSeries(): void {
   selectSection('series')
+}
+
+function showGaps(): void {
+  selectSection('gaps')
 }
 
 function showNext(): void {
@@ -410,6 +415,16 @@ function nextPage(): void {
             type="button"
             role="tab"
             class="h-8 rounded-md px-3 text-sm font-medium"
+            :class="sectionClass('gaps')"
+            :aria-selected="section === 'gaps'"
+            @click="showGaps"
+          >
+            Series gaps
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="h-8 rounded-md px-3 text-sm font-medium"
             :class="sectionClass('next')"
             :aria-selected="section === 'next'"
             @click="showNext"
@@ -429,6 +444,7 @@ function nextPage(): void {
         </button>
       </div>
       <HardcoverSeriesPanel v-if="section === 'series'" :library-id="libraryId" />
+      <HardcoverSeriesLinksPanel v-else-if="section === 'gaps'" :library-id="libraryId" />
       <HardcoverNextPanel v-else-if="section === 'next'" :library-id="libraryId" />
       <template v-if="showsBooks">
         <p v-if="autoQueued !== null && matchRunning" class="border-b border-border px-4 py-2 text-xs text-muted-foreground">

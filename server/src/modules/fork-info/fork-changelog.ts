@@ -9,6 +9,17 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
   repository: 'https://github.com/gkgsiva/mybookorbit',
   releases: [
     {
+      version: '0.7.0',
+      date: '2026-12-17',
+      title: 'Fill missing series volumes',
+      pulls: [16],
+      changes: [
+        'Series gaps tab: each BookOrbit series of a Hardcover library is linked to its Hardcover series, and its missing volumes are added as books to download and to the series collection.',
+        'Series linked through a Hardcover book fill automatically (up to 60 books); Fill gaps picks the Hardcover series for the rest.',
+        'Each series can be set to Automatic, Fill, Show only or Ignore. Nothing is written to Hardcover.',
+      ],
+    },
+    {
       version: '0.6.0',
       date: '2026-12-17',
       title: 'Matching fixes, cleanup and this page',

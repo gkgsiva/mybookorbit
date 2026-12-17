@@ -13,6 +13,9 @@ import {
   type HardcoverLibrarySummary,
   type HardcoverMatchedPage,
   type HardcoverNextBook,
+  type HardcoverSeriesCandidate,
+  type HardcoverSeriesLinkFilter,
+  type HardcoverSeriesLinkPage,
   type HardcoverSeriesPage,
   type HardcoverStatusSyncState,
   type HardcoverUnmatchedPage,
@@ -33,7 +36,13 @@ import { HardcoverLibraryMatchService } from './hardcover-library-match.service'
 import { HardcoverLibraryProgressService } from './hardcover-library-progress.service';
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
 import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
-import type { CreateHardcoverLibraryDto, FolderCollectionDto, UpdateHardcoverLibraryDto } from './dto/hardcover-library.dto';
+import { HardcoverSeriesGapsService } from './hardcover-series-gaps.service';
+import type {
+  CreateHardcoverLibraryDto,
+  FolderCollectionDto,
+  UpdateHardcoverLibraryDto,
+  UpdateHardcoverSeriesLinkDto,
+} from './dto/hardcover-library.dto';
 
 export const HARDCOVER_LIBRARIES_DIR = 'hardcover-libraries';
 const LIBRARY_ICON = 'BookMarked';
@@ -76,6 +85,7 @@ export class HardcoverLibraryService {
     private readonly progress: HardcoverLibraryProgressService,
     private readonly hardcoverSettings: HardcoverSettingsService,
     private readonly irc: IrcDownloadService,
+    private readonly seriesGaps: HardcoverSeriesGapsService,
     @Inject(storageConfig.KEY) private readonly paths: ConfigType<typeof storageConfig>,
   ) {}
 
@@ -299,6 +309,35 @@ export class HardcoverLibraryService {
   ): Promise<HardcoverSeriesPage> {
     await this.owned(libraryId, user);
     return this.progress.series(libraryId, page, size, q, gapsOnly);
+  }
+
+  async seriesLinks(
+    libraryId: number,
+    page: number,
+    size: number,
+    q: string | undefined,
+    filter: HardcoverSeriesLinkFilter,
+    user: RequestUser,
+  ): Promise<HardcoverSeriesLinkPage> {
+    await this.owned(libraryId, user);
+    return this.seriesGaps.page(libraryId, page, size, q, filter);
+  }
+
+  async seriesCandidates(libraryId: number, seriesId: number, user: RequestUser): Promise<HardcoverSeriesCandidate[]> {
+    const library = await this.owned(libraryId, user);
+    return this.seriesGaps.candidates(libraryId, seriesId, library.apiToken);
+  }
+
+  /** Saves a series' mode or Hardcover series, then syncs so missing volumes are added or removed. */
+  async updateSeriesLink(
+    libraryId: number,
+    seriesId: number,
+    dto: UpdateHardcoverSeriesLinkDto,
+    user: RequestUser,
+  ): Promise<HardcoverLibraryJobStatus> {
+    const library = await this.owned(libraryId, user);
+    await this.seriesGaps.update(libraryId, seriesId, dto, library.apiToken);
+    return this.jobs.status(libraryId, 'sync').state === 'running' ? this.jobs.status(libraryId, 'sync') : this.startSync(libraryId, user);
   }
 
   async nextToRead(libraryId: number, user: RequestUser): Promise<HardcoverNextBook[]> {

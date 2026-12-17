@@ -16,6 +16,8 @@ import { HardcoverLibrarySchedulerService } from './hardcover-library-scheduler.
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
 import { HardcoverLibraryService } from './hardcover-library.service';
 import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
+import { HardcoverSeriesGapsService } from './hardcover-series-gaps.service';
+import { HardcoverSeriesLinksRepository } from './hardcover-series-links.repository';
 import { LibraryAppLinksRepository } from './library-app-links.repository';
 
 /**
@@ -37,6 +39,8 @@ import { LibraryAppLinksRepository } from './library-app-links.repository';
     HardcoverLibraryIrcService,
     HardcoverLibrarySchedulerService,
     HardcoverLibraryLifecycleListener,
+    HardcoverSeriesLinksRepository,
+    HardcoverSeriesGapsService,
   ],
 })
 export class HardcoverLibraryModule {}

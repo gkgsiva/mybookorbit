@@ -6,6 +6,7 @@ import { users } from '../schema/auth';
 import { books } from '../schema/books';
 import { collections } from '../schema/collections';
 import { libraries } from '../schema/libraries';
+import { bookSeries } from '../schema/series';
 
 /** A library built from a Hardcover account. Fork-only (see docs/HARDCOVER_LIBRARY.md). */
 export const hardcoverLibraries = pgTable('hcl_libraries', {
@@ -94,6 +95,34 @@ export const hardcoverLibraryBooks = pgTable(
   (t) => [uniqueIndex('hcl_books_library_hc_uidx').on(t.libraryId, t.hardcoverBookId), uniqueIndex('hcl_books_book_uidx').on(t.bookId)],
 );
 
+/**
+ * A BookOrbit series of a Hardcover library and the Hardcover series it is, with what to do about
+ * its missing volumes. The link is found from a member book's Hardcover data, or picked by hand.
+ */
+export const hardcoverSeriesLinks = pgTable(
+  'hcl_series_links',
+  {
+    id: serial('id').primaryKey(),
+    libraryId: integer('library_id')
+      .notNull()
+      .references(() => hardcoverLibraries.libraryId, { onDelete: 'cascade' }),
+    seriesId: integer('series_id')
+      .notNull()
+      .references(() => bookSeries.id, { onDelete: 'cascade' }),
+    hardcoverSeriesId: integer('hardcover_series_id'),
+    hardcoverSeriesName: text('hardcover_series_name'),
+    /** Primary books the series has on Hardcover. */
+    hardcoverCount: integer('hardcover_count'),
+    /** How the Hardcover series was found: 'book' (a member's Hardcover data) or 'manual'. */
+    matchedBy: varchar('matched_by', { length: 10 }),
+    /** 'auto' fills a series found through a book and only shows the rest; 'fill', 'show' and 'ignore' are set by hand. */
+    mode: varchar('mode', { length: 10 }).notNull().default('auto'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex('hcl_series_links_library_series_uidx').on(t.libraryId, t.seriesId)],
+);
+
+export type HardcoverSeriesLinkRow = typeof hardcoverSeriesLinks.$inferSelect;
 export type HardcoverLibraryRow = typeof hardcoverLibraries.$inferSelect;
 export type NewHardcoverLibraryRow = typeof hardcoverLibraries.$inferInsert;
 export type HardcoverShelfRow = typeof hardcoverShelves.$inferSelect;

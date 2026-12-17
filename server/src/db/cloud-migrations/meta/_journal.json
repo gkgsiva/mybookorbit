@@ -22,6 +22,13 @@
       "when": 1797503394249,
       "tag": "0002_hardcover_library_auto",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797536013389,
+      "tag": "0003_hcl_series_links",
+      "breakpoints": true
     }
   ]
 }

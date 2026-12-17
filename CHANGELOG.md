@@ -4,6 +4,14 @@
 
 This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0) (commit `c79c0a5`). The versions below are the fork's own.
 
+## 0.7.0 (2026-12-17): Fill missing series volumes
+
+- Series gaps tab: each BookOrbit series of a Hardcover library is linked to its Hardcover series, and its missing volumes are added as books to download and to the series collection.
+- Series linked through a Hardcover book fill automatically (up to 60 books); Fill gaps picks the Hardcover series for the rest.
+- Each series can be set to Automatic, Fill, Show only or Ignore. Nothing is written to Hardcover.
+
+Pull requests: [#16](https://github.com/gkgsiva/mybookorbit/pull/16)
+
 ## 0.6.0 (2026-12-17): Matching fixes, cleanup and this page
 
 - Matching a file that another book in the same library already has moves the file to the Hardcover book and removes the emptied book.

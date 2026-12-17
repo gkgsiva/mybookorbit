@@ -9,6 +9,7 @@ import type {
   HardcoverLibrarySummary,
   HardcoverMatchedPage,
   HardcoverNextBook,
+  HardcoverSeriesLinkPage,
   HardcoverSeriesPage,
   HardcoverStatusSyncState,
   HardcoverUnmatchedPage,
@@ -421,6 +422,81 @@ describe('Hardcover library (e2e)', () => {
     expect(await ctx.db.select().from(books).where(eq(books.id, stray!.bookId))).toHaveLength(0);
     expect(existsSync(join(bucket, newKey))).toBe(true);
   }, 60_000);
+
+  it('links BookOrbit series to Hardcover series and fills or drops their missing volumes', async () => {
+    const base = `/api/v1/hardcover-libraries/${libraryId}`;
+    const links = async (filter = 'all') =>
+      (await ctx.app.inject({ method: 'GET', url: `${base}/series-links?filter=${filter}`, headers: auth() })).json() as HardcoverSeriesLinkPage;
+    const synced = () =>
+      waitFor(
+        () => summary(libraryId),
+        (s) => s.syncJob.state !== 'running',
+      );
+    await synced();
+    const mistbornLink = (await links()).items.find((l) => l.name === 'Mistborn');
+    expect(mistbornLink).toMatchObject({ hardcoverSeriesId: 997, matchedBy: 'book', mode: 'auto', filling: true });
+
+    const name = `Stormlight ${Date.now()}`;
+    const [series] = await ctx.db.insert(bookSeries).values({ name, normalizedName: name.toLowerCase() }).returning({ id: bookSeries.id });
+    const [elantrisRow] = await ctx.db
+      .select({ bookId: hardcoverLibraryBooks.bookId })
+      .from(hardcoverLibraryBooks)
+      .where(and(eq(hardcoverLibraryBooks.libraryId, libraryId), eq(hardcoverLibraryBooks.hardcoverBookId, 200)));
+    await ctx.db.insert(bookSeriesMemberships).values({ bookId: elantrisRow!.bookId!, seriesId: series!.id, seriesIndex: '1' });
+    await ctx.app.inject({ method: 'POST', url: `${base}/sync`, headers: auth() });
+    await synced();
+    const unlinked = (await links('unlinked')).items.find((l) => l.seriesId === series!.id);
+    expect(unlinked).toMatchObject({ name, bookCount: 1, withFile: 1, hardcoverSeriesId: null, filling: false });
+
+    const kings = book(301, 'The Way of Kings', { id: 555, name: 'The Stormlight Archive', position: 1, count: 2 });
+    const words = book(302, 'Words of Radiance', { id: 555, name: 'The Stormlight Archive', position: 2, count: 2 });
+    vi.spyOn(HardcoverLibraryApi.prototype, 'searchSeries').mockResolvedValue([
+      { id: 555, name: 'The Stormlight Archive', count: 2, author: 'Brandon Sanderson' },
+    ]);
+    vi.spyOn(HardcoverLibraryApi.prototype, 'seriesInfo').mockResolvedValue(new Map([[555, { id: 555, name: 'The Stormlight Archive', count: 2 }]]));
+    const seriesBooks = vi.spyOn(HardcoverLibraryApi.prototype, 'seriesBooks');
+    seriesBooks.mockImplementation((_token: string, ids: number[]) =>
+      Promise.resolve(new Map(ids.map((id) => [id, id === 555 ? [kings, words] : [finalEmpire, wellOfAscension, heroOfAges]]))),
+    );
+    const candidates = await ctx.app.inject({ method: 'GET', url: `${base}/series-links/${series!.id}/candidates`, headers: auth() });
+    expect(candidates.json()).toEqual([expect.objectContaining({ id: 555, name: 'The Stormlight Archive' })]);
+
+    const bad = await ctx.app.inject({ method: 'PUT', url: `${base}/series-links/${series!.id}`, headers: auth(), payload: { mode: 'everything' } });
+    expect(bad.statusCode).toBe(400);
+    const fill = await ctx.app.inject({
+      method: 'PUT',
+      url: `${base}/series-links/${series!.id}`,
+      headers: auth(),
+      payload: { hardcoverSeriesId: 555, mode: 'fill' },
+    });
+    expect(fill.statusCode).toBe(200);
+    await synced();
+    const filling = (await links('filling')).items.find((l) => l.seriesId === series!.id);
+    expect(filling).toMatchObject({ hardcoverSeriesId: 555, hardcoverSeriesName: 'The Stormlight Archive', matchedBy: 'manual', mode: 'fill' });
+    const added = await ctx.db
+      .select({ hc: hardcoverLibraryBooks.hardcoverBookId, status: books.status })
+      .from(hardcoverLibraryBooks)
+      .innerJoin(books, eq(books.id, hardcoverLibraryBooks.bookId))
+      .where(and(eq(hardcoverLibraryBooks.libraryId, libraryId), inArray(hardcoverLibraryBooks.hardcoverBookId, [301, 302])));
+    // Volume 1 is already the library's book in this series, so only volume 2 is added.
+    expect(added).toEqual([{ hc: 302, status: 'missing' }]);
+    const [shelf] = await ctx.db
+      .select({ collectionId: hardcoverShelves.collectionId })
+      .from(hardcoverShelves)
+      .where(and(eq(hardcoverShelves.libraryId, libraryId), eq(hardcoverShelves.hardcoverId, 555)));
+    expect(shelf?.collectionId).not.toBeNull();
+
+    await ctx.app.inject({ method: 'PUT', url: `${base}/series-links/${series!.id}`, headers: auth(), payload: { mode: 'ignore' } });
+    await synced();
+    expect(
+      await ctx.db
+        .select()
+        .from(hardcoverLibraryBooks)
+        .where(and(eq(hardcoverLibraryBooks.libraryId, libraryId), eq(hardcoverLibraryBooks.hardcoverBookId, 302))),
+    ).toHaveLength(0);
+    expect((await links('ignored')).items.map((l) => l.seriesId)).toContain(series!.id);
+    seriesBooks.mockResolvedValue(new Map([[997, [finalEmpire, wellOfAscension, heroOfAges]]]));
+  }, 120_000);
 
   it('deleting the library frees its bucket files and removes its emptied Hardcover collections', async () => {
     const shelfCollections = await ctx.db
