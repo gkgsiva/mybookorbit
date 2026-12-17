@@ -71,6 +71,9 @@ const isUniqueViolation = (err: unknown) =>
   err !== null &&
   ((err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code) === PG_UNIQUE_VIOLATION;
 
+/** Start of the description of every collection a Hardcover sync creates. */
+export const HARDCOVER_COLLECTION_DESCRIPTION_PREFIX = 'From Hardcover (';
+
 @Injectable()
 export class HardcoverLibraryRepository {
   constructor(@Inject(DB) private readonly db: Db) {}
@@ -256,6 +259,24 @@ export class HardcoverLibraryRepository {
   async collectionExists(collectionId: number): Promise<boolean> {
     const [row] = await this.db.select({ id: collections.id }).from(collections).where(eq(collections.id, collectionId)).limit(1);
     return Boolean(row);
+  }
+
+  /**
+   * Collections a Hardcover sync made for a list, shelf or series of a library that was since
+   * deleted: no shelf points at them any more and they hold no book. Returns how many went.
+   */
+  async deleteLeftoverHardcoverCollections(): Promise<number> {
+    const rows = await this.db
+      .delete(collections)
+      .where(
+        and(
+          sql`starts_with(${collections.description}, ${HARDCOVER_COLLECTION_DESCRIPTION_PREFIX})`,
+          sql`not exists (select 1 from ${hardcoverShelves} where ${hardcoverShelves.collectionId} = ${collections.id})`,
+          sql`not exists (select 1 from ${collectionBooks} where ${collectionBooks.collectionId} = ${collections.id})`,
+        ),
+      )
+      .returning({ id: collections.id });
+    return rows.length;
   }
 
   /** Creates a collection under the first free name of the given ones. */

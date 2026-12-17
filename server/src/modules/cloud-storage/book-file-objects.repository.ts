@@ -56,6 +56,7 @@ export class BookFileObjectsRepository {
   }
 
   async upsertObject(row: NewBookFileObject): Promise<void> {
+    await this.forgetOrphanKey(row.objectKey);
     await this.db
       .insert(bookFileObjects)
       .values(row)
@@ -73,9 +74,27 @@ export class BookFileObjectsRepository {
       });
   }
 
+  /** The live row for a key; a row whose book file is gone (an orphan) does not count. */
   async findByKey(objectKey: string): Promise<BookFileObject | null> {
-    const [row] = await this.db.select().from(bookFileObjects).where(eq(bookFileObjects.objectKey, objectKey)).limit(1);
-    return row ?? null;
+    const [row] = await this.db
+      .select({ object: bookFileObjects })
+      .from(bookFileObjects)
+      .innerJoin(bookFiles, eq(bookFiles.id, bookFileObjects.bookFileId))
+      .where(eq(bookFileObjects.objectKey, objectKey))
+      .limit(1);
+    return row?.object ?? null;
+  }
+
+  /** Drops the row an orphan holds for this key, so the key can be linked again. The object itself stays. */
+  async forgetOrphanKey(objectKey: string): Promise<void> {
+    await this.db
+      .delete(bookFileObjects)
+      .where(
+        and(
+          eq(bookFileObjects.objectKey, objectKey),
+          sql`not exists (select 1 from ${bookFiles} where ${bookFiles.id} = ${bookFileObjects.bookFileId})`,
+        ),
+      );
   }
 
   async libraryOfBook(bookId: number): Promise<number | null> {
@@ -98,11 +117,12 @@ export class BookFileObjectsRepository {
 
   async findBySha256(sha256: string, sizeBytes: number): Promise<BookFileObject | null> {
     const [row] = await this.db
-      .select()
+      .select({ object: bookFileObjects })
       .from(bookFileObjects)
+      .innerJoin(bookFiles, eq(bookFiles.id, bookFileObjects.bookFileId))
       .where(and(eq(bookFileObjects.sha256, sha256), eq(bookFileObjects.sizeBytes, sizeBytes)))
       .limit(1);
-    return row ?? null;
+    return row?.object ?? null;
   }
 
   /** Keys under a bucket prefix that some book file already uses. */
@@ -110,6 +130,7 @@ export class BookFileObjectsRepository {
     const rows = await this.db
       .select({ key: bookFileObjects.objectKey })
       .from(bookFileObjects)
+      .innerJoin(bookFiles, eq(bookFiles.id, bookFileObjects.bookFileId))
       .where(sql`starts_with(${bookFileObjects.objectKey}, ${prefix})`);
     return new Set(rows.map((row) => row.key));
   }

@@ -35,6 +35,8 @@ A match downloads the file once, adds it to the book through the normal upload p
 
 When the file already belongs to another book in the same library (for example one a folder collection created), the match moves it to the Hardcover book and removes the other book once it has no file left. When it belongs to a book in a different library, the match fails and names that book and library.
 
+Deleting a library frees its bucket files for matching right away, and removes the empty collections a Hardcover sync made for it. Leftovers from libraries deleted before this are cleaned up when the server starts.
+
 ## Unmatching and changing a file
 
 The **Matched** tab lists books that have a file, with the bucket file each is linked to.

@@ -2,7 +2,7 @@ import { existsSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import type {
   HardcoverFolderFilesPage,
@@ -420,6 +420,30 @@ describe('Hardcover library (e2e)', () => {
     expect(row).toMatchObject({ matchedObjectKey: newKey, matchError: null });
     expect(await ctx.db.select().from(books).where(eq(books.id, stray!.bookId))).toHaveLength(0);
     expect(existsSync(join(bucket, newKey))).toBe(true);
+  }, 60_000);
+
+  it('deleting the library frees its bucket files and removes its emptied Hardcover collections', async () => {
+    const shelfCollections = await ctx.db
+      .select({ id: hardcoverShelves.collectionId })
+      .from(hardcoverShelves)
+      .where(eq(hardcoverShelves.libraryId, libraryId));
+    const collectionIds = shelfCollections.map((r) => r.id).filter((id): id is number => id !== null);
+    expect(collectionIds.length).toBeGreaterThan(0);
+    const linkedBefore = await ctx.db
+      .select({ fileId: bookFileObjects.bookFileId, key: bookFileObjects.objectKey })
+      .from(bookFileObjects)
+      .innerJoin(bookFiles, eq(bookFiles.id, bookFileObjects.bookFileId))
+      .innerJoin(books, eq(books.id, bookFiles.bookId))
+      .where(eq(books.libraryId, libraryId));
+    expect(linkedBefore.length).toBeGreaterThan(0);
+
+    const deleted = await ctx.app.inject({ method: 'DELETE', url: `/api/v1/libraries/${libraryId}`, headers: auth() });
+    expect(deleted.statusCode).toBeLessThan(300);
+
+    const fileIds = linkedBefore.map((r) => r.fileId);
+    expect(await ctx.db.select().from(bookFileObjects).where(inArray(bookFileObjects.bookFileId, fileIds))).toHaveLength(0);
+    expect(await ctx.db.select().from(collections).where(inArray(collections.id, collectionIds))).toHaveLength(0);
+    for (const { key } of linkedBefore) expect(existsSync(join(bucket, key))).toBe(true);
   }, 60_000);
 
   it('refuses another user without library rights', async () => {

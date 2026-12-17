@@ -9,6 +9,7 @@ import { HardcoverLibraryApi } from './hardcover-library.api';
 import { HardcoverLibraryController } from './hardcover-library.controller';
 import { HardcoverLibraryIrcService } from './hardcover-library-irc.service';
 import { HardcoverLibraryJobs } from './hardcover-library-jobs';
+import { HardcoverLibraryLifecycleListener } from './hardcover-library-lifecycle.listener';
 import { HardcoverLibraryMatchService } from './hardcover-library-match.service';
 import { HardcoverLibraryProgressService } from './hardcover-library-progress.service';
 import { HardcoverLibrarySchedulerService } from './hardcover-library-scheduler.service';
@@ -35,6 +36,7 @@ import { LibraryAppLinksRepository } from './library-app-links.repository';
     HardcoverLibraryService,
     HardcoverLibraryIrcService,
     HardcoverLibrarySchedulerService,
+    HardcoverLibraryLifecycleListener,
   ],
 })
 export class HardcoverLibraryModule {}
