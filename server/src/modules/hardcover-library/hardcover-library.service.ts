@@ -1,0 +1,192 @@
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
+import { existsSync } from 'fs';
+import { mkdir, rmdir } from 'fs/promises';
+import { join } from 'path';
+
+import {
+  DEFAULT_HARDCOVER_LIBRARY_INCLUDE,
+  type HardcoverBucketFile,
+  type HardcoverLibraryInclude,
+  type HardcoverLibraryJobStatus,
+  type HardcoverLibrarySummary,
+  type HardcoverUnmatchedPage,
+} from '@bookorbit/types';
+
+import { storageConfig } from '../../config/config';
+import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
+import type { RequestUser } from '../../common/types/request-user';
+import type { HardcoverLibraryRow } from '../../db/cloud-schema';
+import { CloudBucketLinkService } from '../cloud-storage/cloud-bucket-link.service';
+import { LibraryService } from '../library/library.service';
+import type { CreateLibraryDto } from '../library/dto/create-library.dto';
+import { cleanToken, HardcoverLibraryApi } from './hardcover-library.api';
+import { HardcoverLibraryJobs } from './hardcover-library-jobs';
+import { HardcoverLibraryMatchService } from './hardcover-library-match.service';
+import { HardcoverLibraryRepository } from './hardcover-library.repository';
+import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
+import type { CreateHardcoverLibraryDto, UpdateHardcoverLibraryDto } from './dto/hardcover-library.dto';
+
+export const HARDCOVER_LIBRARIES_DIR = 'hardcover-libraries';
+const LIBRARY_ICON = 'BookMarked';
+
+/** "" for the whole bucket, otherwise a folder path ending in "/". */
+export function normalizeBucketPrefix(value: string | undefined): string {
+  const trimmed = (value ?? '').trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (trimmed.split('/').some((part) => part === '' || part === '.' || part === '..')) throw new BadRequestException('That is not a bucket folder');
+  return `${trimmed}/`;
+}
+
+export function folderSlug(name: string): string {
+  return (
+    name
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/['’]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'hardcover'
+  );
+}
+
+/** A library built from a Hardcover account: create it, read its state, change its settings, sync it. */
+@Injectable()
+export class HardcoverLibraryService {
+  private readonly logger = new Logger(HardcoverLibraryService.name);
+
+  constructor(
+    private readonly repo: HardcoverLibraryRepository,
+    private readonly api: HardcoverLibraryApi,
+    private readonly sync: HardcoverLibrarySyncService,
+    private readonly matcher: HardcoverLibraryMatchService,
+    private readonly jobs: HardcoverLibraryJobs,
+    private readonly bucket: CloudBucketLinkService,
+    private readonly libraries: LibraryService,
+    @Inject(storageConfig.KEY) private readonly paths: ConfigType<typeof storageConfig>,
+  ) {}
+
+  /** The Hardcover library, after checking the user owns it (or is a superuser). */
+  private async owned(libraryId: number, user: RequestUser): Promise<HardcoverLibraryRow & { libraryName: string }> {
+    const library = await this.repo.findLibrary(libraryId);
+    if (!library) throw new NotFoundException('This is not a Hardcover library');
+    if (library.userId !== user.id && !user.isSuperuser) throw new ForbiddenException('This Hardcover library belongs to someone else');
+    await this.libraries.verifyAccess(user, libraryId);
+    return library;
+  }
+
+  async libraryIds(user: RequestUser): Promise<number[]> {
+    return this.repo.libraryIdsForUser(user.id);
+  }
+
+  async create(dto: CreateHardcoverLibraryDto, user: RequestUser): Promise<HardcoverLibrarySummary> {
+    const event = 'hardcover_library.create';
+    const startedAt = Date.now();
+    this.logger.log(`[${event}] [start] userId=${user.id} - Hardcover library creation started`);
+    const token = cleanToken(dto.apiToken);
+    const bucketPrefix = normalizeBucketPrefix(dto.bucketPrefix);
+    const include: HardcoverLibraryInclude = { ...DEFAULT_HARDCOVER_LIBRARY_INCLUDE, ...dto.include };
+    const me = await this.api.me(token);
+
+    const parent = join(this.paths.libraryBrowseRoot, HARDCOVER_LIBRARIES_DIR);
+    const slug = folderSlug(dto.name);
+    let folder = join(parent, slug);
+    for (let n = 2; existsSync(folder); n++) folder = join(parent, `${slug}-${n}`);
+    await mkdir(folder, { recursive: true });
+
+    let libraryId: number;
+    try {
+      const library = await this.libraries.create({
+        name: dto.name,
+        icon: LIBRARY_ICON,
+        folders: [folder],
+        organizationMode: 'book_per_folder',
+      } as CreateLibraryDto);
+      libraryId = library.id;
+    } catch (err) {
+      await rmdir(folder).catch(() => undefined);
+      this.logger.warn(
+        `[${event}] [fail] userId=${user.id} durationMs=${Date.now() - startedAt} errorClass=${err instanceof Error ? err.name : 'Error'} error="${sanitizeLogValue(err instanceof Error ? err.message : String(err))}" - library creation failed`,
+      );
+      throw err;
+    }
+
+    await this.repo.insertLibrary({ libraryId, userId: user.id, apiToken: token, hardcoverUsername: me.username, bucketPrefix, include });
+    this.startSync(libraryId, user);
+    this.logger.log(`[${event}] [end] userId=${user.id} libraryId=${libraryId} durationMs=${Date.now() - startedAt} - Hardcover library created`);
+    return this.summary(libraryId, user);
+  }
+
+  async summary(libraryId: number, user: RequestUser): Promise<HardcoverLibrarySummary> {
+    const library = await this.owned(libraryId, user);
+    const counts = await this.repo.counts(libraryId);
+    return {
+      libraryId,
+      libraryName: library.libraryName,
+      hardcoverUsername: library.hardcoverUsername,
+      bucketPrefix: library.bucketPrefix,
+      include: { ...DEFAULT_HARDCOVER_LIBRARY_INCLUDE, ...library.include },
+      ...counts,
+      lastSyncedAt: library.lastSyncedAt?.toISOString() ?? null,
+      lastSyncError: library.lastSyncError,
+      cloudStorageEnabled: this.bucket.enabled(),
+      syncJob: this.jobs.status(libraryId, 'sync'),
+      matchJob: this.matcher.status(libraryId),
+    };
+  }
+
+  async update(libraryId: number, dto: UpdateHardcoverLibraryDto, user: RequestUser): Promise<HardcoverLibrarySummary> {
+    const library = await this.owned(libraryId, user);
+    const values: Partial<HardcoverLibraryRow> = {};
+    if (dto.apiToken !== undefined) {
+      const token = cleanToken(dto.apiToken);
+      values.hardcoverUsername = (await this.api.me(token)).username;
+      values.apiToken = token;
+    }
+    if (dto.bucketPrefix !== undefined) values.bucketPrefix = normalizeBucketPrefix(dto.bucketPrefix);
+    if (dto.include !== undefined) values.include = { ...DEFAULT_HARDCOVER_LIBRARY_INCLUDE, ...library.include, ...dto.include };
+    if (Object.keys(values).length > 0) await this.repo.updateLibrary(libraryId, values);
+    return this.summary(libraryId, user);
+  }
+
+  async startSyncFor(libraryId: number, user: RequestUser): Promise<HardcoverLibraryJobStatus> {
+    await this.owned(libraryId, user);
+    return this.startSync(libraryId, user);
+  }
+
+  private startSync(libraryId: number, user: RequestUser): HardcoverLibraryJobStatus {
+    return this.jobs.start(libraryId, 'sync', async (job) => {
+      const outcome = await this.sync.sync(libraryId, user, job);
+      const parts = [`${outcome.created} new books`, `${outcome.shelves} lists and series`];
+      if (outcome.removed > 0) parts.push(`${outcome.removed} removed`);
+      if (outcome.failed > 0) parts.push(`${outcome.failed} to retry on the next sync`);
+      return `Synced: ${parts.join(', ')}.`;
+    });
+  }
+
+  async bucketFolders(libraryId: number, prefix: string | undefined, user: RequestUser): Promise<string[]> {
+    await this.owned(libraryId, user);
+    return this.bucket.listFolders(normalizeBucketPrefix(prefix));
+  }
+
+  async unmatched(libraryId: number, page: number, size: number, q: string | undefined, user: RequestUser): Promise<HardcoverUnmatchedPage> {
+    const library = await this.owned(libraryId, user);
+    return this.matcher.unmatched(libraryId, library.bucketPrefix, page, size, q);
+  }
+
+  async searchFiles(libraryId: number, q: string, user: RequestUser): Promise<HardcoverBucketFile[]> {
+    const library = await this.owned(libraryId, user);
+    return this.matcher.searchFiles(library.bucketPrefix, q);
+  }
+
+  async match(libraryId: number, bookId: number, objectKey: string, user: RequestUser): Promise<HardcoverLibraryJobStatus> {
+    const library = await this.owned(libraryId, user);
+    return this.matcher.enqueue(libraryId, library.bucketPrefix, [{ bookId, objectKey }], user);
+  }
+
+  async autoMatch(libraryId: number, minScore: number | undefined, user: RequestUser): Promise<{ queued: number }> {
+    const library = await this.owned(libraryId, user);
+    return this.matcher.autoMatch(libraryId, library.bucketPrefix, minScore, user);
+  }
+}
