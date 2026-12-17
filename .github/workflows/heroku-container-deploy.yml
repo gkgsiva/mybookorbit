@@ -74,13 +74,13 @@ jobs:
           curl -s --max-time 30 "$LOGS" | grep -E 'app\[release\.|heroku\[' || true
           [ "$STATUS" = "succeeded" ]
       # Scaling while the release phase is still pending can be dropped, so scale once it succeeded.
-      - name: Run one Basic web dyno
+      - name: Run one web dyno (keeps the dyno type chosen in the dashboard)
         run: |
           curl -sf -X PATCH https://api.heroku.com/apps/$APP/formation/web \
             -H "Authorization: Bearer $HEROKU_API_KEY" \
             -H "Accept: application/vnd.heroku+json; version=3" \
             -H "Content-Type: application/json" \
-            -d '{"quantity":1,"size":"basic"}' > /dev/null
+            -d '{"quantity":1}' > /dev/null
       - name: Wait for the web dyno to start
         run: |
           api() { curl -sf -H "Authorization: Bearer $HEROKU_API_KEY" -H "Accept: application/vnd.heroku+json; version=3" "$@"; }
