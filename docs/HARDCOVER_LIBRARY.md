@@ -23,8 +23,9 @@ Nothing is ever written to Hardcover. Reading progress sync is a separate upstre
 Open the library and press **Hardcover** in its header, or go to `/hardcover-library/<id>`.
 
 - Each unmatched book lists the bucket files that fit it best, scored 0 to 100 (100 is a file named after the title and author with nothing else). Press **Match** to link one.
-- **Choose file** searches the bucket folder by name.
-- **Match all clear matches** links every book whose best file scores 90 or more and clearly beats any other file. A file is never given to two books. Among formats of the same file, EPUB wins over PDF.
+- When the Library app shares BookOrbit's database, the file it filed under the same Hardcover book comes first, marked **Library app**. BookOrbit only reads the Library app's `downloads` table (S3 files, not set aside for a converted copy; its default file, else an EPUB) and never writes to it.
+- **Choose file** opens a browser of the whole bucket, starting at the library's bucket folder, or searches that folder by name.
+- **Match all clear matches** links every book the Library app has a file for, then every book whose best file scores 90 or more and clearly beats any other file. A file is never given to two books. Among formats of the same file, EPUB wins over PDF.
 
 A match downloads the file once, adds it to the book through the normal upload pipeline and links the new file row to the object where it is. The bucket file is never copied, moved, changed or deleted. Matching needs cloud storage (`STORAGE_DRIVER`).
 

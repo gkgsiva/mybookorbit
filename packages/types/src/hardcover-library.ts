@@ -94,6 +94,8 @@ export interface HardcoverBucketFile {
 export interface HardcoverBucketSuggestion extends HardcoverBucketFile {
   /** 0 to 100: how well the file name fits the book's title and author. */
   score: number;
+  /** The Library app has this file filed under the book. */
+  fromLibraryApp?: boolean;
 }
 
 export interface HardcoverUnmatchedBook {

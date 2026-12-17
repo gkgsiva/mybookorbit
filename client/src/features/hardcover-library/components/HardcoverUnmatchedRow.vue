@@ -93,9 +93,10 @@ function handleMatch(key: string): void {
       <li v-for="file in book.suggestions" :key="file.key" class="flex items-center gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
         <span
           class="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
-          :class="file.score >= 90 ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'"
+          :class="file.fromLibraryApp || file.score >= 90 ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'"
+          :title="file.fromLibraryApp ? 'The Library app has this file filed under this book' : 'How well the file name fits the title and author'"
         >
-          {{ file.score }}
+          {{ file.fromLibraryApp ? 'Library app' : file.score }}
         </span>
         <span class="min-w-0 flex-1">
           <span class="block truncate text-xs text-foreground" :title="file.key">{{ file.name }}</span>

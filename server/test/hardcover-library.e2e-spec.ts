@@ -2,7 +2,7 @@ import { existsSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import type {
   HardcoverFolderFilesPage,
@@ -67,6 +67,7 @@ describe('Hardcover library (e2e)', () => {
   // Linked keys stay in the shared e2e database between runs, so each run uses its own folder.
   const prefix = `run-${Date.now()}/library`;
   const saved = { ...process.env };
+  let madeDownloadsTable = false;
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'hcl-e2e-'));
@@ -95,9 +96,19 @@ describe('Hardcover library (e2e)', () => {
     vi.spyOn(HardcoverLibraryApi.prototype, 'seriesBooks').mockResolvedValue(new Map([[997, [finalEmpire, wellOfAscension, heroOfAges]]]));
 
     ctx = await createE2EContext({ isolateAppData: true, multipart: true, realMetadata: true });
+    // A stand-in for the Library app's table in the shared database, read only by BookOrbit.
+    const existing = await ctx.db.execute(sql`select to_regclass('public.downloads') is not null as present`);
+    if (!(existing.rows[0] as { present: boolean }).present) {
+      await ctx.db.execute(
+        sql`create table public.downloads (id serial primary key, book_id int, storage varchar(10), key text, size int, ext varchar(10), superseded int, is_default int)`,
+      );
+      madeDownloadsTable = true;
+    }
   }, 120_000);
 
   afterAll(async () => {
+    if (madeDownloadsTable) await ctx.db.execute(sql`drop table if exists public.downloads`);
+    else await ctx.db.execute(sql`delete from public.downloads where key like ${`${prefix}/%`}`);
     await closeE2EContext(ctx);
     vi.restoreAllMocks();
     process.env = saved;
@@ -359,6 +370,31 @@ describe('Hardcover library (e2e)', () => {
     const off = await ctx.app.inject({ method: 'PUT', url: `${base}/status-sync`, headers: auth(), payload: { enabled: false } });
     expect(off.json()).toMatchObject({ connected: true, libraryIncluded: false });
     if (!before.connected) await ctx.db.delete(hardcoverUserSettings).where(eq(hardcoverUserSettings.apiToken, 'secret'));
+  }, 60_000);
+
+  it("matches a book to the file the Library app filed under it, whatever the file's name", async () => {
+    const base = `/api/v1/hardcover-libraries/${libraryId}`;
+    const matched = (await ctx.app.inject({ method: 'GET', url: `${base}/matched`, headers: auth() })).json() as HardcoverMatchedPage;
+    const target = matched.items.find((b) => b.hardcoverBookId === 103)!;
+    const unmatched = await ctx.app.inject({ method: 'POST', url: `${base}/unmatch`, headers: auth(), payload: { bookId: target.bookId } });
+    expect(unmatched.statusCode).toBe(200);
+    const key = `${prefix}/books/9001/file_9001.epub`;
+    await createEpubFixture(bucket, key, { title: `Library app copy ${Date.now()}` });
+    await ctx.db.execute(
+      sql`insert into public.downloads (book_id, storage, key, size, ext) values (${target.hardcoverBookId}, 's3', ${key}, 1000, 'epub'), (${target.hardcoverBookId}, 'local', 'x.epub', 1, 'epub')`,
+    );
+
+    const page = (await ctx.app.inject({ method: 'GET', url: `${base}/unmatched`, headers: auth() })).json() as HardcoverUnmatchedPage;
+    expect(page.items.find((b) => b.bookId === target.bookId)?.suggestions[0]).toMatchObject({ key, score: 100, fromLibraryApp: true });
+
+    const auto = await ctx.app.inject({ method: 'POST', url: `${base}/auto-match`, headers: auth(), payload: {} });
+    expect((auto.json() as { queued: number }).queued).toBeGreaterThanOrEqual(1);
+    await waitFor(
+      () => summary(libraryId),
+      (s) => s.matchJob.state !== 'running',
+    );
+    const [row] = await ctx.db.select().from(hardcoverLibraryBooks).where(eq(hardcoverLibraryBooks.bookId, target.bookId));
+    expect(row?.matchedObjectKey).toBe(key);
   }, 60_000);
 
   it('refuses another user without library rights', async () => {
