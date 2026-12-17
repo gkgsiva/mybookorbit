@@ -108,6 +108,8 @@ The app runs on Heroku's container stack and builds the same `Dockerfile` as the
 - `release`: runs BookOrbit's migrations, then the cloud storage migrations.
 - `web`: starts the server on `$PORT`.
 
+When you deploy with the GitHub Action (`.github/workflows/heroku-container-deploy.yml`), it fills in `APP_URL` (the app's Heroku URL) and a random `JWT_SECRET` when they are not set, and bakes the `NODE_OPTIONS` below into the image. Set them yourself only to override those defaults.
+
 ```sh
 heroku create your-app
 heroku stack:set container -a your-app
