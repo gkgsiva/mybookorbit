@@ -33,9 +33,9 @@ jobs:
       # Registry releases run the image CMD, so the Heroku start and release commands are baked in.
       - name: Build and push web and release images
         run: |
-          printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-start.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/web -
+          printf 'FROM bookorbit:base\nENV NODE_OPTIONS="--max-old-space-size=256 --max-semi-space-size=4"\nCMD ["node", "dist/scripts/cloud/heroku-start.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/web -
           # curl lets Heroku stream the release output to the dashboard.
-          printf 'FROM bookorbit:base\nRUN apk add --no-cache curl\nCMD ["node", "dist/scripts/cloud/heroku-release.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/release -
+          printf 'FROM bookorbit:base\nRUN apk add --no-cache curl\nENV NODE_OPTIONS="--max-old-space-size=256 --max-semi-space-size=4"\nCMD ["node", "dist/scripts/cloud/heroku-release.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/release -
           docker push registry.heroku.com/$APP/web
           docker push registry.heroku.com/$APP/release
       - name: Use the container stack
@@ -45,6 +45,25 @@ jobs:
             -H "Accept: application/vnd.heroku+json; version=3" \
             -H "Content-Type: application/json" \
             -d '{"build_stack":"container"}' > /dev/null
+      # APP_URL and JWT_SECRET have no safe in-app default, so fill them in once when they are missing.
+      # A config var set in the dashboard always wins; values are never printed.
+      - name: Set missing APP_URL and JWT_SECRET
+        run: |
+          api() { curl -sf -H "Authorization: Bearer $HEROKU_API_KEY" -H "Accept: application/vnd.heroku+json; version=3" "$@"; }
+          VARS=$(api https://api.heroku.com/apps/$APP/config-vars)
+          UPDATES='{}'
+          if [ -z "$(echo "$VARS" | jq -r '.APP_URL // empty')" ]; then
+            WEB_URL=$(api https://api.heroku.com/apps/$APP | jq -r '.web_url' | sed 's#/*$##')
+            UPDATES=$(echo "$UPDATES" | jq --arg v "$WEB_URL" '. + {APP_URL: $v}')
+            echo "APP_URL was not set: using the app's Heroku URL"
+          fi
+          if [ -z "$(echo "$VARS" | jq -r '.JWT_SECRET // empty')" ]; then
+            UPDATES=$(echo "$UPDATES" | jq --arg v "$(openssl rand -hex 32)" '. + {JWT_SECRET: $v}')
+            echo "JWT_SECRET was not set: generated a random one"
+          fi
+          if [ "$UPDATES" != '{}' ]; then
+            echo "$UPDATES" | api -X PATCH -H "Content-Type: application/json" -d @- https://api.heroku.com/apps/$APP/config-vars > /dev/null
+          fi
       - name: Release
         run: |
           WEB_ID=$(docker inspect registry.heroku.com/$APP/web --format '{{.Id}}')
