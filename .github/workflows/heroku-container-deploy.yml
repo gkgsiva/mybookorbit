@@ -18,16 +18,23 @@ jobs:
       APP: ${{ secrets.HEROKU_APP_NAME }}
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      # Heroku's registry rejects the OCI image indexes that Docker 29's containerd image store
+      # pushes ("error from registry: unsupported"), so switch the runner to the classic store,
+      # which pushes Docker v2 manifests and gives image IDs the release API accepts.
+      - name: Use Docker's classic image store
+        run: |
+          echo '{"features":{"containerd-snapshotter":false}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info -f 'storage driver: {{.Driver}}'
       - name: Log in to the Heroku registry
         run: echo "$HEROKU_API_KEY" | docker login --username=_ --password-stdin registry.heroku.com
       - name: Build the BookOrbit image
-        run: docker buildx build --platform linux/amd64 --build-arg APP_VERSION=${GITHUB_SHA::7} -t bookorbit:base --load .
+        run: docker build --platform linux/amd64 --provenance=false --build-arg APP_VERSION=${GITHUB_SHA::7} -t bookorbit:base .
       # Registry releases run the image CMD, so the Heroku start and release commands are baked in.
       - name: Build and push web and release images
         run: |
-          printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-start.js"]\n' | docker build -t registry.heroku.com/$APP/web -
-          printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-release.js"]\n' | docker build -t registry.heroku.com/$APP/release -
+          printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-start.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/web -
+          printf 'FROM bookorbit:base\nCMD ["node", "dist/scripts/cloud/heroku-release.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/release -
           docker push registry.heroku.com/$APP/web
           docker push registry.heroku.com/$APP/release
       - name: Use the container stack
