@@ -1,11 +1,26 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 
 import type {
   CreateHardcoverLibraryPayload,
   HardcoverAutoMatchPayload,
+  HardcoverFolderCollectionPayload,
   HardcoverLibraryInclude,
   HardcoverMatchRequest,
+  HardcoverUnmatchRequest,
   UpdateHardcoverLibraryPayload,
 } from '@bookorbit/types';
 
@@ -33,6 +48,23 @@ export class UpdateHardcoverLibraryDto implements UpdateHardcoverLibraryPayload 
 export class HardcoverMatchDto implements HardcoverMatchRequest {
   @IsInt() @Min(1) bookId!: number;
   @IsString() @IsNotEmpty() @MaxLength(1024) objectKey!: string;
+  @IsOptional() @IsBoolean() replace?: boolean;
+}
+
+export class HardcoverUnmatchDto implements HardcoverUnmatchRequest {
+  @IsInt() @Min(1) bookId!: number;
+}
+
+export class FolderCollectionDto implements HardcoverFolderCollectionPayload {
+  @IsOptional() @IsString() @MaxLength(255) name?: string;
+  @IsOptional() @IsInt() @Min(1) collectionId?: number;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2000)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(1024, { each: true })
+  objectKeys!: string[];
 }
 
 export class HardcoverAutoMatchDto implements HardcoverAutoMatchPayload {

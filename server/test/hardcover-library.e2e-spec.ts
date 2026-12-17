@@ -4,10 +4,10 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { and, asc, eq } from 'drizzle-orm';
 
-import type { HardcoverLibrarySummary, HardcoverUnmatchedPage } from '@bookorbit/types';
+import type { HardcoverFolderFilesPage, HardcoverLibrarySummary, HardcoverMatchedPage, HardcoverUnmatchedPage } from '@bookorbit/types';
 
 import { bookFileObjects, hardcoverLibraryBooks, hardcoverShelves } from '../src/db/cloud-schema';
-import { bookMetadata, bookSeries, bookSeriesMemberships, books, collectionBooks, collections } from '../src/db/schema';
+import { bookFiles, bookMetadata, bookSeries, bookSeriesMemberships, books, collectionBooks, collections } from '../src/db/schema';
 import { HardcoverLibraryApi, type HcBook } from '../src/modules/hardcover-library/hardcover-library.api';
 import { closeE2EContext, createE2EContext, type E2EContext } from './e2e/app-harness';
 import { createEpubFixture, writeFixtureFile } from './e2e/reader-state-isolation/reader-state-isolation-fixture-builder';
@@ -42,6 +42,7 @@ describe('Hardcover library (e2e)', () => {
   let root: string;
   let bucket: string;
   let listBooks: HcBook[];
+  let libraryId: number;
   // Linked keys stay in the shared e2e database between runs, so each run uses its own folder.
   const prefix = `run-${Date.now()}/library`;
   const saved = { ...process.env };
@@ -88,7 +89,7 @@ describe('Hardcover library (e2e)', () => {
       payload: { name: `From Hardcover ${Date.now()}`, apiToken: 'Bearer secret', bucketPrefix: prefix },
     });
     expect(created.statusCode).toBe(201);
-    const { libraryId } = created.json() as HardcoverLibrarySummary;
+    libraryId = (created.json() as HardcoverLibrarySummary).libraryId;
 
     const synced = await waitFor(
       () => summary(libraryId),
@@ -185,6 +186,111 @@ describe('Hardcover library (e2e)', () => {
       .where(eq(hardcoverLibraryBooks.libraryId, libraryId))
       .orderBy(asc(hardcoverLibraryBooks.title));
     expect(left.map((r) => r.title)).toEqual(['Elantris', 'The Final Empire', 'The Hero of Ages']);
+  }, 120_000);
+
+  it('unmatches a book, changes its file, and fills a collection from bucket files', async () => {
+    const epub = `${prefix}/Mistborn/Brandon Sanderson - The Final Empire.epub`;
+    const altEpub = `${prefix}/Mistborn/Brandon Sanderson - The Final Empire (Anniversary).epub`;
+    const elantrisKey = `${prefix}/Other/Brandon Sanderson - Elantris.epub`;
+    const heroKey = `${prefix}/Cosmere/Brandon Sanderson - The Hero of Ages.epub`;
+    const newKey = `${prefix}/Cosmere/Jane Doe - Lighthouse Keeping.epub`;
+    await createEpubFixture(bucket, altEpub, { title: 'The Final Empire Anniversary' });
+    await createEpubFixture(bucket, heroKey, { title: 'The Hero of Ages' });
+    await createEpubFixture(bucket, newKey, { title: 'Lighthouse Keeping' });
+    const base = `/api/v1/hardcover-libraries/${libraryId}`;
+    const waitMatch = () =>
+      waitFor(
+        () => summary(libraryId),
+        (s) => s.matchJob.state !== 'running',
+      );
+
+    const matchedPage = (await ctx.app.inject({ method: 'GET', url: `${base}/matched?q=final`, headers: auth() })).json() as HardcoverMatchedPage;
+    expect(matchedPage.total).toBe(1);
+    const finalEmpireBookId = matchedPage.items[0]!.bookId;
+    expect(matchedPage.items[0]).toMatchObject({ title: 'The Final Empire', objectKey: epub });
+
+    const unmatched = await ctx.app.inject({ method: 'POST', url: `${base}/unmatch`, headers: auth(), payload: { bookId: finalEmpireBookId } });
+    expect(unmatched.statusCode).toBe(200);
+    expect(unmatched.json()).toMatchObject({ matchedCount: 1 });
+    const [status] = await ctx.db.select({ status: books.status }).from(books).where(eq(books.id, finalEmpireBookId));
+    expect(status?.status).toBe('missing');
+    expect(await ctx.db.select().from(bookFiles).where(eq(bookFiles.bookId, finalEmpireBookId))).toHaveLength(0);
+    expect(await ctx.db.select().from(bookFileObjects).where(eq(bookFileObjects.objectKey, epub))).toHaveLength(0);
+    expect(existsSync(join(bucket, epub))).toBe(true);
+
+    await ctx.app.inject({ method: 'POST', url: `${base}/match`, headers: auth(), payload: { bookId: finalEmpireBookId, objectKey: epub } });
+    expect((await waitMatch()).matchedCount).toBe(2);
+    const changed = await ctx.app.inject({
+      method: 'POST',
+      url: `${base}/match`,
+      headers: auth(),
+      payload: { bookId: finalEmpireBookId, objectKey: altEpub, replace: true },
+    });
+    expect(changed.statusCode).toBe(202);
+    expect((await waitMatch()).matchJob.state).toBe('done');
+    const [hcl] = await ctx.db
+      .select({ key: hardcoverLibraryBooks.matchedObjectKey })
+      .from(hardcoverLibraryBooks)
+      .where(eq(hardcoverLibraryBooks.bookId, finalEmpireBookId));
+    expect(hcl?.key).toBe(altEpub);
+    const files = await ctx.db
+      .select({ key: bookFileObjects.objectKey })
+      .from(bookFiles)
+      .innerJoin(bookFileObjects, eq(bookFileObjects.bookFileId, bookFiles.id))
+      .where(eq(bookFiles.bookId, finalEmpireBookId));
+    expect(files.map((f) => f.key)).toEqual([altEpub]);
+    expect(existsSync(join(bucket, epub))).toBe(true);
+
+    const folder = (
+      await ctx.app.inject({ method: 'GET', url: `${base}/folder-files?prefix=${encodeURIComponent(`${prefix}/Cosmere`)}`, headers: auth() })
+    ).json() as HardcoverFolderFilesPage;
+    expect(folder.files.map((f) => [f.key, f.linked])).toEqual([
+      [heroKey, false],
+      [newKey, false],
+    ]);
+
+    const name = `Cosmere picks ${Date.now()}`;
+    const started = await ctx.app.inject({
+      method: 'POST',
+      url: `${base}/folder-collection`,
+      headers: auth(),
+      payload: { name, objectKeys: [elantrisKey, heroKey, newKey] },
+    });
+    expect(started.statusCode).toBe(202);
+    const filled = await waitFor(
+      () => summary(libraryId),
+      (s) => s.collectionJob.state !== 'running',
+    );
+    expect(filled.collectionJob).toMatchObject({ state: 'done' });
+    expect(filled.collectionJob.message).toContain('Added 3 books');
+    const members = await ctx.db
+      .select({ bookId: collectionBooks.bookId, libraryId: books.libraryId, status: books.status, hc: hardcoverLibraryBooks.title })
+      .from(collections)
+      .innerJoin(collectionBooks, eq(collectionBooks.collectionId, collections.id))
+      .innerJoin(books, eq(books.id, collectionBooks.bookId))
+      .leftJoin(hardcoverLibraryBooks, eq(hardcoverLibraryBooks.bookId, books.id))
+      .where(eq(collections.name, name))
+      .orderBy(asc(collectionBooks.position));
+    expect(members.map((m) => [m.hc, m.libraryId, m.status])).toEqual([
+      ['Elantris', libraryId, 'present'],
+      ['The Hero of Ages', libraryId, 'present'],
+      [null, libraryId, 'present'],
+    ]);
+
+    const again = await ctx.app.inject({
+      method: 'POST',
+      url: `${base}/folder-collection`,
+      headers: auth(),
+      payload: { name, objectKeys: [newKey] },
+    });
+    expect(again.statusCode).toBe(409);
+    const outside = await ctx.app.inject({
+      method: 'POST',
+      url: `${base}/folder-collection`,
+      headers: auth(),
+      payload: { name: `${name} 2`, objectKeys: [`${prefix}/Cosmere/missing.epub`] },
+    });
+    expect(outside.statusCode).toBe(400);
   }, 120_000);
 
   it('refuses another user without library rights', async () => {

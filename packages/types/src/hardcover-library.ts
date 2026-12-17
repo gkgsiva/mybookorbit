@@ -35,7 +35,7 @@ export interface UpdateHardcoverLibraryPayload {
   include?: Partial<HardcoverLibraryInclude>;
 }
 
-export type HardcoverLibraryJobKind = "sync" | "match";
+export type HardcoverLibraryJobKind = "sync" | "match" | "collection";
 export type HardcoverLibraryJobState = "idle" | "running" | "done" | "error";
 
 export interface HardcoverLibraryJobStatus {
@@ -65,6 +65,8 @@ export interface HardcoverLibrarySummary {
   syncJob: HardcoverLibraryJobStatus;
   /** Matches waiting or running: each one links a bucket file to a book. */
   matchJob: HardcoverLibraryJobStatus;
+  /** A collection being filled from a bucket folder. */
+  collectionJob: HardcoverLibraryJobStatus;
 }
 
 export interface HardcoverBucketFile {
@@ -99,9 +101,54 @@ export interface HardcoverUnmatchedPage {
   size: number;
 }
 
+export interface HardcoverMatchedBook {
+  bookId: number;
+  hardcoverBookId: number;
+  title: string;
+  authors: string[];
+  seriesName: string | null;
+  seriesPosition: string | null;
+  /** The bucket file the book is linked to, when it was matched from the bucket. */
+  objectKey: string | null;
+  matchedAt: string | null;
+}
+
+export interface HardcoverMatchedPage {
+  items: HardcoverMatchedBook[];
+  total: number;
+  page: number;
+  size: number;
+}
+
 export interface HardcoverMatchRequest {
   bookId: number;
   objectKey: string;
+  /** For a book that already has a file: link this one instead. */
+  replace?: boolean;
+}
+
+export interface HardcoverUnmatchRequest {
+  bookId: number;
+}
+
+export interface HardcoverFolderFile extends HardcoverBucketFile {
+  /** Already linked to a book in BookOrbit. */
+  linked: boolean;
+}
+
+export interface HardcoverFolderFilesPage {
+  files: HardcoverFolderFile[];
+  /** More files were in the folder than could be listed. */
+  truncated: boolean;
+}
+
+export interface HardcoverFolderCollectionPayload {
+  /** Name of a new collection. Give this or collectionId. */
+  name?: string;
+  /** An existing collection of yours to add the books to. */
+  collectionId?: number;
+  /** Bucket files to add, all under one folder. */
+  objectKeys: string[];
 }
 
 export interface HardcoverAutoMatchPayload {

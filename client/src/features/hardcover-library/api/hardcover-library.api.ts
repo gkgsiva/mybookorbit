@@ -2,8 +2,11 @@ import { api } from '@/lib/api'
 import type {
   CreateHardcoverLibraryPayload,
   HardcoverBucketFile,
+  HardcoverFolderCollectionPayload,
+  HardcoverFolderFilesPage,
   HardcoverLibraryJobStatus,
   HardcoverLibrarySummary,
+  HardcoverMatchedPage,
   HardcoverUnmatchedPage,
   UpdateHardcoverLibraryPayload,
 } from '@bookorbit/types'
@@ -59,8 +62,33 @@ export async function searchBucketFiles(libraryId: number, q: string): Promise<H
   return read(await api(`${BASE}/${libraryId}/files?${query}`), 'Could not search the bucket')
 }
 
-export async function matchBook(libraryId: number, bookId: number, objectKey: string): Promise<HardcoverLibraryJobStatus> {
-  return read(await api(`${BASE}/${libraryId}/match`, json('POST', { bookId, objectKey })), 'Could not match the book')
+export async function matchBook(libraryId: number, bookId: number, objectKey: string, replace = false): Promise<HardcoverLibraryJobStatus> {
+  const payload = replace ? { bookId, objectKey, replace } : { bookId, objectKey }
+  return read(await api(`${BASE}/${libraryId}/match`, json('POST', payload)), 'Could not match the book')
+}
+
+export async function fetchMatched(libraryId: number, page: number, size: number, q: string): Promise<HardcoverMatchedPage> {
+  const query = new URLSearchParams({ page: String(page), size: String(size) })
+  if (q.trim()) query.set('q', q.trim())
+  return read(await api(`${BASE}/${libraryId}/matched?${query}`), 'Could not load matched books')
+}
+
+export async function unmatchBook(libraryId: number, bookId: number): Promise<HardcoverLibrarySummary> {
+  return read(await api(`${BASE}/${libraryId}/unmatch`, json('POST', { bookId })), 'Could not unmatch the book')
+}
+
+export async function fetchFolderFiles(libraryId: number, prefix: string): Promise<HardcoverFolderFilesPage> {
+  const query = new URLSearchParams({ prefix })
+  return read(await api(`${BASE}/${libraryId}/folder-files?${query}`), 'Could not list the folder')
+}
+
+export async function startFolderCollection(libraryId: number, payload: HardcoverFolderCollectionPayload): Promise<HardcoverLibraryJobStatus> {
+  return read(await api(`${BASE}/${libraryId}/folder-collection`, json('POST', payload)), 'Could not start the collection')
+}
+
+export async function fetchMyCollections(): Promise<{ id: number; name: string }[]> {
+  const rows = await read<{ id: number; name: string }[]>(await api('/api/v1/collections'), 'Could not load your collections')
+  return rows.map(({ id, name }) => ({ id, name }))
 }
 
 export async function autoMatch(libraryId: number, minScore?: number): Promise<{ queued: number }> {

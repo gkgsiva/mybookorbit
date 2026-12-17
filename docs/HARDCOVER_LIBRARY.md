@@ -28,6 +28,23 @@ Open the library and press **Hardcover** in its header, or go to `/hardcover-lib
 
 A match downloads the file once, adds it to the book through the normal upload pipeline and links the new file row to the object where it is. The bucket file is never copied, moved, changed or deleted. Matching needs cloud storage (`STORAGE_DRIVER`).
 
+## Unmatching and changing a file
+
+The **Matched** tab lists books that have a file, with the bucket file each is linked to.
+
+- **Unmatch** takes the bucket file off the book. The book waits for a file again and the file stays in the bucket, free to match to any book. Files you uploaded to the book yourself are kept, and then the book keeps its place as matched.
+- **Change file** searches the bucket and links the file you pick in place of the current one. The new file is added first, so a failed change leaves the old file in place.
+
+## Collection from a bucket folder
+
+**Collection from folder** in the page header makes a new collection, or adds to one of yours, from files you tick in a bucket folder (its subfolders included, up to 2,000 files). In the order of the folder:
+
+- a file already linked to a book brings that book;
+- a file that clearly is one of this library's Hardcover books without a file (the same rule as Match all clear matches) is matched to it;
+- any other file becomes a new book in this library, with its metadata read from the file.
+
+It runs in the background like a sync, and the page shows its progress.
+
 ## Sync again
 
 **Sync from Hardcover** brings in new books and refreshes every collection. A book without a file that left all your Hardcover lists, shelves and series is removed. A book with a file always stays. A list that was deleted on Hardcover takes its collection with it.

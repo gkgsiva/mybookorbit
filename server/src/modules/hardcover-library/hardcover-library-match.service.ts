@@ -1,6 +1,13 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 
-import type { HardcoverBucketFile, HardcoverBucketSuggestion, HardcoverLibraryJobStatus, HardcoverUnmatchedPage } from '@bookorbit/types';
+import type {
+  HardcoverBucketFile,
+  HardcoverBucketSuggestion,
+  HardcoverFolderFilesPage,
+  HardcoverLibraryJobStatus,
+  HardcoverMatchedPage,
+  HardcoverUnmatchedPage,
+} from '@bookorbit/types';
 
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import type { RequestUser } from '../../common/types/request-user';
@@ -15,15 +22,22 @@ const AUTO_PAGE = 500;
 const DEFAULT_MIN_SCORE = 90;
 /** The best file must beat the runner-up by this much for an automatic match. */
 const AUTO_MARGIN = 5;
+const MAX_FOLDER_FILES = 2000;
 
 interface MatchTask {
   bookId: number;
   objectKey: string;
+  replace?: boolean;
+}
+
+export interface FolderCollectionTarget {
+  collectionId: number;
+  collectionName: string;
+  objectKeys: string[];
 }
 
 interface MatchRun {
   queue: MatchTask[];
-  queued: Set<number>;
   job: JobHandle;
   total: number;
   failed: number;
@@ -97,6 +111,121 @@ export class HardcoverLibraryMatchService {
     return out;
   }
 
+  async matched(libraryId: number, page: number, size: number, q?: string): Promise<HardcoverMatchedPage> {
+    const { rows, total } = await this.repo.matchedPage(libraryId, page, size, q);
+    return {
+      page,
+      size,
+      total,
+      items: rows.map((row) => ({
+        bookId: row.bookId,
+        hardcoverBookId: row.hardcoverBookId,
+        title: row.title,
+        authors: row.authors,
+        seriesName: row.seriesName,
+        seriesPosition: row.seriesPosition,
+        objectKey: row.matchedObjectKey,
+        matchedAt: row.matchedAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
+  /** Takes the bucket file off a matched book. The file stays in the bucket and can be matched again. */
+  async unmatch(libraryId: number, bookId: number, user: RequestUser): Promise<void> {
+    const book = await this.repo.findBook(bookId);
+    if (!book || book.libraryId !== libraryId) throw new NotFoundException(`Book ${bookId} is not in this Hardcover library`);
+    if (this.runs.get(libraryId)?.queue.some((task) => task.bookId === bookId)) throw new ConflictException('This book is waiting to be matched');
+    const { remaining } = await this.bucket.detachFromBook(bookId, user);
+    if (remaining === 0) await this.repo.clearMatch(bookId);
+    else await this.repo.recordUnmatch(bookId);
+  }
+
+  /** Every book file under a bucket folder, with whether each is already linked to a book. */
+  async folderFiles(prefix: string): Promise<HardcoverFolderFilesPage> {
+    const objects = await this.bucket.listBookObjects(prefix, { includeLinked: true });
+    const listed = [...objects].sort((a, b) => a.key.localeCompare(b.key)).slice(0, MAX_FOLDER_FILES);
+    const linked = await this.bucket.linkedBooks(listed.map((o) => o.key));
+    return { files: listed.map((o) => ({ ...describeFile(o), linked: linked.has(o.key) })), truncated: objects.length > listed.length };
+  }
+
+  /** Checks that every key is a listed book file under the folder the keys share, and returns that folder. */
+  async checkFolderKeys(objectKeys: string[]): Promise<string> {
+    const folders = objectKeys.map((key) => key.slice(0, key.lastIndexOf('/') + 1));
+    let folder = folders[0] ?? '';
+    for (const other of folders) while (!other.startsWith(folder)) folder = folder.slice(0, folder.slice(0, -1).lastIndexOf('/') + 1);
+    const listed = new Set((await this.bucket.listBookObjects(folder, { includeLinked: true, fresh: true })).map((o) => o.key));
+    const unknown = objectKeys.find((key) => !listed.has(key));
+    if (unknown) throw new BadRequestException(`Not a book file in the bucket: ${unknown}`);
+    return folder;
+  }
+
+  /**
+   * Fills a collection with the books of bucket files, in the order given. A file already linked
+   * brings its book. A file that is clearly one of this library's books without a file is matched
+   * to it. Any other file becomes a new book in this library.
+   */
+  fillCollectionFromFolder(libraryId: number, folderId: number, target: FolderCollectionTarget, user: RequestUser): HardcoverLibraryJobStatus {
+    return this.jobs.start(libraryId, 'collection', (job) => this.fillCollection(libraryId, folderId, target, job, user));
+  }
+
+  private async fillCollection(
+    libraryId: number,
+    folderId: number,
+    target: FolderCollectionTarget,
+    job: JobHandle,
+    user: RequestUser,
+  ): Promise<string> {
+    const event = 'hardcover_library.folder_collection';
+    const startedAt = Date.now();
+    const keys = [...new Set(target.objectKeys)];
+    this.logger.log(
+      `[${event}] [start] libraryId=${libraryId} collectionId=${target.collectionId} userId=${user.id} fileCount=${keys.length} - filling collection from folder`,
+    );
+    job.setTotal(keys.length);
+    const counts = { linked: 0, matched: 0, created: 0, failed: 0 };
+    try {
+      const linked = await this.bucket.linkedBooks(keys);
+      const free = keys.filter((key) => !linked.has(key));
+      const picks = await this.pickMatches(libraryId, new BucketWordIndex(free), DEFAULT_MIN_SCORE);
+      const pickByKey = new Map(picks.map((pick) => [pick.objectKey, pick.bookId]));
+      for (const key of keys) {
+        try {
+          let bookId = linked.get(key);
+          if (bookId !== undefined) counts.linked++;
+          else if (pickByKey.has(key)) {
+            bookId = pickByKey.get(key)!;
+            await this.matchOne({ bookId, objectKey: key }, user);
+            counts.matched++;
+          } else {
+            bookId = (await this.bucket.importAsBook(libraryId, folderId, key, user)).bookId;
+            counts.created++;
+          }
+          await this.repo.addCollectionBooks(target.collectionId, [bookId]);
+        } catch (err) {
+          counts.failed++;
+          this.logger.warn(
+            `[${event}] [fail] libraryId=${libraryId} collectionId=${target.collectionId} key="${sanitizeLogValue(key)}" errorClass=${err instanceof Error ? err.name : 'Error'} error="${sanitizeLogValue(err instanceof Error ? err.message : String(err))}" - file not added`,
+          );
+        }
+        job.step(`Adding files to ${target.collectionName} (${counts.linked + counts.matched + counts.created + counts.failed} of ${keys.length})`);
+      }
+      this.logger.log(
+        `[${event}] [end] libraryId=${libraryId} collectionId=${target.collectionId} durationMs=${Date.now() - startedAt} linkedCount=${counts.linked} matchedCount=${counts.matched} createdCount=${counts.created} failedCount=${counts.failed} - collection filled`,
+      );
+      const added = counts.linked + counts.matched + counts.created;
+      const parts = [`Added ${added} books to ${target.collectionName}`];
+      if (counts.matched > 0) parts.push(`${counts.matched} matched to Hardcover books`);
+      if (counts.created > 0) parts.push(`${counts.created} new`);
+      if (counts.failed > 0) parts.push(`${counts.failed} could not be added`);
+      return `${parts.join(', ')}.`;
+    } catch (err) {
+      this.logger.error(
+        `[${event}] [fail] libraryId=${libraryId} collectionId=${target.collectionId} durationMs=${Date.now() - startedAt} errorClass=${err instanceof Error ? err.name : 'Error'} error="${sanitizeLogValue(err instanceof Error ? err.message : String(err))}" - filling collection failed`,
+      );
+      throw err;
+    }
+  }
+
   /** Queues one match. A run already going for the library takes it on; otherwise a new run starts. */
   async enqueue(libraryId: number, bucketPrefix: string, tasks: MatchTask[], user: RequestUser): Promise<HardcoverLibraryJobStatus> {
     for (const task of tasks) {
@@ -110,8 +239,7 @@ export class HardcoverLibraryMatchService {
   private queue(libraryId: number, tasks: MatchTask[], user: RequestUser): HardcoverLibraryJobStatus {
     const run = this.runs.get(libraryId);
     if (run) {
-      const fresh = tasks.filter((t) => !run.queued.has(t.bookId));
-      fresh.forEach((t) => run.queued.add(t.bookId));
+      const fresh = tasks.filter((t) => !run.queue.some((waiting) => waiting.bookId === t.bookId));
       run.queue.push(...fresh);
       run.total += fresh.length;
       run.job.setTotal(run.total);
@@ -124,7 +252,7 @@ export class HardcoverLibraryMatchService {
   private async work(libraryId: number, tasks: MatchTask[], job: JobHandle, user: RequestUser): Promise<string> {
     const event = 'hardcover_library.match_run';
     const startedAt = Date.now();
-    const run: MatchRun = { queue: [...tasks], queued: new Set(tasks.map((t) => t.bookId)), job, total: tasks.length, failed: 0 };
+    const run: MatchRun = { queue: [...tasks], job, total: tasks.length, failed: 0 };
     this.runs.set(libraryId, run);
     job.setTotal(run.total);
     this.logger.log(`[${event}] [start] libraryId=${libraryId} userId=${user.id} queuedCount=${tasks.length} - matching started`);
@@ -145,9 +273,12 @@ export class HardcoverLibraryMatchService {
 
   private async matchOne(task: MatchTask, user: RequestUser): Promise<void> {
     const book = await this.repo.findBook(task.bookId);
-    if (!book || book.status !== 'missing') return;
+    if (!book) return;
+    if (book.status !== 'missing' && !task.replace) return;
+    if (book.status !== 'missing' && book.matchedObjectKey === task.objectKey) return;
     try {
-      await this.bucket.attachToBook(task.bookId, task.objectKey, user);
+      const { fileId } = await this.bucket.attachToBook(task.bookId, task.objectKey, user);
+      if (book.status !== 'missing') await this.bucket.detachFromBook(task.bookId, user, { except: [fileId] });
       await this.repo.recordMatch(task.bookId, { objectKey: task.objectKey });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -169,35 +300,36 @@ export class HardcoverLibraryMatchService {
     const startedAt = Date.now();
     const threshold = minScore ?? DEFAULT_MIN_SCORE;
     const { index } = await this.indexFor(bucketPrefix, true);
-    const picks = new Map<string, MatchTask & { score: number }>();
+    const tasks = await this.pickMatches(libraryId, index, threshold);
+    this.logger.log(
+      `[${event}] [end] libraryId=${libraryId} minScore=${threshold} durationMs=${Date.now() - startedAt} queuedCount=${tasks.length} - automatic matches chosen`,
+    );
+    this.queue(libraryId, tasks, user);
+    return { queued: tasks.length };
+  }
+
+  private async pickMatches(libraryId: number, index: BucketWordIndex, threshold: number): Promise<MatchTask[]> {
+    const picks = new Map<string, MatchTask>();
     const contested = new Set<string>();
-    let scanned = 0;
     for (let after = 0; ;) {
       const rows = await this.repo.unmatchedAfter(libraryId, after, AUTO_PAGE);
       if (rows.length === 0) break;
       for (const row of rows) {
-        scanned++;
         if (row.matchError) continue;
         const top = index.best({ title: row.title, authors: row.authors }, 6);
         const best = top[0];
         // Another format of the same file is no rival: the best format already sorts first.
         const rival = top.find((s) => best && !sameBook(s.key, best.key));
         if (!best || best.score < threshold || (rival && best.score - rival.score < AUTO_MARGIN)) continue;
-        const taken = picks.get(best.key);
-        if (taken || contested.has(best.key)) {
+        if (picks.has(best.key) || contested.has(best.key)) {
           picks.delete(best.key);
           contested.add(best.key);
           continue;
         }
-        picks.set(best.key, { bookId: row.bookId, objectKey: best.key, score: best.score });
+        picks.set(best.key, { bookId: row.bookId, objectKey: best.key });
       }
       after = rows.at(-1)!.id;
     }
-    const tasks = [...picks.values()].map(({ bookId, objectKey }) => ({ bookId, objectKey }));
-    this.logger.log(
-      `[${event}] [end] libraryId=${libraryId} minScore=${threshold} durationMs=${Date.now() - startedAt} scannedCount=${scanned} queuedCount=${tasks.length} contestedCount=${contested.size} - automatic matches chosen`,
-    );
-    this.queue(libraryId, tasks, user);
-    return { queued: tasks.length };
+    return [...picks.values()];
   }
 }

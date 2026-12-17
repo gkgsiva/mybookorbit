@@ -1,22 +1,28 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
-import type { HardcoverLibrarySummary, HardcoverUnmatchedBook, UpdateHardcoverLibraryPayload } from '@bookorbit/types'
+import type { HardcoverLibrarySummary, HardcoverMatchedBook, HardcoverUnmatchedBook, UpdateHardcoverLibraryPayload } from '@bookorbit/types'
 import {
   autoMatch as autoMatchRequest,
   fetchHardcoverLibrary,
+  fetchMatched,
   fetchUnmatched,
   matchBook as matchBookRequest,
   startHardcoverSync,
+  unmatchBook,
   updateHardcoverLibrary,
 } from '../api/hardcover-library.api'
 
 const POLL_MS = 2000
 export const UNMATCHED_PAGE_SIZE = 25
 
-/** State of one Hardcover library page: its summary, running jobs, and the unmatched books. */
+export type HardcoverBookTab = 'unmatched' | 'matched'
+
+/** State of one Hardcover library page: its summary, running jobs, and its unmatched or matched books. */
 export function useHardcoverLibrary(libraryId: Ref<number>) {
   const summary = ref<HardcoverLibrarySummary | null>(null)
   const error = ref<string | null>(null)
+  const tab = ref<HardcoverBookTab>('unmatched')
   const items = ref<HardcoverUnmatchedBook[]>([])
+  const matchedItems = ref<HardcoverMatchedBook[]>([])
   const total = ref(0)
   const page = ref(1)
   const query = ref('')
@@ -25,7 +31,7 @@ export function useHardcoverLibrary(libraryId: Ref<number>) {
   const pending = ref<Set<number>>(new Set())
   let timer: ReturnType<typeof setTimeout> | null = null
 
-  const busy = computed(() => summary.value?.syncJob.state === 'running' || summary.value?.matchJob.state === 'running')
+  const busy = computed(() => [summary.value?.syncJob, summary.value?.matchJob, summary.value?.collectionJob].some((job) => job?.state === 'running'))
   const pageCount = computed(() => Math.max(1, Math.ceil(total.value / UNMATCHED_PAGE_SIZE)))
 
   async function loadSummary(): Promise<void> {
@@ -51,8 +57,16 @@ export function useHardcoverLibrary(libraryId: Ref<number>) {
   async function loadBooks(): Promise<void> {
     loadingBooks.value = true
     try {
-      const result = await fetchUnmatched(libraryId.value, page.value, UNMATCHED_PAGE_SIZE, query.value)
-      items.value = result.items
+      let result: { items: unknown[]; total: number }
+      if (tab.value === 'matched') {
+        const matched = await fetchMatched(libraryId.value, page.value, UNMATCHED_PAGE_SIZE, query.value)
+        matchedItems.value = matched.items
+        result = matched
+      } else {
+        const unmatched = await fetchUnmatched(libraryId.value, page.value, UNMATCHED_PAGE_SIZE, query.value)
+        items.value = unmatched.items
+        result = unmatched
+      }
       total.value = result.total
       if (page.value > 1 && result.items.length === 0 && result.total > 0) {
         page.value = Math.ceil(result.total / UNMATCHED_PAGE_SIZE)
@@ -89,6 +103,22 @@ export function useHardcoverLibrary(libraryId: Ref<number>) {
     return run(() => matchBookRequest(libraryId.value, bookId, objectKey))
   }
 
+  /** Links another bucket file to a book that has one, in place of its current file. */
+  function changeFile(bookId: number, objectKey: string) {
+    pending.value = new Set([...pending.value, bookId])
+    return run(() => matchBookRequest(libraryId.value, bookId, objectKey, true))
+  }
+
+  async function unmatch(bookId: number) {
+    pending.value = new Set([...pending.value, bookId])
+    const result = await run(() => unmatchBook(libraryId.value, bookId))
+    const next = new Set(pending.value)
+    next.delete(bookId)
+    pending.value = next
+    await loadBooks()
+    return result
+  }
+
   function save(payload: UpdateHardcoverLibraryPayload) {
     return run(async () => {
       const saved = await updateHardcoverLibrary(libraryId.value, payload)
@@ -98,6 +128,10 @@ export function useHardcoverLibrary(libraryId: Ref<number>) {
   }
 
   watch([page, query], () => void loadBooks())
+  watch(tab, () => {
+    if (page.value === 1) void loadBooks()
+    else page.value = 1
+  })
   watch(
     libraryId,
     () => {
@@ -111,5 +145,26 @@ export function useHardcoverLibrary(libraryId: Ref<number>) {
     if (timer) clearTimeout(timer)
   })
 
-  return { summary, error, items, total, page, pageCount, query, loadingBooks, pending, busy, sync, autoMatch, match, save, reload: loadBooks }
+  return {
+    summary,
+    error,
+    tab,
+    items,
+    matchedItems,
+    total,
+    page,
+    pageCount,
+    query,
+    loadingBooks,
+    pending,
+    busy,
+    sync,
+    autoMatch,
+    match,
+    changeFile,
+    unmatch,
+    save,
+    refresh: loadSummary,
+    reload: loadBooks,
+  }
 }

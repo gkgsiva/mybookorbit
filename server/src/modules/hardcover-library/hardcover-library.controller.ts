@@ -3,8 +3,10 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch
 import {
   Permission,
   type HardcoverBucketFile,
+  type HardcoverFolderFilesPage,
   type HardcoverLibraryJobStatus,
   type HardcoverLibrarySummary,
+  type HardcoverMatchedPage,
   type HardcoverUnmatchedPage,
 } from '@bookorbit/types';
 
@@ -12,7 +14,14 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { OptionalIntQueryPipe } from '../../common/pipes/optional-int-query.pipe';
 import type { RequestUser } from '../../common/types/request-user';
-import { CreateHardcoverLibraryDto, HardcoverAutoMatchDto, HardcoverMatchDto, UpdateHardcoverLibraryDto } from './dto/hardcover-library.dto';
+import {
+  CreateHardcoverLibraryDto,
+  FolderCollectionDto,
+  HardcoverAutoMatchDto,
+  HardcoverMatchDto,
+  HardcoverUnmatchDto,
+  UpdateHardcoverLibraryDto,
+} from './dto/hardcover-library.dto';
 import { HardcoverLibraryService } from './hardcover-library.service';
 
 const MAX_PAGE_SIZE = 100;
@@ -69,6 +78,27 @@ export class HardcoverLibraryController {
     return this.service.unmatched(libraryId, Math.max(1, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE), q, user);
   }
 
+  @Get(':libraryId/matched')
+  matched(
+    @Param('libraryId', ParseIntPipe) libraryId: number,
+    @Query('page', new OptionalIntQueryPipe(1)) page: number,
+    @Query('size', new OptionalIntQueryPipe(25)) size: number,
+    @Query('q') q: string | undefined,
+    @CurrentUser() user: RequestUser,
+  ): Promise<HardcoverMatchedPage> {
+    return this.service.matched(libraryId, Math.max(1, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE), q, user);
+  }
+
+  /** Every book file of one bucket folder, to pick files for a collection. */
+  @Get(':libraryId/folder-files')
+  folderFiles(
+    @Param('libraryId', ParseIntPipe) libraryId: number,
+    @Query('prefix') prefix: string | undefined,
+    @CurrentUser() user: RequestUser,
+  ): Promise<HardcoverFolderFilesPage> {
+    return this.service.folderFiles(libraryId, prefix, user);
+  }
+
   @Get(':libraryId/files')
   searchFiles(
     @Param('libraryId', ParseIntPipe) libraryId: number,
@@ -85,7 +115,7 @@ export class HardcoverLibraryController {
     @Body() dto: HardcoverMatchDto,
     @CurrentUser() user: RequestUser,
   ): Promise<HardcoverLibraryJobStatus> {
-    return this.service.match(libraryId, dto.bookId, dto.objectKey, user);
+    return this.service.match(libraryId, dto.bookId, dto.objectKey, dto.replace ?? false, user);
   }
 
   @Post(':libraryId/auto-match')
@@ -96,5 +126,25 @@ export class HardcoverLibraryController {
     @CurrentUser() user: RequestUser,
   ): Promise<{ queued: number }> {
     return this.service.autoMatch(libraryId, dto.minScore, user);
+  }
+
+  @Post(':libraryId/unmatch')
+  @HttpCode(HttpStatus.OK)
+  unmatch(
+    @Param('libraryId', ParseIntPipe) libraryId: number,
+    @Body() dto: HardcoverUnmatchDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<HardcoverLibrarySummary> {
+    return this.service.unmatch(libraryId, dto.bookId, user);
+  }
+
+  @Post(':libraryId/folder-collection')
+  @HttpCode(HttpStatus.ACCEPTED)
+  folderCollection(
+    @Param('libraryId', ParseIntPipe) libraryId: number,
+    @Body() dto: FolderCollectionDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<HardcoverLibraryJobStatus> {
+    return this.service.folderCollection(libraryId, dto, user);
   }
 }

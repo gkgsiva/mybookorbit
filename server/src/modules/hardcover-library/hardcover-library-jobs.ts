@@ -8,6 +8,12 @@ export interface JobHandle {
   message(message: string): void;
 }
 
+const RUNNING_MESSAGES: Record<HardcoverLibraryJobKind, string> = {
+  sync: 'A Hardcover sync is already running',
+  match: 'Matching is already running',
+  collection: 'A collection is already being filled from a folder',
+};
+
 const IDLE: HardcoverLibraryJobStatus = { kind: null, state: 'idle', message: null, total: 0, processed: 0, startedAt: null, finishedAt: null };
 
 /**
@@ -33,8 +39,7 @@ export class HardcoverLibraryJobs {
 
   /** Starts work in the background; refuses while another job of the library runs. */
   start(libraryId: number, kind: HardcoverLibraryJobKind, work: (job: JobHandle) => Promise<string>): HardcoverLibraryJobStatus {
-    if (this.isRunning(libraryId, kind))
-      throw new ConflictException(kind === 'sync' ? 'A Hardcover sync is already running' : 'Matching is already running');
+    if (this.isRunning(libraryId, kind)) throw new ConflictException(RUNNING_MESSAGES[kind]);
     const status: HardcoverLibraryJobStatus = {
       kind,
       state: 'running',

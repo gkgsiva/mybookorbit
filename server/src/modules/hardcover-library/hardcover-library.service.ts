@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { existsSync } from 'fs';
 import { mkdir, rmdir } from 'fs/promises';
@@ -7,9 +7,11 @@ import { join } from 'path';
 import {
   DEFAULT_HARDCOVER_LIBRARY_INCLUDE,
   type HardcoverBucketFile,
+  type HardcoverFolderFilesPage,
   type HardcoverLibraryInclude,
   type HardcoverLibraryJobStatus,
   type HardcoverLibrarySummary,
+  type HardcoverMatchedPage,
   type HardcoverUnmatchedPage,
 } from '@bookorbit/types';
 
@@ -25,10 +27,11 @@ import { HardcoverLibraryJobs } from './hardcover-library-jobs';
 import { HardcoverLibraryMatchService } from './hardcover-library-match.service';
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
 import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
-import type { CreateHardcoverLibraryDto, UpdateHardcoverLibraryDto } from './dto/hardcover-library.dto';
+import type { CreateHardcoverLibraryDto, FolderCollectionDto, UpdateHardcoverLibraryDto } from './dto/hardcover-library.dto';
 
 export const HARDCOVER_LIBRARIES_DIR = 'hardcover-libraries';
 const LIBRARY_ICON = 'BookMarked';
+const FOLDER_COLLECTION_ICON = 'FolderOpen';
 
 /** "" for the whole bucket, otherwise a folder path ending in "/". */
 export function normalizeBucketPrefix(value: string | undefined): string {
@@ -133,6 +136,7 @@ export class HardcoverLibraryService {
       cloudStorageEnabled: this.bucket.enabled(),
       syncJob: this.jobs.status(libraryId, 'sync'),
       matchJob: this.matcher.status(libraryId),
+      collectionJob: this.jobs.status(libraryId, 'collection'),
     };
   }
 
@@ -180,9 +184,57 @@ export class HardcoverLibraryService {
     return this.matcher.searchFiles(library.bucketPrefix, q);
   }
 
-  async match(libraryId: number, bookId: number, objectKey: string, user: RequestUser): Promise<HardcoverLibraryJobStatus> {
+  async match(libraryId: number, bookId: number, objectKey: string, replace: boolean, user: RequestUser): Promise<HardcoverLibraryJobStatus> {
     const library = await this.owned(libraryId, user);
-    return this.matcher.enqueue(libraryId, library.bucketPrefix, [{ bookId, objectKey }], user);
+    return this.matcher.enqueue(libraryId, library.bucketPrefix, [{ bookId, objectKey, replace }], user);
+  }
+
+  async matched(libraryId: number, page: number, size: number, q: string | undefined, user: RequestUser): Promise<HardcoverMatchedPage> {
+    await this.owned(libraryId, user);
+    return this.matcher.matched(libraryId, page, size, q);
+  }
+
+  async unmatch(libraryId: number, bookId: number, user: RequestUser): Promise<HardcoverLibrarySummary> {
+    await this.owned(libraryId, user);
+    await this.matcher.unmatch(libraryId, bookId, user);
+    return this.summary(libraryId, user);
+  }
+
+  async folderFiles(libraryId: number, prefix: string | undefined, user: RequestUser): Promise<HardcoverFolderFilesPage> {
+    await this.owned(libraryId, user);
+    if (!this.bucket.enabled()) return { files: [], truncated: false };
+    return this.matcher.folderFiles(normalizeBucketPrefix(prefix));
+  }
+
+  /** Starts filling a new or existing collection of the user with the books of chosen bucket files. */
+  async folderCollection(libraryId: number, dto: FolderCollectionDto, user: RequestUser): Promise<HardcoverLibraryJobStatus> {
+    await this.owned(libraryId, user);
+    if (!this.bucket.enabled()) throw new BadRequestException('Cloud storage is not enabled on this server');
+    if (this.jobs.isRunning(libraryId, 'collection')) throw new ConflictException('A collection is already being filled from a folder');
+    const folder = await this.matcher.checkFolderKeys(dto.objectKeys);
+    const libraryFolder = await this.repo.firstFolder(libraryId);
+    if (!libraryFolder) throw new NotFoundException('This library has no folder');
+
+    let collection: { id: number; name: string } | null;
+    if (dto.collectionId !== undefined) {
+      collection = await this.repo.ownedCollection(dto.collectionId, user.id);
+      if (!collection) throw new NotFoundException('That collection is not one of yours');
+    } else {
+      const name = dto.name?.trim();
+      if (!name) throw new BadRequestException('Give the new collection a name, or pick one of your collections');
+      const id = await this.repo
+        .createCollection(user.id, [name], FOLDER_COLLECTION_ICON, `Books from the bucket folder ${folder || '(whole bucket)'}`)
+        .catch(() => {
+          throw new ConflictException(`You already have a collection named ${name}. Pick it from your collections instead.`);
+        });
+      collection = { id, name };
+    }
+    return this.matcher.fillCollectionFromFolder(
+      libraryId,
+      libraryFolder.id,
+      { collectionId: collection.id, collectionName: collection.name, objectKeys: dto.objectKeys },
+      user,
+    );
   }
 
   async autoMatch(libraryId: number, minScore: number | undefined, user: RequestUser): Promise<{ queued: number }> {

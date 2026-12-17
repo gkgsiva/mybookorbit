@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { watchDebounced } from '@vueuse/core'
-import { FileSearch, Link2, Loader2, Search, TriangleAlert } from '@lucide/vue'
-import type { HardcoverBucketFile, HardcoverUnmatchedBook } from '@bookorbit/types'
-import { searchBucketFiles } from '../api/hardcover-library.api'
+import { FileSearch, Link2, Loader2, TriangleAlert } from '@lucide/vue'
+import type { HardcoverUnmatchedBook } from '@bookorbit/types'
+import { bookByline, formatSize } from '../lib/format'
+import HardcoverFileSearch from './HardcoverFileSearch.vue'
 
 const props = defineProps<{
   libraryId: number
@@ -15,51 +15,17 @@ const emit = defineEmits<{
   match: [objectKey: string]
 }>()
 
-const searching = ref(false)
 const searchOpen = ref(false)
-const query = ref('')
-const results = ref<HardcoverBucketFile[]>([])
-const searchError = ref<string | null>(null)
-
-const byline = computed(() => {
-  const parts = [props.book.authors.join(', ')]
-  if (props.book.seriesName) parts.push(props.book.seriesPosition ? `${props.book.seriesName} #${props.book.seriesPosition}` : props.book.seriesName)
-  return parts.filter(Boolean).join(' · ')
-})
-
-function formatSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`
-}
+const byline = computed(() => bookByline(props.book))
+const initialQuery = computed(() => props.book.title.split(':')[0] ?? props.book.title)
 
 function toggleSearch(): void {
   searchOpen.value = !searchOpen.value
-  if (searchOpen.value && !query.value) query.value = props.book.title.split(':')[0] ?? props.book.title
 }
 
 function handleMatch(key: string): void {
   emit('match', key)
 }
-
-watchDebounced(
-  [query, searchOpen],
-  async () => {
-    if (!searchOpen.value || query.value.trim().length < 2) {
-      results.value = []
-      return
-    }
-    searching.value = true
-    searchError.value = null
-    try {
-      results.value = await searchBucketFiles(props.libraryId, query.value)
-    } catch (err) {
-      searchError.value = err instanceof Error ? err.message : String(err)
-    } finally {
-      searching.value = false
-    }
-  },
-  { debounce: 300 },
-)
 </script>
 
 <template>
@@ -110,36 +76,12 @@ watchDebounced(
     </ul>
     <p v-else-if="!pending && !searchOpen" class="text-xs text-muted-foreground">No file in the bucket looks like this book.</p>
 
-    <div v-if="searchOpen && !pending" class="space-y-1.5 rounded-md border border-border p-2">
-      <label class="relative block">
-        <Search :size="14" class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <input
-          v-model="query"
-          type="search"
-          class="h-8 w-full rounded-md border border-input bg-background ps-8 pe-2 text-sm"
-          placeholder="Search bucket files"
-        />
-      </label>
-      <p v-if="searching" class="text-xs text-muted-foreground">Searching</p>
-      <p v-else-if="searchError" class="text-xs text-destructive">{{ searchError }}</p>
-      <p v-else-if="query.trim().length >= 2 && results.length === 0" class="text-xs text-muted-foreground">No files match</p>
-      <ul class="max-h-56 space-y-1 overflow-y-auto">
-        <li v-for="file in results" :key="file.key" class="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-muted/60">
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-xs text-foreground" :title="file.key">{{ file.name }}</span>
-            <span class="block truncate text-[11px] text-muted-foreground"
-              >{{ file.folder || 'bucket root' }} · {{ formatSize(file.sizeBytes) }}</span
-            >
-          </span>
-          <button
-            type="button"
-            class="h-7 shrink-0 rounded-md border border-input px-2.5 text-xs font-medium hover:bg-muted"
-            @click="handleMatch(file.key)"
-          >
-            Match
-          </button>
-        </li>
-      </ul>
-    </div>
+    <HardcoverFileSearch
+      v-if="searchOpen && !pending"
+      :library-id="libraryId"
+      :initial-query="initialQuery"
+      action-label="Match"
+      @pick="handleMatch"
+    />
   </li>
 </template>

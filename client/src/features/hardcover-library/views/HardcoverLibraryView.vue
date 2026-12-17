@@ -7,6 +7,7 @@ import {
   BookMarked,
   ChevronLeft,
   ChevronRight,
+  FolderOpen,
   Library as LibraryIcon,
   Loader2,
   RefreshCw,
@@ -18,8 +19,12 @@ import {
 import { DEFAULT_HARDCOVER_LIBRARY_INCLUDE, type HardcoverLibraryInclude, type HardcoverLibraryJobStatus } from '@bookorbit/types'
 import { formatNumber } from '@/i18n/formatters'
 import HardcoverBucketFolderPicker from '../components/HardcoverBucketFolderPicker.vue'
+import HardcoverFolderCollectionModal from '../components/HardcoverFolderCollectionModal.vue'
+import HardcoverMatchedRow from '../components/HardcoverMatchedRow.vue'
 import HardcoverUnmatchedRow from '../components/HardcoverUnmatchedRow.vue'
-import { useHardcoverLibrary } from '../composables/useHardcoverLibrary'
+import { useHardcoverLibrary, type HardcoverBookTab } from '../composables/useHardcoverLibrary'
+
+const JOB_TITLES: Record<string, string> = { sync: 'Hardcover sync', match: 'Matching', collection: 'Collection from folder' }
 
 const INCLUDE_LABELS: Record<keyof HardcoverLibraryInclude, string> = {
   lists: 'Lists',
@@ -31,8 +36,28 @@ const INCLUDE_LABELS: Record<keyof HardcoverLibraryInclude, string> = {
 
 const route = useRoute()
 const libraryId = computed(() => Number(route.params.id))
-const { summary, error, items, total, page, pageCount, query, loadingBooks, pending, busy, sync, autoMatch, match, save } =
-  useHardcoverLibrary(libraryId)
+const {
+  summary,
+  error,
+  tab,
+  items,
+  matchedItems,
+  total,
+  page,
+  pageCount,
+  query,
+  loadingBooks,
+  pending,
+  busy,
+  sync,
+  autoMatch,
+  match,
+  changeFile,
+  unmatch,
+  save,
+  refresh,
+} = useHardcoverLibrary(libraryId)
+const folderModalOpen = ref(false)
 
 const search = ref('')
 const debouncedSearch = refDebounced(search, 300)
@@ -47,10 +72,13 @@ const autoQueued = ref<number | null>(null)
 
 const syncRunning = computed(() => summary.value?.syncJob.state === 'running')
 const matchRunning = computed(() => summary.value?.matchJob.state === 'running')
+const shownCount = computed(() => (tab.value === 'matched' ? matchedItems.value.length : items.value.length))
 const unmatchedCount = computed(() => (summary.value ? summary.value.bookCount - summary.value.matchedCount : 0))
 const lastSynced = computed(() => (summary.value?.lastSyncedAt ? new Date(summary.value.lastSyncedAt).toLocaleString() : 'never'))
 const jobs = computed(() =>
-  [summary.value?.syncJob, summary.value?.matchJob].filter((job): job is HardcoverLibraryJobStatus => Boolean(job && job.state !== 'idle')),
+  [summary.value?.syncJob, summary.value?.matchJob, summary.value?.collectionJob].filter((job): job is HardcoverLibraryJobStatus =>
+    Boolean(job && job.state !== 'idle'),
+  ),
 )
 
 function percent(job: HardcoverLibraryJobStatus): number {
@@ -58,7 +86,7 @@ function percent(job: HardcoverLibraryJobStatus): number {
 }
 
 function jobTitle(job: HardcoverLibraryJobStatus): string {
-  return job.kind === 'sync' ? 'Hardcover sync' : 'Matching'
+  return JOB_TITLES[job.kind ?? ''] ?? 'Job'
 }
 
 function openSettings(): void {
@@ -91,6 +119,39 @@ async function handleMatch(bookId: number, objectKey: string): Promise<void> {
   await match(bookId, objectKey)
 }
 
+async function handleChangeFile(bookId: number, objectKey: string): Promise<void> {
+  await changeFile(bookId, objectKey)
+}
+
+async function handleUnmatch(bookId: number): Promise<void> {
+  await unmatch(bookId)
+}
+
+function selectTab(next: HardcoverBookTab): void {
+  tab.value = next
+}
+
+function showUnmatched(): void {
+  selectTab('unmatched')
+}
+
+function showMatched(): void {
+  selectTab('matched')
+}
+
+function openFolderModal(): void {
+  folderModalOpen.value = true
+}
+
+function closeFolderModal(): void {
+  folderModalOpen.value = false
+}
+
+async function handleFolderStarted(): Promise<void> {
+  folderModalOpen.value = false
+  await refresh()
+}
+
 function prevPage(): void {
   if (page.value > 1) page.value -= 1
 }
@@ -120,6 +181,14 @@ function nextPage(): void {
         >
           <LibraryIcon :size="14" aria-hidden="true" /> Open library
         </RouterLink>
+        <button
+          v-if="summary?.cloudStorageEnabled"
+          type="button"
+          class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-input px-3 text-[13px] font-medium text-foreground hover:bg-muted"
+          @click="openFolderModal"
+        >
+          <FolderOpen :size="14" aria-hidden="true" /> Collection from folder
+        </button>
         <button
           type="button"
           class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-input px-3 text-[13px] font-medium text-foreground hover:bg-muted"
@@ -222,9 +291,30 @@ function nextPage(): void {
 
     <section class="rounded-lg border border-border bg-card">
       <div class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <h2 class="min-w-0 flex-1 text-sm font-semibold text-foreground">Not matched yet ({{ formatNumber(unmatchedCount) }})</h2>
+        <div class="flex min-w-0 flex-1 gap-1" role="tablist" aria-label="Books">
+          <button
+            type="button"
+            role="tab"
+            class="h-8 rounded-md px-3 text-sm font-medium"
+            :class="tab === 'unmatched' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'"
+            :aria-selected="tab === 'unmatched'"
+            @click="showUnmatched"
+          >
+            Not matched ({{ formatNumber(unmatchedCount) }})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="h-8 rounded-md px-3 text-sm font-medium"
+            :class="tab === 'matched' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'"
+            :aria-selected="tab === 'matched'"
+            @click="showMatched"
+          >
+            Matched ({{ formatNumber(summary?.matchedCount ?? 0) }})
+          </button>
+        </div>
         <button
-          v-if="summary?.cloudStorageEnabled"
+          v-if="summary?.cloudStorageEnabled && tab === 'unmatched'"
           type="button"
           class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-input px-3 text-[13px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
           :disabled="busy || unmatchedCount === 0"
@@ -244,13 +334,25 @@ function nextPage(): void {
             v-model="search"
             type="search"
             class="h-8 w-full rounded-md border border-input bg-background ps-8 pe-2 text-sm"
-            placeholder="Filter by title, author or series"
+            :placeholder="tab === 'matched' ? 'Filter by title, author, series or file' : 'Filter by title, author or series'"
           />
         </label>
       </div>
-      <p v-if="loadingBooks && items.length === 0" class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+      <p v-if="loadingBooks && shownCount === 0" class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
         <Loader2 class="size-4 motion-safe:animate-spin" aria-hidden="true" /> Loading books
       </p>
+      <p v-else-if="tab === 'matched' && matchedItems.length === 0" class="px-4 py-6 text-sm text-muted-foreground">No book has a file yet.</p>
+      <ul v-else-if="tab === 'matched'" class="divide-y divide-border">
+        <HardcoverMatchedRow
+          v-for="book in matchedItems"
+          :key="book.bookId"
+          :library-id="libraryId"
+          :book="book"
+          :pending="pending.has(book.bookId)"
+          @change="(key: string) => handleChangeFile(book.bookId, key)"
+          @unmatch="handleUnmatch(book.bookId)"
+        />
+      </ul>
       <p v-else-if="items.length === 0" class="px-4 py-6 text-sm text-muted-foreground">
         {{ syncRunning ? 'Books appear here as the sync adds them.' : 'Every book has a file.' }}
       </p>
@@ -284,5 +386,12 @@ function nextPage(): void {
         </button>
       </nav>
     </section>
+    <HardcoverFolderCollectionModal
+      v-if="folderModalOpen && summary"
+      :library-id="libraryId"
+      :initial-folder="summary.bucketPrefix"
+      @close="closeFolderModal"
+      @started="handleFolderStarted"
+    />
   </div>
 </template>

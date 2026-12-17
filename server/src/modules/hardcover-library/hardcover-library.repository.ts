@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
@@ -248,12 +248,27 @@ export class HardcoverLibraryRepository {
 
   /** Books still without a file, a page at a time, optionally filtered by title, author or series. */
   async unmatchedPage(libraryId: number, page: number, size: number, q?: string): Promise<{ rows: HardcoverLibraryBookRow[]; total: number }> {
+    return this.bookPage(libraryId, true, page, size, q);
+  }
+
+  /** Books that have a file, a page at a time, filtered like unmatchedPage. */
+  async matchedPage(libraryId: number, page: number, size: number, q?: string): Promise<{ rows: HardcoverLibraryBookRow[]; total: number }> {
+    return this.bookPage(libraryId, false, page, size, q);
+  }
+
+  private async bookPage(
+    libraryId: number,
+    missing: boolean,
+    page: number,
+    size: number,
+    q?: string,
+  ): Promise<{ rows: HardcoverLibraryBookRow[]; total: number }> {
     const search = q?.trim() ? `%${q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
     const where = and(
       eq(hardcoverLibraryBooks.libraryId, libraryId),
-      eq(books.status, 'missing'),
+      missing ? eq(books.status, 'missing') : ne(books.status, 'missing'),
       search
-        ? sql`(${hardcoverLibraryBooks.title} ilike ${search} or ${hardcoverLibraryBooks.authors}::text ilike ${search} or coalesce(${hardcoverLibraryBooks.seriesName}, '') ilike ${search})`
+        ? sql`(${hardcoverLibraryBooks.title} ilike ${search} or ${hardcoverLibraryBooks.authors}::text ilike ${search} or coalesce(${hardcoverLibraryBooks.seriesName}, '') ilike ${search} or coalesce(${hardcoverLibraryBooks.matchedObjectKey}, '') ilike ${search})`
         : undefined,
     );
     const [countRow] = await this.db
@@ -307,5 +322,46 @@ export class HardcoverLibraryRepository {
           : { matchError: result.error.slice(0, 1000) },
       )
       .where(eq(hardcoverLibraryBooks.bookId, bookId));
+  }
+
+  /** Forgets the match of a book whose files were taken off, so it waits for a file again. */
+  async clearMatch(bookId: number): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(hardcoverLibraryBooks)
+        .set({ matchedObjectKey: null, matchedAt: null, matchError: null })
+        .where(eq(hardcoverLibraryBooks.bookId, bookId));
+      await tx.update(books).set({ status: 'missing', primaryFileId: null, updatedAt: new Date() }).where(eq(books.id, bookId));
+    });
+  }
+
+  async recordUnmatch(bookId: number): Promise<void> {
+    await this.db
+      .update(hardcoverLibraryBooks)
+      .set({ matchedObjectKey: null, matchedAt: null, matchError: null })
+      .where(eq(hardcoverLibraryBooks.bookId, bookId));
+  }
+
+  async ownedCollection(collectionId: number, userId: number): Promise<{ id: number; name: string } | null> {
+    const [row] = await this.db
+      .select({ id: collections.id, name: collections.name })
+      .from(collections)
+      .where(and(eq(collections.id, collectionId), eq(collections.userId, userId)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** Adds books to the end of a collection, skipping ones it already holds. */
+  async addCollectionBooks(collectionId: number, bookIds: number[]): Promise<void> {
+    if (bookIds.length === 0) return;
+    await this.db.transaction(async (tx) => {
+      for (let i = 0; i < bookIds.length; i += 1000) {
+        await tx
+          .insert(collectionBooks)
+          .values(bookIds.slice(i, i + 1000).map((bookId) => ({ collectionId, bookId })))
+          .onConflictDoNothing();
+      }
+      await tx.update(collections).set({ updatedAt: new Date() }).where(eq(collections.id, collectionId));
+    });
   }
 }
