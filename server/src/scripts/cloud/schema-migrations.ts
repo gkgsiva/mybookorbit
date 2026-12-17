@@ -8,6 +8,7 @@ import { Pool } from 'pg';
 
 import { createPostgresClientConfig } from '../../db/postgres-connection-config';
 import { installPostgresExtensions } from '../postgres-extensions';
+import { RELEASE_CONNECT_TIMEOUT_MS } from './release-retry';
 
 /**
  * Drizzle Kit writes foreign keys and types as "public"."table". Running BookOrbit in its own
@@ -46,7 +47,9 @@ export function resolveUpstreamMigrationsFolder(): string {
 export async function runUpstreamMigrationsInSchema(schema: string): Promise<void> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error('DATABASE_URL is required');
-  const pool = new Pool(createPostgresClientConfig(connectionString, { max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 5_000 }));
+  const pool = new Pool(
+    createPostgresClientConfig(connectionString, { max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: RELEASE_CONNECT_TIMEOUT_MS }),
+  );
   try {
     await pool.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
     // Extensions and the unaccent wrapper stay in public, where BookOrbit's SQL expects them.
