@@ -1,3 +1,4 @@
+import { ircMatchOf, ircQueryFor } from './hardcover-library-irc.service';
 import { cleanToken, parseBook } from './hardcover-library.api';
 import { detailsHashOf, metadataFor, placeholderFolder, seriesIndexOf } from './hardcover-library-sync.service';
 import { folderSlug, normalizeBucketPrefix } from './hardcover-library.service';
@@ -91,5 +92,20 @@ describe('Hardcover library helpers', () => {
     expect(normalizeBucketPrefix('/library/books/')).toBe('library/books/');
     expect(() => normalizeBucketPrefix('library/../x')).toThrow();
     expect(folderSlug('Siva’s Hardcover!')).toBe('sivas-hardcover');
+  });
+});
+
+describe('IRC search for a Hardcover book', () => {
+  it('searches author and title without a long subtitle', () => {
+    expect(ircQueryFor({ title: 'Mistborn: The Final Empire (Mistborn, #1)', authors: ['Brandon Sanderson'] })).toBe(
+      'Brandon Sanderson Mistborn The Final Empire',
+    );
+    expect(ircQueryFor({ title: 'V2: A Novel of World War II and more', authors: ['Robert Harris'] })).toBe('Robert Harris V2');
+  });
+
+  it('scores results named like the book and rejects other books', () => {
+    const matchOf = ircMatchOf({ title: 'Mistborn', authors: ['Brandon Sanderson'] });
+    expect(matchOf({ bot: 'B', title: 'Brandon Sanderson - Mistborn.epub', request: '', size: null, ext: 'epub' })).toBeGreaterThanOrEqual(9.5);
+    expect(matchOf({ bot: 'B', title: 'Jane Doe - Mistborn.epub', request: '', size: null, ext: 'epub' })).toBeNull();
   });
 });

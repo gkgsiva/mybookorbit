@@ -3,9 +3,11 @@ import { Module } from '@nestjs/common';
 import { BookModule } from '../book/book.module';
 import { CloudStorageModule } from '../cloud-storage/cloud-storage.module';
 import { HardcoverModule } from '../hardcover/hardcover.module';
+import { IrcDownloadModule } from '../irc-download/irc-download.module';
 import { LibraryModule } from '../library/library.module';
 import { HardcoverLibraryApi } from './hardcover-library.api';
 import { HardcoverLibraryController } from './hardcover-library.controller';
+import { HardcoverLibraryIrcService } from './hardcover-library-irc.service';
 import { HardcoverLibraryJobs } from './hardcover-library-jobs';
 import { HardcoverLibraryMatchService } from './hardcover-library-match.service';
 import { HardcoverLibraryProgressService } from './hardcover-library-progress.service';
@@ -19,7 +21,7 @@ import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
  * are matched to files in the bucket later. See docs/HARDCOVER_LIBRARY.md.
  */
 @Module({
-  imports: [BookModule, LibraryModule, CloudStorageModule, HardcoverModule],
+  imports: [BookModule, LibraryModule, CloudStorageModule, HardcoverModule, IrcDownloadModule],
   controllers: [HardcoverLibraryController],
   providers: [
     HardcoverLibraryApi,
@@ -29,6 +31,7 @@ import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
     HardcoverLibraryMatchService,
     HardcoverLibraryProgressService,
     HardcoverLibraryService,
+    HardcoverLibraryIrcService,
     HardcoverLibrarySchedulerService,
   ],
 })

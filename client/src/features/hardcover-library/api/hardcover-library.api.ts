@@ -11,6 +11,7 @@ import type {
   HardcoverSeriesPage,
   HardcoverStatusSyncState,
   HardcoverUnmatchedPage,
+  IrcJobView,
   UpdateHardcoverLibraryPayload,
 } from '@bookorbit/types'
 
@@ -115,4 +116,17 @@ export async function fetchStatusSync(libraryId: number): Promise<HardcoverStatu
 
 export async function setStatusSync(libraryId: number, enabled: boolean): Promise<HardcoverStatusSyncState> {
   return read(await api(`${BASE}/${libraryId}/status-sync`, json('PUT', { enabled })), 'Could not change the reading status setting')
+}
+
+export async function startIrcSearch(libraryId: number, bookId: number, query?: string): Promise<IrcJobView> {
+  const payload = query?.trim() ? { query: query.trim() } : {}
+  return read(await api(`${BASE}/${libraryId}/books/${bookId}/irc-search`, json('POST', payload)), 'Could not start the IRC search')
+}
+
+export async function startIrcDownload(libraryId: number, bookId: number, searchJobId: string, index: number): Promise<IrcJobView> {
+  return read(await api(`${BASE}/${libraryId}/books/${bookId}/irc-download`, json('POST', { searchJobId, index })), 'Could not start the download')
+}
+
+export async function fetchIrcJob(libraryId: number, bookId: number, jobId: string): Promise<IrcJobView> {
+  return read(await api(`${BASE}/${libraryId}/books/${bookId}/irc-jobs/${encodeURIComponent(jobId)}`), 'Could not read the IRC job')
 }

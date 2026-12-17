@@ -11,6 +11,7 @@ import {
   type HardcoverSeriesPage,
   type HardcoverStatusSyncState,
   type HardcoverUnmatchedPage,
+  type IrcJobView,
 } from '@bookorbit/types';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -24,8 +25,11 @@ import {
   HardcoverMatchDto,
   HardcoverStatusSyncDto,
   HardcoverUnmatchDto,
+  IrcDownloadDto,
+  IrcSearchDto,
   UpdateHardcoverLibraryDto,
 } from './dto/hardcover-library.dto';
+import { HardcoverLibraryIrcService } from './hardcover-library-irc.service';
 import { HardcoverLibraryService } from './hardcover-library.service';
 
 const MAX_PAGE_SIZE = 100;
@@ -33,7 +37,10 @@ const MAX_PAGE_SIZE = 100;
 @Controller('hardcover-libraries')
 @RequirePermission(Permission.ManageLibraries)
 export class HardcoverLibraryController {
-  constructor(private readonly service: HardcoverLibraryService) {}
+  constructor(
+    private readonly service: HardcoverLibraryService,
+    private readonly irc: HardcoverLibraryIrcService,
+  ) {}
 
   @Get()
   libraryIds(@CurrentUser() user: RequestUser): Promise<number[]> {
@@ -181,5 +188,37 @@ export class HardcoverLibraryController {
     @CurrentUser() user: RequestUser,
   ): Promise<HardcoverStatusSyncState> {
     return this.service.setStatusSync(libraryId, dto.enabled, user);
+  }
+
+  @Post(':libraryId/books/:bookId/irc-search')
+  @HttpCode(HttpStatus.ACCEPTED)
+  ircSearch(
+    @Param('libraryId', ParseIntPipe) libraryId: number,
+    @Param('bookId', ParseIntPipe) bookId: number,
+    @Body() dto: IrcSearchDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<IrcJobView> {
+    return this.irc.search(libraryId, bookId, dto.query, user);
+  }
+
+  @Post(':libraryId/books/:bookId/irc-download')
+  @HttpCode(HttpStatus.ACCEPTED)
+  ircDownload(
+    @Param('libraryId', ParseIntPipe) libraryId: number,
+    @Param('bookId', ParseIntPipe) bookId: number,
+    @Body() dto: IrcDownloadDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<IrcJobView> {
+    return this.irc.download(libraryId, bookId, dto.searchJobId, dto.index, user);
+  }
+
+  @Get(':libraryId/books/:bookId/irc-jobs/:jobId')
+  ircJob(
+    @Param('libraryId', ParseIntPipe) libraryId: number,
+    @Param('bookId', ParseIntPipe) bookId: number,
+    @Param('jobId') jobId: string,
+    @CurrentUser() user: RequestUser,
+  ): Promise<IrcJobView> {
+    return this.irc.job(libraryId, bookId, jobId, user);
   }
 }

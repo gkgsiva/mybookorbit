@@ -61,6 +61,7 @@ const {
   unmatch,
   save,
   refresh,
+  reload,
 } = useHardcoverLibrary(libraryId)
 const folderModalOpen = ref(false)
 const section = ref<Section>('unmatched')
@@ -144,6 +145,11 @@ async function handleMatch(bookId: number, objectKey: string): Promise<void> {
 
 async function handleChangeFile(bookId: number, objectKey: string): Promise<void> {
   await changeFile(bookId, objectKey)
+}
+
+function handleDownloaded(): void {
+  void refresh()
+  void reload()
 }
 
 async function handleUnmatch(bookId: number): Promise<void> {
@@ -464,7 +470,9 @@ function nextPage(): void {
             :library-id="libraryId"
             :book="book"
             :pending="pending.has(book.bookId)"
+            :irc-enabled="summary?.ircEnabled ?? false"
             @match="(key: string) => handleMatch(book.bookId, key)"
+            @downloaded="handleDownloaded"
           />
         </ul>
         <nav v-if="pageCount > 1" class="flex items-center justify-between border-t border-border px-4 py-2 text-sm" aria-label="Pages">

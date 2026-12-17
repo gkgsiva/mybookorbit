@@ -22,6 +22,8 @@ import type {
   HardcoverMatchRequest,
   HardcoverStatusSyncPayload,
   HardcoverUnmatchRequest,
+  IrcDownloadPayload,
+  IrcSearchPayload,
   UpdateHardcoverLibraryPayload,
 } from '@bookorbit/types';
 
@@ -78,4 +80,13 @@ export class HardcoverAutoMatchDto implements HardcoverAutoMatchPayload {
 
 export class HardcoverStatusSyncDto implements HardcoverStatusSyncPayload {
   @IsBoolean() enabled!: boolean;
+}
+
+export class IrcSearchDto implements IrcSearchPayload {
+  @IsOptional() @IsString() @MaxLength(200) query?: string;
+}
+
+export class IrcDownloadDto implements IrcDownloadPayload {
+  @IsString() @IsNotEmpty() @MaxLength(64) searchJobId!: string;
+  @IsInt() @Min(0) index!: number;
 }

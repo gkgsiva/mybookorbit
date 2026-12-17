@@ -69,6 +69,27 @@ Each book gets its Hardcover average rating (as a community rating), its top gen
 
 **Settings, Send reading status and progress to Hardcover** turns on BookOrbit's own Hardcover sync for this library: starting, finishing, progress and ratings of its books are sent to Hardcover. If Hardcover was not connected in **Settings, Hardcover** yet, it connects with this library's key and leaves your other libraries out. Turning it off here only leaves this library out.
 
+## Download from IRC
+
+A book in **Not matched** has a **Get from IRC** button, ported from the Library app. It searches the IRC book channel for the author and title (you can change the words), and lists the results that look like this book, best first, with the reasons and warnings (format, size, a sample or box set, a bot that is not online). **Download** asks the bot for that file, receives it over DCC, unpacks a zip holding one book, and adds it to the book as BookOrbit's own file (stored in S3 under BookOrbit's prefix, like an upload). The book then moves to **Matched**.
+
+When a search finds nothing it tries the surname with the title, then the title alone. Searches are spaced out so the search bot does not ignore us, and one job runs at a time over one connection, which closes after 5 idle minutes. Jobs live in memory: a restart forgets them, and you search again.
+
+Unmatch does not delete a downloaded file, because it is not a bucket file; delete it from the book page if you want it gone.
+
+Settings (environment variables, all optional):
+
+| Variable                                                                                             | Default                                         |
+| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `IRC_ENABLED`                                                                                        | on (`false` hides the button)                   |
+| `IRC_HOST`, `IRC_PORT`, `IRC_TLS`                                                                    | `irc.irchighway.net`, 6667 (6697 with TLS), off |
+| `IRC_NICK`, `IRC_PASSWORD`                                                                           | `bookorbit` and 4 random digits, none           |
+| `IRC_CHANNEL`, `IRC_SEARCH_CMD`                                                                      | `#ebooks`, `@search`                            |
+| `IRC_PREFERRED_FORMATS`                                                                              | `epub, azw3, mobi, pdf`                         |
+| `IRC_BLOCKED_BOTS`                                                                                   | none                                            |
+| `IRC_SEARCH_GAP`, `IRC_SEARCH_TIMEOUT`, `IRC_DOWNLOAD_TIMEOUT`, `IRC_QUEUE_WAIT`, `IRC_IDLE_TIMEOUT` | 12, 120, 600, 1800, 300 seconds                 |
+| `IRC_DOWNLOAD_DIR`                                                                                   | a folder in the system temp folder              |
+
 ## Sync again
 
 **Sync from Hardcover** brings in new books and refreshes every collection. A book without a file that left all your Hardcover lists, shelves and series is removed. A book with a file always stays. A list that was deleted on Hardcover takes its collection with it.
@@ -79,5 +100,6 @@ Syncs and matches run in the background, one of each per library at a time. If t
 
 - Server: `server/src/modules/hardcover-library/`. Bucket access goes through `CloudBucketLinkService` in the cloud storage module.
 - Tables (fork migrations, `server/src/db/cloud-schema/hardcover-library.ts`): `hcl_libraries` (account, API key, bucket folder, options), `hcl_shelves` and `hcl_shelf_books` (lists, shelves, series and their books in order), `hcl_books` (which BookOrbit book stands for which Hardcover book).
+- IRC: `server/src/modules/irc-download/` (connection, DCC, results and ranking), used through `HardcoverLibraryIrcService`.
 - Client: `client/src/features/hardcover-library/`.
 - Upstream seams are listed in `docs/UPSTREAM_SYNC.md`.

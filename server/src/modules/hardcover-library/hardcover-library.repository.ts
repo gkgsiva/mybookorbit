@@ -395,6 +395,14 @@ export class HardcoverLibraryRepository {
     });
   }
 
+  /** A file downloaded for the book (from IRC) is BookOrbit's own, not a bucket file. */
+  async recordDownload(bookId: number): Promise<void> {
+    await this.db
+      .update(hardcoverLibraryBooks)
+      .set({ matchedObjectKey: null, matchedAt: new Date(), matchError: null })
+      .where(eq(hardcoverLibraryBooks.bookId, bookId));
+  }
+
   async recordUnmatch(bookId: number): Promise<void> {
     await this.db
       .update(hardcoverLibraryBooks)

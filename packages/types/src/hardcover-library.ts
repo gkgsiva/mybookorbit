@@ -69,6 +69,8 @@ export interface HardcoverLibrarySummary {
   lastSyncedAt: string | null;
   lastSyncError: string | null;
   cloudStorageEnabled: boolean;
+  /** Books without a file can be searched for and downloaded from IRC. */
+  ircEnabled: boolean;
   autoSync: boolean;
   autoMatch: boolean;
   /** When the bucket was last checked for new files on its own, and how many books that queued. */

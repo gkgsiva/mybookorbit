@@ -24,6 +24,7 @@ import type { RequestUser } from '../../common/types/request-user';
 import type { HardcoverLibraryRow } from '../../db/cloud-schema';
 import { CloudBucketLinkService } from '../cloud-storage/cloud-bucket-link.service';
 import { HardcoverSettingsService } from '../hardcover/hardcover-settings.service';
+import { IrcDownloadService } from '../irc-download/irc-download.service';
 import { LibraryService } from '../library/library.service';
 import type { CreateLibraryDto } from '../library/dto/create-library.dto';
 import { cleanToken, HardcoverLibraryApi } from './hardcover-library.api';
@@ -74,11 +75,12 @@ export class HardcoverLibraryService {
     private readonly libraries: LibraryService,
     private readonly progress: HardcoverLibraryProgressService,
     private readonly hardcoverSettings: HardcoverSettingsService,
+    private readonly irc: IrcDownloadService,
     @Inject(storageConfig.KEY) private readonly paths: ConfigType<typeof storageConfig>,
   ) {}
 
   /** The Hardcover library, after checking the user owns it (or is a superuser). */
-  private async owned(libraryId: number, user: RequestUser): Promise<HardcoverLibraryRow & { libraryName: string }> {
+  async owned(libraryId: number, user: RequestUser): Promise<HardcoverLibraryRow & { libraryName: string }> {
     const library = await this.repo.findLibrary(libraryId);
     if (!library) throw new NotFoundException('This is not a Hardcover library');
     if (library.userId !== user.id && !user.isSuperuser) throw new ForbiddenException('This Hardcover library belongs to someone else');
@@ -150,6 +152,7 @@ export class HardcoverLibraryService {
       lastSyncedAt: library.lastSyncedAt?.toISOString() ?? null,
       lastSyncError: library.lastSyncError,
       cloudStorageEnabled: this.bucket.enabled(),
+      ircEnabled: this.irc.enabled(),
       autoSync: library.autoSync,
       autoMatch: library.autoMatch,
       lastAutoMatchAt: library.lastAutoMatchAt?.toISOString() ?? null,

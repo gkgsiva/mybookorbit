@@ -1,26 +1,39 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { FileSearch, Link2, Loader2, TriangleAlert } from '@lucide/vue'
+import { Download, FileSearch, Link2, Loader2, TriangleAlert } from '@lucide/vue'
 import type { HardcoverUnmatchedBook } from '@bookorbit/types'
 import { bookByline, formatSize } from '../lib/format'
 import HardcoverFileSearch from './HardcoverFileSearch.vue'
+import HardcoverIrcPanel from './HardcoverIrcPanel.vue'
 
 const props = defineProps<{
   libraryId: number
   book: HardcoverUnmatchedBook
   pending: boolean
+  ircEnabled?: boolean
 }>()
 
 const emit = defineEmits<{
   match: [objectKey: string]
+  downloaded: []
 }>()
 
 const searchOpen = ref(false)
+const ircOpen = ref(false)
 const byline = computed(() => bookByline(props.book))
 const initialQuery = computed(() => props.book.title.split(':')[0] ?? props.book.title)
+const ircQuery = computed(() => [props.book.authors[0] ?? '', props.book.title.replace(/\s*\([^()]*\)/g, '')].join(' ').trim())
 
 function toggleSearch(): void {
   searchOpen.value = !searchOpen.value
+}
+
+function toggleIrc(): void {
+  ircOpen.value = !ircOpen.value
+}
+
+function handleDownloaded(): void {
+  emit('downloaded')
 }
 
 function handleMatch(key: string): void {
@@ -38,15 +51,27 @@ function handleMatch(key: string): void {
       <span v-if="pending" class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Loader2 class="size-3.5 motion-safe:animate-spin" aria-hidden="true" /> Matching
       </span>
-      <button
-        v-else
-        type="button"
-        class="inline-flex h-7 items-center gap-1.5 rounded-md border border-input px-2.5 text-xs font-medium text-foreground hover:bg-muted"
-        :aria-expanded="searchOpen"
-        @click="toggleSearch"
-      >
-        <FileSearch :size="13" aria-hidden="true" /> Choose file
-      </button>
+      <template v-else>
+        <button
+          v-if="ircEnabled"
+          type="button"
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-input px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+          :aria-expanded="ircOpen"
+          data-testid="irc-toggle"
+          @click="toggleIrc"
+        >
+          <Download :size="13" aria-hidden="true" /> Get from IRC
+        </button>
+        <button
+          type="button"
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-input px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+          :aria-expanded="searchOpen"
+          data-testid="file-toggle"
+          @click="toggleSearch"
+        >
+          <FileSearch :size="13" aria-hidden="true" /> Choose file
+        </button>
+      </template>
     </div>
 
     <p v-if="book.matchError" class="flex items-start gap-1.5 text-xs text-destructive">
@@ -75,6 +100,14 @@ function handleMatch(key: string): void {
       </li>
     </ul>
     <p v-else-if="!pending && !searchOpen" class="text-xs text-muted-foreground">No file in the bucket looks like this book.</p>
+
+    <HardcoverIrcPanel
+      v-if="ircEnabled && ircOpen && !pending"
+      :library-id="libraryId"
+      :book-id="book.bookId"
+      :initial-query="ircQuery"
+      @downloaded="handleDownloaded"
+    />
 
     <HardcoverFileSearch
       v-if="searchOpen && !pending"
