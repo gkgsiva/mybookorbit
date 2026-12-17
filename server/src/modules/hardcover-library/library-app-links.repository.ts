@@ -22,8 +22,8 @@ const BATCH = 1000;
  * database, or the Library app is gone), every lookup finds nothing.
  */
 @Injectable()
-export class LibraryAppLinksService {
-  private readonly logger = new Logger(LibraryAppLinksService.name);
+export class LibraryAppLinksRepository {
+  private readonly logger = new Logger(LibraryAppLinksRepository.name);
   private checked: { at: number; available: boolean } | null = null;
 
   constructor(@Inject(DB) private readonly db: NodePgDatabase<typeof schema>) {}

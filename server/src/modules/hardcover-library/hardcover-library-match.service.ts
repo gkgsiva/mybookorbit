@@ -14,7 +14,7 @@ import type { RequestUser } from '../../common/types/request-user';
 import { CloudBucketLinkService, type BucketBookObject } from '../cloud-storage/cloud-bucket-link.service';
 import { HardcoverLibraryJobs, type JobHandle } from './hardcover-library-jobs';
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
-import { LibraryAppLinksService, type LibraryAppFile } from './library-app-links.service';
+import { LibraryAppLinksRepository, type LibraryAppFile } from './library-app-links.repository';
 import { BucketWordIndex, fileStem, normalizeWords, sameBook, wordSet } from './match-text';
 
 const SUGGESTIONS_PER_BOOK = 3;
@@ -67,7 +67,7 @@ export class HardcoverLibraryMatchService {
     private readonly repo: HardcoverLibraryRepository,
     private readonly bucket: CloudBucketLinkService,
     private readonly jobs: HardcoverLibraryJobs,
-    private readonly libraryApp: LibraryAppLinksService,
+    private readonly libraryApp: LibraryAppLinksRepository,
   ) {}
 
   status(libraryId: number): HardcoverLibraryJobStatus {

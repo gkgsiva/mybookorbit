@@ -15,7 +15,7 @@ import { HardcoverLibrarySchedulerService } from './hardcover-library-scheduler.
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
 import { HardcoverLibraryService } from './hardcover-library.service';
 import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
-import { LibraryAppLinksService } from './library-app-links.service';
+import { LibraryAppLinksRepository } from './library-app-links.repository';
 
 /**
  * Fork feature: a library built from a Hardcover account (lists, shelves and series), whose books
@@ -30,7 +30,7 @@ import { LibraryAppLinksService } from './library-app-links.service';
     HardcoverLibraryJobs,
     HardcoverLibrarySyncService,
     HardcoverLibraryMatchService,
-    LibraryAppLinksService,
+    LibraryAppLinksRepository,
     HardcoverLibraryProgressService,
     HardcoverLibraryService,
     HardcoverLibraryIrcService,
