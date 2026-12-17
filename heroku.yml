@@ -1,11 +1,16 @@
-# Heroku container stack (heroku stack:set container). Builds the same Dockerfile as the Docker
-# image; see docs/HEROKU.md.
+# Heroku container stack. Heroku builds this itself, from GitHub (Deploy tab, GitHub method) or from
+# `git push heroku main`, so deploys use no GitHub Actions minutes. It builds the same Dockerfile as
+# the Docker image; see docs/HEROKU.md. Heroku runs these commands through a shell.
 build:
   docker:
     web: Dockerfile
+  config:
+    # curl lets Heroku stream the release phase output to the dashboard.
+    EXTRA_APK_PACKAGES: curl
+# A NODE_OPTIONS config var wins over the defaults below, which suit a 512 MB dyno.
 release:
   image: web
   command:
-    - node dist/scripts/cloud/heroku-release.js
+    - NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=256 --max-semi-space-size=4}" exec node dist/scripts/cloud/heroku-release.js
 run:
-  web: node dist/scripts/cloud/heroku-start.js
+  web: NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=256 --max-semi-space-size=4}" exec node dist/scripts/cloud/heroku-start.js

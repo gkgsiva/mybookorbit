@@ -1,4 +1,5 @@
-# Deploys without the Heroku CLI: builds the image here, switches the app to the container stack,
+# Alternative to Heroku's own build of heroku.yml (Deploy tab, GitHub method; see docs/HEROKU.md),
+# which uses no Actions minutes. Deploys without the Heroku CLI: builds the image here, switches the app to the container stack,
 # pushes web and release images to the Heroku Container Registry and releases them on one Basic
 # web dyno. The release image runs the migrations first. Needs repository secrets HEROKU_API_KEY
 # and HEROKU_APP_NAME. Runs only by hand, from the Actions tab.

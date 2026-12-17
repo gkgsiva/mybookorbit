@@ -72,6 +72,10 @@ RUN apk upgrade --no-cache && \
     rm -f /tmp/kobo-cloudscraper-requirements.txt && \
     rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
+# Fork: heroku.yml passes curl here so Heroku can stream the release phase output (docs/HEROKU.md).
+ARG EXTRA_APK_PACKAGES=""
+RUN if [ -n "$EXTRA_APK_PACKAGES" ]; then apk add --no-cache $EXTRA_APK_PACKAGES; fi
+
 ENV NODE_ENV=production
 ENV PORT=3000
 

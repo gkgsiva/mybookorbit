@@ -108,7 +108,17 @@ The app runs on Heroku's container stack and builds the same `Dockerfile` as the
 - `release`: runs BookOrbit's migrations, then the cloud storage migrations.
 - `web`: starts the server on `$PORT`.
 
-When you deploy with the GitHub Action (`.github/workflows/heroku-container-deploy.yml`), it fills in `APP_URL` (the app's Heroku URL) and a random `JWT_SECRET` when they are not set, and bakes the `NODE_OPTIONS` below into the image. Set them yourself only to override those defaults.
+`heroku.yml` defaults `NODE_OPTIONS` to `--max-old-space-size=256 --max-semi-space-size=4` (a `NODE_OPTIONS` config var wins) and adds curl to the image so the release phase output shows in the dashboard. Set `JWT_SECRET` yourself. `APP_URL` defaults to the app's Heroku domain when Dyno Metadata is on (`heroku labs:enable runtime-dyno-metadata`); set it when you use your own domain.
+
+### Deploy from the Heroku dashboard (no GitHub Actions minutes)
+
+Heroku builds `heroku.yml` itself, so a deploy needs no GitHub Actions:
+
+1. App, **Deploy** tab, **Deployment method**: **GitHub**. Connect your GitHub account if asked, search for the repository and press **Connect**.
+2. **Manual deploy**: pick `main` and press **Deploy Branch**. Heroku builds the Dockerfile, runs the release phase (migrations), then restarts the web dyno with the dyno type set under Resources.
+3. Optional: **Enable Automatic Deploys** from `main` to deploy every merge.
+
+The build log shows on the same page, and the release phase output under **Activity**. The older GitHub Action (`.github/workflows/heroku-container-deploy.yml`) still works and does the same through the Container Registry, but it uses Actions minutes.
 
 ```sh
 heroku create your-app
