@@ -10,7 +10,7 @@ import { BookService } from '../book/book.service';
 import type { UpdateBookMetadataDto } from '../book/dto/update-book-metadata.dto';
 import { HC_STATUS, HardcoverLibraryApi, type HcBook } from './hardcover-library.api';
 import type { JobHandle } from './hardcover-library-jobs';
-import { HardcoverLibraryRepository, type ShelfInput } from './hardcover-library.repository';
+import { HARDCOVER_COLLECTION_DESCRIPTION_PREFIX, HardcoverLibraryRepository, type ShelfInput } from './hardcover-library.repository';
 
 const STATUS_NAMES: Record<number, string> = {
   [HC_STATUS.WANT_TO_READ]: 'Want to read',
@@ -254,7 +254,7 @@ export class HardcoverLibrarySyncService {
             library.userId,
             collectionNames(shelf),
             COLLECTION_ICONS[shelf.kind],
-            `From Hardcover (${shelf.kind === 'series' ? 'series' : shelf.kind === 'list' ? 'list' : 'shelf'}). Refreshed on every Hardcover sync.`,
+            `${HARDCOVER_COLLECTION_DESCRIPTION_PREFIX}${shelf.kind === 'series' ? 'series' : shelf.kind === 'list' ? 'list' : 'shelf'}). Refreshed on every Hardcover sync.`,
           );
           await this.repo.setShelfCollection(row.id, collectionId);
         }

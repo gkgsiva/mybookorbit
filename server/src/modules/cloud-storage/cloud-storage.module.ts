@@ -11,6 +11,7 @@ import { CloudFileResponder } from './cloud-file-responder.service';
 import { CloudHooksRegistrar } from './cloud-hooks.registrar';
 import { CloudHydrationInterceptor } from './cloud-hydration.interceptor';
 import { CloudInboxSyncService } from './cloud-inbox-sync.service';
+import { CloudLibraryLifecycleListener } from './cloud-library-lifecycle.listener';
 import { cloudStorageConfig } from './cloud-storage.config';
 import { CloudStorageController } from './cloud-storage.controller';
 import { CloudStorageService } from './cloud-storage.service';
@@ -54,6 +55,7 @@ import { STORAGE_PROVIDER, type StorageProvider } from './providers/storage-prov
     CloudStorageService,
     CloudHooksRegistrar,
     CloudBucketLinkService,
+    CloudLibraryLifecycleListener,
   ],
   exports: [CloudBucketLinkService],
 })

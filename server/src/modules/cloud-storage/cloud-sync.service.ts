@@ -10,6 +10,7 @@ import { CloudStorageSettings } from './cloud-storage.settings';
 import { LocalCacheService } from './local-cache.service';
 
 const ORPHAN_SWEEP_EVERY_MS = 6 * 60 * 60_000;
+const FIRST_ORPHAN_SWEEP_AFTER_MS = 3 * 60_000;
 const SHUTDOWN_FLUSH_TIMEOUT_MS = 20_000;
 
 function errorFields(err: unknown): string {
@@ -48,7 +49,8 @@ export class CloudSyncService implements OnApplicationBootstrap, OnModuleDestroy
       await mkdir(this.settings.config.tmpDir, { recursive: true });
       await this.bucketMount.mirror(this.bucketMount.mountRoot);
       await this.appData.hydrateEagerRoots();
-      this.lastOrphanSweep = Date.now();
+      // The first sweep comes a few minutes after boot: an Eco dyno that sleeps would otherwise never reach it.
+      this.lastOrphanSweep = Date.now() - ORPHAN_SWEEP_EVERY_MS + FIRST_ORPHAN_SWEEP_AFTER_MS;
       this.timer = setInterval(() => void this.runPass(), this.settings.config.syncIntervalMs);
       this.timer.unref();
       this.logger.log(
