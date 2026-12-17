@@ -2,6 +2,7 @@
 // Run after merging a BookOrbit release: node scripts/cloud/audit-fs-coupling.mjs
 // 1. Fails if a cloud-storage seam disappeared from an upstream file during the merge.
 // 2. Lists routes that take a book or file id and are not in the hydration table, for review.
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -20,6 +21,7 @@ const SEAMS = [
   ["server/src/modules/book-dock/book-dock-watcher.service.ts", "cloudHooks.enabled()"],
   ["server/src/modules/book-cover-store/book-cover-store.service.ts", "cloudHooks.hydrateAppDataDir"],
   ["Dockerfile", "/deploy/cloud-migrations"],
+  ["heroku.yml", "web: Dockerfile.heroku"],
   ["server/src/db/db.module.ts", "config.get<number>('db.poolMax')"],
   ["server/src/config/config.ts", "DATABASE_POOL_MAX"],
   ["server/src/modules/seed/cleanup.service.ts", "table_schema = current_schema()"],
@@ -39,6 +41,12 @@ for (const [file, needle] of SEAMS) {
   }
 }
 if (!failed) console.log(`All ${SEAMS.length} fork seams present.`);
+
+try {
+  execFileSync(process.execPath, [join(root, "scripts/cloud/gen-heroku-dockerfile.mjs"), "--check"], { stdio: "inherit" });
+} catch {
+  failed = true;
+}
 
 // server/src/scripts/cloud/schema-migrations.ts mirrors upstream's migrate.ts for a non-public schema.
 // A new step upstream has to be looked at there too.
