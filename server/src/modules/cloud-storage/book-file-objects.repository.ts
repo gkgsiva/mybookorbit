@@ -5,7 +5,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DB } from '../../db';
 import { bookFileObjects, type BookFileObject, type NewBookFileObject } from '../../db/cloud-schema';
 import * as schema from '../../db/schema';
-import { bookFiles, books } from '../../db/schema';
+import { bookFiles, bookMetadata, books, libraries } from '../../db/schema';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -71,6 +71,29 @@ export class BookFileObjectsRepository {
           uploadedAt: sql`now()`,
         },
       });
+  }
+
+  async findByKey(objectKey: string): Promise<BookFileObject | null> {
+    const [row] = await this.db.select().from(bookFileObjects).where(eq(bookFileObjects.objectKey, objectKey)).limit(1);
+    return row ?? null;
+  }
+
+  async libraryOfBook(bookId: number): Promise<number | null> {
+    const [row] = await this.db.select({ libraryId: books.libraryId }).from(books).where(eq(books.id, bookId)).limit(1);
+    return row?.libraryId ?? null;
+  }
+
+  /** The book and library a file belongs to, for messages. */
+  async describeFileOwner(bookFileId: number): Promise<{ bookId: number; title: string; libraryId: number; libraryName: string } | null> {
+    const [row] = await this.db
+      .select({ bookId: books.id, title: bookMetadata.title, libraryId: libraries.id, libraryName: libraries.name })
+      .from(bookFiles)
+      .innerJoin(books, eq(books.id, bookFiles.bookId))
+      .innerJoin(libraries, eq(libraries.id, books.libraryId))
+      .leftJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
+      .where(eq(bookFiles.id, bookFileId))
+      .limit(1);
+    return row ? { ...row, title: row.title ?? `#${row.bookId}` } : null;
   }
 
   async findBySha256(sha256: string, sizeBytes: number): Promise<BookFileObject | null> {

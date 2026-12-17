@@ -14,7 +14,7 @@ import {
   type NewHardcoverLibraryRow,
 } from '../../db/cloud-schema';
 import * as schema from '../../db/schema';
-import { bookMetadata, books, collectionBooks, collections, libraries, libraryFolders } from '../../db/schema';
+import { bookFiles, bookMetadata, books, collectionBooks, collections, libraries, libraryFolders } from '../../db/schema';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -361,6 +361,26 @@ export class HardcoverLibraryRepository {
       .orderBy(asc(hardcoverLibraryBooks.id))
       .limit(limit);
     return rows.map((r) => r.row);
+  }
+
+  /** A book left with no file, so upstream's delete of missing books takes it. */
+  async markMissingIfEmpty(bookId: number): Promise<boolean> {
+    const rows = await this.db
+      .update(books)
+      .set({ status: 'missing', primaryFileId: null, updatedAt: new Date() })
+      .where(and(eq(books.id, bookId), sql`not exists (select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id})`))
+      .returning({ id: books.id });
+    return rows.length > 0;
+  }
+
+  /** Which of these BookOrbit books are Hardcover books of some Hardcover library. */
+  async hardcoverBookIds(bookIds: number[]): Promise<Set<number>> {
+    if (bookIds.length === 0) return new Set();
+    const rows = await this.db
+      .select({ bookId: hardcoverLibraryBooks.bookId })
+      .from(hardcoverLibraryBooks)
+      .where(inArray(hardcoverLibraryBooks.bookId, [...new Set(bookIds)]));
+    return new Set(rows.map((r) => r.bookId));
   }
 
   async findBook(bookId: number): Promise<(HardcoverLibraryBookRow & { status: string }) | null> {
