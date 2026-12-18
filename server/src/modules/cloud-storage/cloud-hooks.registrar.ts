@@ -25,6 +25,8 @@ export class CloudHooksRegistrar implements OnModuleInit, OnModuleDestroy {
       describeBookFile: (id) => this.bookFiles.describe(id),
       respondWithBookFile: (reply, file, headers) => this.responder.respond(reply, file, headers),
       hydrateAppDataDir: (dir) => this.appData.hydrateDir(dir),
+      ensureBookFileLocal: (id) => this.bookFiles.ensureLocal(id),
+      uploadChangedBookFiles: (bookId) => this.bookFiles.uploadAfterLocalChange(bookId),
       syncLibrary: (libraryId, progress) => this.inbox.syncLibrary(libraryId, progress),
     });
   }

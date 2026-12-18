@@ -9,6 +9,16 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
   repository: 'https://github.com/gkgsiva/mybookorbit',
   releases: [
     {
+      version: '0.11.1',
+      date: '2026-12-18',
+      title: 'Metadata write-back with S3 storage',
+      pulls: [21],
+      changes: [
+        'Saving metadata with write-back on no longer fails with "file write failed: ENOENT": the book file is fetched from S3 before it is written, and the changed file is uploaded right after.',
+        "File renames after a save fetch and upload the files the same way. A file linked from another app's folder is still never overwritten: the changed copy gets its own key.",
+      ],
+    },
+    {
       version: '0.11.0',
       date: '2026-12-18',
       title: 'Keep a whole series or collection offline',

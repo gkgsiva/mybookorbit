@@ -19,6 +19,7 @@ import type {
 import { BOOK_CHAPTERS_ERROR_CODES, CHAPTER_WRITE_FORMATS, NotificationType } from '@bookorbit/types';
 import { AudiobookChaptersService } from '../audiobook-chapters/audiobook-chapters.service';
 import { SelfWriteRegistry } from '../../common/services/self-write-registry.service';
+import { cloudHooks } from '../../common/cloud-hooks';
 import { sliceChaptersAcrossFiles } from '../../common/utils/audiobook-chapters.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { isReadAlongBookFile } from '../../common/utils/primary-file-selection.utils';
@@ -313,6 +314,7 @@ export class FileWriteService implements OnModuleDestroy {
       }
 
       const result = aggregateWriteResults(targetResults, Date.now() - startedAt);
+      if (!dryRun && result.fieldsWritten.length > 0) await cloudHooks.uploadChangedBookFiles(bookId);
       if (result.status === 'success') {
         await this.fileWriteRepo.setLastWrittenAt(bookId, new Date());
 
@@ -775,6 +777,7 @@ export class FileWriteService implements OnModuleDestroy {
 
     let result: WriteResult;
     try {
+      await cloudHooks.ensureBookFileLocal(file.id);
       const fieldMask = await this.resolveFieldMask(file, format, payload, dryRun);
       result = await this.lockService.withLock(file.absolutePath, () =>
         writer.write(file.absolutePath, payload, { fieldMask, dryRun, ...audioTrackContext }),
