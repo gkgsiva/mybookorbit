@@ -4,6 +4,13 @@
 
 This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0) (commit `c79c0a5`). The versions below are the fork's own.
 
+## 0.11.1 (2026-12-18): Metadata write-back with S3 storage
+
+- Saving metadata with write-back on no longer fails with "file write failed: ENOENT": the book file is fetched from S3 before it is written, and the changed file is uploaded right after.
+- File renames after a save fetch and upload the files the same way. A file linked from another app's folder is still never overwritten: the changed copy gets its own key.
+
+Pull requests: [#21](https://github.com/gkgsiva/mybookorbit/pull/21)
+
 ## 0.11.0 (2026-12-18): Keep a whole series or collection offline
 
 - Series and collection pages have a Keep offline button that saves every book in them on the device, one at a time, with progress and a Stop button. Books already kept are skipped.

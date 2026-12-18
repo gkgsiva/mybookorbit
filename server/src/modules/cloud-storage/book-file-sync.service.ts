@@ -222,6 +222,19 @@ export class BookFileSyncService {
     return uploaded;
   }
 
+  /**
+   * Uploads files that write-back or a rename just changed, so the edit does not wait for the next
+   * sync pass and is not lost if the dyno restarts first. A failure is logged and left to that pass.
+   */
+  async uploadAfterLocalChange(bookId: number): Promise<void> {
+    if (!this.provider) return;
+    try {
+      await this.uploadBookNow(bookId);
+    } catch (err) {
+      this.logger.warn(`[cloud_storage.upload_changed_book_files] [fail] bookId=${bookId} ${errorFields(err)} - upload after local change failed`);
+    }
+  }
+
   /** Points a freshly imported book's file at an object that already exists in another app's folder. */
   async linkBookToObject(bookId: number, object: StoredObject, sha256: string): Promise<boolean> {
     const [file] = await this.repo.findFilesForBook(bookId);
