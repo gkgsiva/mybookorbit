@@ -24,6 +24,7 @@ import { usePageTitle } from '@/composables/usePageTitle'
 import { entityCount } from '@/lib/entity-count'
 import { cn } from '@/lib/utils'
 import { normalizeCoverAspectRatio, type CoverAspectRatio } from '@bookorbit/types'
+import OfflineKeepAllButton from '@/features/offline-reading/components/OfflineKeepAllButton.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -217,6 +218,11 @@ defineOptions({ name: 'CollectionView' })
         </template>
 
         <template #actions>
+          <OfflineKeepAllButton
+            v-if="collection"
+            :source="{ kind: 'collection', id: collection.id, name: collection.name }"
+            label-class="max-sm:sr-only"
+          />
           <button
             v-if="isCollectionOwner && collection"
             type="button"

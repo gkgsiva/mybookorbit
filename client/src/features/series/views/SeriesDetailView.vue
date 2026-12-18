@@ -44,6 +44,7 @@ import { seriesUnitProgress } from '../lib/series-summary'
 import type { SortDirection } from '../types/series'
 import { MAX_VISIBLE as MAX_STACK_VISIBLE } from '../composables/useCoverStack'
 import { seriesLocation } from '../lib/series-location'
+import OfflineKeepAllButton from '@/features/offline-reading/components/OfflineKeepAllButton.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -500,15 +501,22 @@ defineOptions({ name: 'SeriesDetailView' })
                   </div>
                 </div>
 
-                <button
-                  v-if="canEditMetadata && books.length > 0"
-                  class="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-input bg-background px-2.5 text-sm transition-colors hover:bg-muted disabled:opacity-40 sm:px-3 md:w-auto"
-                  :disabled="openingSeriesEditor || loadingBooks"
-                  @click="editSeriesMetadata"
-                >
-                  <Pencil :size="14" />
-                  {{ openingSeriesEditor ? t('series.detail.preparingEditor') : t('series.detail.editMetadata') }}
-                </button>
+                <div class="flex flex-col gap-2 sm:flex-row md:shrink-0">
+                  <OfflineKeepAllButton
+                    v-if="books.length > 0"
+                    :source="{ kind: 'series', id: seriesInfo.id, name: seriesInfo.name }"
+                    button-class="w-full justify-center md:w-auto"
+                  />
+                  <button
+                    v-if="canEditMetadata && books.length > 0"
+                    class="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-input bg-background px-2.5 text-sm transition-colors hover:bg-muted disabled:opacity-40 sm:px-3 md:w-auto"
+                    :disabled="openingSeriesEditor || loadingBooks"
+                    @click="editSeriesMetadata"
+                  >
+                    <Pencil :size="14" />
+                    {{ openingSeriesEditor ? t('series.detail.preparingEditor') : t('series.detail.editMetadata') }}
+                  </button>
+                </div>
               </div>
 
               <div class="mt-3 grid max-w-md gap-3 sm:grid-cols-2">

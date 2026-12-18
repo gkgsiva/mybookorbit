@@ -53,7 +53,7 @@ export function useOfflineBook(input: Ref<OfflineBookInput | null>) {
 }
 
 /** Loads the PDF engine once, so the service worker has it for reading without a connection. */
-async function warmPdfEngine(): Promise<void> {
+export async function warmPdfEngine(): Promise<void> {
   try {
     const engine = await import('@/features/reader/pdf-v4/pdf-engine')
     await engine.prefetchPdfEngine()

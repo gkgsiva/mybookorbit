@@ -5,6 +5,7 @@ Books can be kept on a device so the web reader opens them without a connection,
 ## Using it
 
 - On a book's page, press the cloud button next to Download. The book file and its cover are saved on this device; the button turns into a filled cloud. Press it again to remove the copy.
+- On a series or collection page, press **Keep offline** to save every book in it. Books already kept are skipped, the books download one at a time with a progress bar and a Stop button, and saving goes on if you leave the page while the app stays open. A book that fails is listed and the rest carry on; running out of space stops the run. The same panel removes every kept book of that series or collection, shows how much the app stores on the device, and says whether the browser has agreed to protect kept books from automatic clearing (on iPhone, adding the app to the Home Screen helps).
 - The kept books are listed at **Offline books** (`/offline`, the cloud icon next to the version in the sidebar). When the app starts without a connection, the "Waiting for the server" screen offers **Read N offline books**.
 - Reading positions made offline are kept on the device and sent when the connection is back (automatically, or with Sync now on the Offline books page). Each one carries the time it was made, so a position saved later on another device still wins.
 - A kept book opens from the device copy even when online, which also saves data on mobile.
@@ -19,5 +20,5 @@ Books can be kept on a device so the web reader opens them without a connection,
 
 ## Where it lives
 
-- `client/src/features/offline-reading/`: device store (`lib/offline-db.ts`), kept books (`lib/offline-books.ts`), positions and sync (`lib/offline-progress.ts`), offline routes (`lib/offline-route.ts`), the button, the page and the links.
+- `client/src/features/offline-reading/`: device store (`lib/offline-db.ts`), kept books (`lib/offline-books.ts`), series and collection batches (`lib/offline-batch.ts`, `composables/useOfflineBatch.ts`), positions and sync (`lib/offline-progress.ts`), offline routes (`lib/offline-route.ts`), the button, the page and the links.
 - Seams in upstream files are listed in `docs/UPSTREAM_SYNC.md`.
