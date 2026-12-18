@@ -70,6 +70,17 @@ On an Eco dyno the app sleeps when nobody uses it, so these run while it is awak
 
 Reading statuses are read from Hardcover on every sync.
 
+## Series gaps: filling missing volumes of your BookOrbit series
+
+The **Series gaps** tab lists the BookOrbit series (the Series view) of the library's books, each linked to its Hardcover series. A series whose missing volumes are filled becomes one more series of the sync: each missing volume is added as a book without a file (To download, Get from IRC, Choose file), and the series gets its own collection in Hardcover order, like followed series.
+
+- **Automatic** (default): a series is linked when one of its books is a Hardcover book in a series of the same name, and it is filled when that Hardcover series has at most 60 books.
+- **Fill gaps**: for any other series, press Fill gaps, check the Hardcover series found by name (book count and author are shown) and pick it. The series is then filled whatever its length (up to 300 books).
+- **Fill** fills a linked series that Automatic leaves alone (a longer one). **Show only** links it but adds nothing. **Ignore** adds nothing and also drops a followed Hardcover series of that name from the library: its books without a file are removed at the sync; books with a file stay.
+- **Unlink** forgets a series you picked; the link is then worked out from the books again.
+
+Changes start a sync. New series and new books in a series show up at the next sync. A volume is not added again when a library book outside the Hardcover series already sits at that position. Nothing is written to Hardcover. The gap count on the upstream Series page is not changed by these settings.
+
 ## Ratings, genres and moods
 
 Each book gets its Hardcover average rating (as a community rating), its top genres as genres and its moods as tags, so smart scopes and filters can use them. A sync writes a book's details again whenever they changed on Hardcover.
@@ -108,7 +119,7 @@ Syncs and matches run in the background, one of each per library at a time. If t
 ## Where it lives
 
 - Server: `server/src/modules/hardcover-library/`. Bucket access goes through `CloudBucketLinkService` in the cloud storage module.
-- Tables (fork migrations, `server/src/db/cloud-schema/hardcover-library.ts`): `hcl_libraries` (account, API key, bucket folder, options), `hcl_shelves` and `hcl_shelf_books` (lists, shelves, series and their books in order), `hcl_books` (which BookOrbit book stands for which Hardcover book).
+- Tables (fork migrations, `server/src/db/cloud-schema/hardcover-library.ts`): `hcl_libraries` (account, API key, bucket folder, options), `hcl_shelves` and `hcl_shelf_books` (lists, shelves, series and their books in order), `hcl_books` (which BookOrbit book stands for which Hardcover book), `hcl_series_links` (each BookOrbit series' Hardcover series and its Series gaps mode).
 - IRC: `server/src/modules/irc-download/` (connection, DCC, results and ranking), used through `HardcoverLibraryIrcService`.
 - Client: `client/src/features/hardcover-library/`.
 - Upstream seams are listed in `docs/UPSTREAM_SYNC.md`.

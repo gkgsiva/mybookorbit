@@ -83,6 +83,15 @@ const SERIES_BOOKS_QUERY = `query HclSeriesBooks($ids: [Int!]) {
   }
 }`;
 
+const SERIES_SEARCH_QUERY = `query HclSeriesSearch($name: String!, $limit: Int!) {
+  series(where: {name: {_ilike: $name}}, order_by: {books_count: desc}, limit: $limit) {
+    id name primary_books_count
+    book_series(where: {position: {_is_null: false}}, order_by: {position: asc}, limit: 1) { book { contributions { author { name } } } }
+  }
+}`;
+
+const SERIES_INFO_QUERY = `query HclSeriesInfo($ids: [Int!]) { series(where: {id: {_in: $ids}}) { id name primary_books_count } }`;
+
 type Row = Record<string, unknown>;
 
 const asRow = (v: unknown): Row | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : null);
@@ -313,6 +322,38 @@ export class HardcoverLibraryApi {
           books.push(book);
         }
         out.set(id, books);
+      }
+    }
+    return out;
+  }
+
+  /** Hardcover series named like this (exact name first, then names containing it), with an author to tell them apart. */
+  async searchSeries(token: string, name: string): Promise<{ id: number; name: string; count: number | null; author: string | null }[]> {
+    const escaped = name.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+    const found = new Map<number, { id: number; name: string; count: number | null; author: string | null }>();
+    for (const pattern of [escaped, `%${escaped}%`]) {
+      const data = await this.query(token, SERIES_SEARCH_QUERY, { name: pattern, limit: 8 });
+      for (const row of asRows(data.series)) {
+        const id = asNum(row.id);
+        const seriesName = asStr(row.name);
+        if (id === null || !seriesName || found.has(id)) continue;
+        const firstBook = asRow(asRows(row.book_series)[0]?.book);
+        const author = asStr(asRow(asRows(firstBook?.contributions)[0]?.author)?.name);
+        found.set(id, { id, name: seriesName, count: asNum(row.primary_books_count), author });
+      }
+      if (found.size >= 3) break;
+    }
+    return [...found.values()].slice(0, 10);
+  }
+
+  async seriesInfo(token: string, ids: number[]): Promise<Map<number, HcSeries>> {
+    const out = new Map<number, HcSeries>();
+    for (const batch of chunks(ids, SERIES_BATCH)) {
+      const data = await this.query(token, SERIES_INFO_QUERY, { ids: batch });
+      for (const row of asRows(data.series)) {
+        const id = asNum(row.id);
+        const seriesName = asStr(row.name);
+        if (id !== null && seriesName) out.set(id, { id, name: seriesName, count: asNum(row.primary_books_count) });
       }
     }
     return out;

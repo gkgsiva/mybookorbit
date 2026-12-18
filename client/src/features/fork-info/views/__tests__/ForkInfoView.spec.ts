@@ -11,7 +11,7 @@ const info: ForkInfoResponse = {
   releases: [{ version: '0.6.0', date: '2026-12-17', title: 'Matching fixes', pulls: [13, 14], changes: ['Best match badge'] }],
 }
 
-vi.mock('../../api/fork-info.api', () => ({ fetchForkInfo: vi.fn(() => Promise.resolve(info)) }))
+vi.mock('../../api/fork-info.api', () => ({ fetchForkInfo: vi.fn<() => Promise<ForkInfoResponse>>(() => Promise.resolve(info)) }))
 
 describe('ForkInfoView', () => {
   it('shows the fork version, the base release, the deployed commit and the changelog', async () => {

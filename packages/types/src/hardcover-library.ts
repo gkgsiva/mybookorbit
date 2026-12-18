@@ -227,3 +227,48 @@ export interface HardcoverStatusSyncState {
 export interface HardcoverStatusSyncPayload {
   enabled: boolean;
 }
+
+/** What to do about a series' missing volumes. "auto" fills a series found through a book and only shows the rest. */
+export type HardcoverSeriesMode = "auto" | "fill" | "show" | "ignore";
+
+export const HARDCOVER_SERIES_MODES: readonly HardcoverSeriesMode[] = ["auto", "fill", "show", "ignore"];
+
+/** A BookOrbit series of a Hardcover library, and the Hardcover series it is. */
+export interface HardcoverSeriesLink {
+  seriesId: number;
+  name: string;
+  /** Books of the series in this library, and how many of them have a file. */
+  bookCount: number;
+  withFile: number;
+  hardcoverSeriesId: number | null;
+  hardcoverSeriesName: string | null;
+  hardcoverCount: number | null;
+  /** "book": found from a member book's Hardcover data. "manual": picked by hand. */
+  matchedBy: "book" | "manual" | null;
+  mode: HardcoverSeriesMode;
+  /** The mode in effect: whether missing volumes are being added. */
+  filling: boolean;
+}
+
+export type HardcoverSeriesLinkFilter = "all" | "gaps" | "filling" | "unlinked" | "ignored";
+
+export interface HardcoverSeriesLinkPage {
+  items: HardcoverSeriesLink[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+/** A Hardcover series that may be the one a BookOrbit series is. */
+export interface HardcoverSeriesCandidate {
+  id: number;
+  name: string;
+  count: number | null;
+  author: string | null;
+}
+
+export interface UpdateHardcoverSeriesLinkPayload {
+  mode?: HardcoverSeriesMode;
+  /** Pick the Hardcover series by hand; null forgets a hand-picked link. */
+  hardcoverSeriesId?: number | null;
+}

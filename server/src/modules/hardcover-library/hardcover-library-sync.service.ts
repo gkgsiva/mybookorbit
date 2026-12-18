@@ -10,6 +10,7 @@ import { BookService } from '../book/book.service';
 import type { UpdateBookMetadataDto } from '../book/dto/update-book-metadata.dto';
 import { HC_STATUS, HardcoverLibraryApi, type HcBook } from './hardcover-library.api';
 import type { JobHandle } from './hardcover-library-jobs';
+import { HardcoverSeriesGapsService } from './hardcover-series-gaps.service';
 import { HARDCOVER_COLLECTION_DESCRIPTION_PREFIX, HardcoverLibraryRepository, type ShelfInput } from './hardcover-library.repository';
 
 const STATUS_NAMES: Record<number, string> = {
@@ -118,6 +119,7 @@ export class HardcoverLibrarySyncService {
     private readonly api: HardcoverLibraryApi,
     private readonly repo: HardcoverLibraryRepository,
     private readonly bookService: BookService,
+    private readonly seriesGaps: HardcoverSeriesGapsService,
   ) {}
 
   /** Everything the library should hold, read from Hardcover. */
@@ -191,6 +193,7 @@ export class HardcoverLibrarySyncService {
 
       const snap = await this.snapshot(library.apiToken, library.include, job);
       await this.repo.updateLibrary(libraryId, { hardcoverUsername: snap.username });
+      await this.seriesGaps.extendSnapshot(libraryId, library.apiToken, snap, job);
 
       const states = new Map((await this.repo.bookStates(libraryId)).map((s) => [s.hardcoverBookId, s]));
       const details = new Map([...snap.books.values()].map((book) => [book.id, metadataFor(book)]));
