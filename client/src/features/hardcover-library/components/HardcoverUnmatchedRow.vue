@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Download, FileSearch, Link2, Loader2, TriangleAlert } from '@lucide/vue'
+import { Download, ExternalLink, FileSearch, Link2, Loader2, TriangleAlert } from '@lucide/vue'
 import type { HardcoverUnmatchedBook } from '@bookorbit/types'
 import { bookByline, formatSize } from '../lib/format'
 import HardcoverBucketBrowser from './HardcoverBucketBrowser.vue'
@@ -12,6 +12,7 @@ const props = defineProps<{
   book: HardcoverUnmatchedBook
   pending: boolean
   ircEnabled?: boolean
+  scurryUrl?: string | null
   bucketPrefix?: string
 }>()
 
@@ -25,7 +26,8 @@ const ircOpen = ref(false)
 const searchMode = ref<'browse' | 'search'>('browse')
 const byline = computed(() => bookByline(props.book))
 const initialQuery = computed(() => props.book.title.split(':')[0] ?? props.book.title)
-const ircQuery = computed(() => [props.book.authors[0] ?? '', props.book.title.replace(/\s*\([^()]*\)/g, '')].join(' ').trim())
+const searchQuery = computed(() => [props.book.authors[0] ?? '', props.book.title.replace(/\s*\([^()]*\)/g, '')].join(' ').trim())
+const scurryLink = computed(() => (props.scurryUrl ? `${props.scurryUrl}/?q=${encodeURIComponent(searchQuery.value)}` : null))
 
 function toggleSearch(): void {
   searchOpen.value = !searchOpen.value
@@ -73,6 +75,17 @@ function handleMatch(key: string): void {
         >
           <Download :size="13" aria-hidden="true" /> Get from IRC
         </button>
+        <a
+          v-if="scurryLink"
+          :href="scurryLink"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-input px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+          title="Search MyAnonamouse for this book in scurry"
+          data-testid="scurry-link"
+        >
+          <ExternalLink :size="13" aria-hidden="true" /> Open in scurry
+        </a>
         <button
           type="button"
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-input px-2.5 text-xs font-medium text-foreground hover:bg-muted"
@@ -117,7 +130,7 @@ function handleMatch(key: string): void {
       v-if="ircEnabled && ircOpen && !pending"
       :library-id="libraryId"
       :book-id="book.bookId"
-      :initial-query="ircQuery"
+      :initial-query="searchQuery"
       @downloaded="handleDownloaded"
     />
 

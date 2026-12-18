@@ -22,6 +22,21 @@ const book: HardcoverUnmatchedBook = {
 }
 
 describe('HardcoverUnmatchedRow', () => {
+  it('links to scurry with the author and title searched when scurry is set', () => {
+    const wrapper = mount(HardcoverUnmatchedRow, {
+      props: { libraryId: 3, book: { ...book, title: 'The Final Empire (Mistborn)' }, pending: false, scurryUrl: 'https://scurry.example.net' },
+    })
+    const link = wrapper.get('[data-testid="scurry-link"]')
+    expect(link.attributes('href')).toBe('https://scurry.example.net/?q=Brandon%20Sanderson%20The%20Final%20Empire')
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+  })
+
+  it('has no scurry link when scurry is not set', () => {
+    const wrapper = mount(HardcoverUnmatchedRow, { props: { libraryId: 3, book, pending: false, scurryUrl: null } })
+    expect(wrapper.find('[data-testid="scurry-link"]').exists()).toBe(false)
+  })
+
   it('shows the book with its series and matches a suggested file', async () => {
     const wrapper = mount(HardcoverUnmatchedRow, { props: { libraryId: 3, book, pending: false } })
     expect(wrapper.text()).toContain('Brandon Sanderson · Mistborn #1')
