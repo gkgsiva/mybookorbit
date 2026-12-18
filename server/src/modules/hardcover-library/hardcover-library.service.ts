@@ -37,6 +37,7 @@ import { HardcoverLibraryProgressService } from './hardcover-library-progress.se
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
 import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
 import { HardcoverSeriesGapsService } from './hardcover-series-gaps.service';
+import { scurryConfig } from './scurry.config';
 import type {
   CreateHardcoverLibraryDto,
   FolderCollectionDto,
@@ -87,6 +88,7 @@ export class HardcoverLibraryService {
     private readonly irc: IrcDownloadService,
     private readonly seriesGaps: HardcoverSeriesGapsService,
     @Inject(storageConfig.KEY) private readonly paths: ConfigType<typeof storageConfig>,
+    @Inject(scurryConfig.KEY) private readonly scurry: ConfigType<typeof scurryConfig>,
   ) {}
 
   /** The Hardcover library, after checking the user owns it (or is a superuser). */
@@ -163,6 +165,7 @@ export class HardcoverLibraryService {
       lastSyncError: library.lastSyncError,
       cloudStorageEnabled: this.bucket.enabled(),
       ircEnabled: this.irc.enabled(),
+      scurryUrl: this.scurry.url,
       autoSync: library.autoSync,
       autoMatch: library.autoMatch,
       lastAutoMatchAt: library.lastAutoMatchAt?.toISOString() ?? null,
