@@ -9,6 +9,17 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
   repository: 'https://github.com/gkgsiva/mybookorbit',
   releases: [
     {
+      version: '0.9.0',
+      date: '2026-12-18',
+      title: 'Keep offline for the web reader',
+      pulls: [18],
+      changes: [
+        'Keep offline: a cloud button on the book page saves the book on the device, and the web reader opens it without a connection (EPUB, MOBI, AZW3, FB2, PDF).',
+        'Offline books page, reachable from the sidebar and from the waiting-for-server screen when the app starts offline.',
+        'Reading positions made offline are kept on the device and synced when the connection is back; a newer position from another device still wins.',
+      ],
+    },
+    {
       version: '0.8.0',
       date: '2026-12-18',
       title: 'Open in scurry',

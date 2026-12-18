@@ -1,4 +1,5 @@
 import { onUnmounted, ref } from 'vue'
+import { getOfflineFile } from '@/features/offline-reading/lib/offline-books'
 import { api, getAccessToken } from '@/lib/api'
 import { i18n } from '@/i18n'
 import { useFoliateAnnotations } from './useFoliateAnnotations'
@@ -255,7 +256,13 @@ export function useFoliate(
 
       let shouldRestoreByFraction = false
 
-      if (format === 'epub') {
+      const keptFile = await getOfflineFile(fileId)
+      if (keptFile) {
+        await view.open(keptFile)
+        const book = view.book as { metadata?: { language?: unknown } } | undefined
+        const lang = Array.isArray(book?.metadata?.language) ? book.metadata.language[0] : book?.metadata?.language
+        bookLanguage.value = typeof lang === 'string' && lang ? (lang.split('-')[0] ?? 'en').toLowerCase() : 'en'
+      } else if (format === 'epub') {
         const infoRes = await api(`/api/v1/epub/${bookId}/info?fileId=${fileId}`)
         if (!infoRes.ok) throw new Error(`Failed to fetch EPUB info: ${infoRes.status}`)
         const bookInfo = await infoRes.json()

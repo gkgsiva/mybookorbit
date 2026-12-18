@@ -10,6 +10,7 @@ import { buildSidebarVersionUi } from '@/components/sidebar/versionUi'
 import { useAppInfo } from '@/features/settings/composables/useAppInfo'
 import { useWhatsNew } from '@/features/whats-new/composables/useWhatsNew'
 import ForkVersionLink from '@/features/fork-info/components/ForkVersionLink.vue'
+import OfflineBooksSidebarLink from '@/features/offline-reading/components/OfflineBooksSidebarLink.vue'
 
 defineProps<{ isRail: boolean }>()
 
@@ -69,6 +70,7 @@ function handleNavigate() {
           />
         </RouterLink>
         <ForkVersionLink @navigate="handleNavigate" />
+        <OfflineBooksSidebarLink @navigate="handleNavigate" />
 
         <Tooltip v-if="versionUi.showUpdate">
           <TooltipTrigger as-child>

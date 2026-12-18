@@ -867,6 +867,12 @@ export const routes: RouteRecordRaw[] = [
     ],
   },
   {
+    path: '/offline',
+    name: 'offline-books',
+    component: () => import('@/features/offline-reading/views/OfflineBooksView.vue'),
+    meta: { title: () => 'Offline books' },
+  },
+  {
     path: '/read/:bookId/:fileId',
     name: 'reader',
     component: () => import('@/features/reader/ReaderView.vue'),

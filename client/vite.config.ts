@@ -95,7 +95,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         // Lucide icon files and non-English catalogs are fetched on demand and cached at runtime
         // below; precaching them would download every icon and every language on install.
-        globIgnores: ['**/assets/foliate/**', '**/assets/lucide/**', '**/assets/locale-catalog-*.js'],
+        // Fork: the EPUB reader (foliate, about 400 KB) is precached so books kept offline open without a connection.
+        globIgnores: ['**/assets/lucide/**', '**/assets/locale-catalog-*.js'],
         // Keep the offline shell at a separate path. Workbox maps '/' and its query variants to
         // precached index.html before the NetworkFirst route can contact the auth proxy.
         manifestTransforms: [
@@ -190,6 +191,16 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'locale-catalogs',
+              expiration: { maxEntries: 4 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Fork: the PDF engine's WebAssembly, cached once a PDF is opened or kept offline.
+            urlPattern: /\/assets\/[^/]+\.wasm$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'pdf-engine',
               expiration: { maxEntries: 4 },
               cacheableResponse: { statuses: [200] },
             },
