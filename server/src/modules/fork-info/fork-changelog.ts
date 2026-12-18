@@ -9,6 +9,16 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
   repository: 'https://github.com/gkgsiva/mybookorbit',
   releases: [
     {
+      version: '0.8.0',
+      date: '2026-12-18',
+      title: 'Open in scurry',
+      pulls: [17],
+      changes: [
+        'With SCURRY_URL set, each book to download has an Open in scurry button that searches MyAnonamouse in scurry for its author and title, in a new tab.',
+        'Only the browser opens scurry, so it can stay on the home network next to qBittorrent.',
+      ],
+    },
+    {
       version: '0.7.0',
       date: '2026-12-17',
       title: 'Fill missing series volumes',

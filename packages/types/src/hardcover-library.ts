@@ -71,6 +71,8 @@ export interface HardcoverLibrarySummary {
   cloudStorageEnabled: boolean;
   /** Books without a file can be searched for and downloaded from IRC. */
   ircEnabled: boolean;
+  /** The scurry address (SCURRY_URL) that books without a file link to, or null when unset. */
+  scurryUrl: string | null;
   autoSync: boolean;
   autoMatch: boolean;
   /** When the bucket was last checked for new files on its own, and how many books that queued. */

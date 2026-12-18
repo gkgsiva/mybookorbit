@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 
 import { BookModule } from '../book/book.module';
 import { CloudStorageModule } from '../cloud-storage/cloud-storage.module';
@@ -19,13 +20,14 @@ import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
 import { HardcoverSeriesGapsService } from './hardcover-series-gaps.service';
 import { HardcoverSeriesLinksRepository } from './hardcover-series-links.repository';
 import { LibraryAppLinksRepository } from './library-app-links.repository';
+import { scurryConfig } from './scurry.config';
 
 /**
  * Fork feature: a library built from a Hardcover account (lists, shelves and series), whose books
  * are matched to files in the bucket later. See docs/HARDCOVER_LIBRARY.md.
  */
 @Module({
-  imports: [BookModule, LibraryModule, CloudStorageModule, HardcoverModule, IrcDownloadModule],
+  imports: [BookModule, LibraryModule, CloudStorageModule, HardcoverModule, IrcDownloadModule, ConfigModule.forFeature(scurryConfig)],
   controllers: [HardcoverLibraryController],
   providers: [
     HardcoverLibraryApi,

@@ -110,6 +110,14 @@ Settings (environment variables, all optional):
 | `IRC_SEARCH_GAP`, `IRC_SEARCH_TIMEOUT`, `IRC_DOWNLOAD_TIMEOUT`, `IRC_QUEUE_WAIT`, `IRC_IDLE_TIMEOUT` | 12, 120, 600, 1800, 300 seconds                 |
 | `IRC_DOWNLOAD_DIR`                                                                                   | a folder in the system temp folder              |
 
+## Search MyAnonamouse in scurry
+
+When `SCURRY_URL` is set (for example `https://scurry.example.net` or `http://192.168.1.20:3000`), each book in **Not matched** gets an **Open in scurry** button. It opens [scurry](https://github.com/masonfox/scurry) in a new tab with the author and title already searched (`?q=author title`). If scurry asks you to log in, it keeps the search and returns to it.
+
+Pick a result in scurry and it goes to qBittorrent as usual. Copy the finished file into the library's bucket folder (with rsync, for example) and **Match new bucket files** links it when the file name clearly fits the book; otherwise press **Match** on the book.
+
+Only your browser opens the link: BookOrbit never calls scurry, so scurry can stay on your home network or behind Tailscale. Keep it off the public internet, because scurry's `/api` routes do not ask for its password. Without `SCURRY_URL` the button is hidden.
+
 ## Sync again
 
 **Sync from Hardcover** brings in new books and refreshes every collection. A book without a file that left all your Hardcover lists, shelves and series is removed. A book with a file always stays. A list that was deleted on Hardcover takes its collection with it.

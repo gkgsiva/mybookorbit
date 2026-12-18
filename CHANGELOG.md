@@ -4,6 +4,13 @@
 
 This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0) (commit `c79c0a5`). The versions below are the fork's own.
 
+## 0.8.0 (2026-12-18): Open in scurry
+
+- With SCURRY_URL set, each book to download has an Open in scurry button that searches MyAnonamouse in scurry for its author and title, in a new tab.
+- Only the browser opens scurry, so it can stay on the home network next to qBittorrent.
+
+Pull requests: [#17](https://github.com/gkgsiva/mybookorbit/pull/17)
+
 ## 0.7.0 (2026-12-17): Fill missing series volumes
 
 - Series gaps tab: each BookOrbit series of a Hardcover library is linked to its Hardcover series, and its missing volumes are added as books to download and to the series collection.
