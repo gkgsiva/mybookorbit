@@ -34,6 +34,19 @@ const SEAMS = [
   ["client/src/router/index.ts", "hardcover-library/views/HardcoverLibraryView.vue"],
   ["client/src/views/HomeView.vue", "<HardcoverLibraryButton"],
   ["client/src/features/library/components/LibraryCreatorModal.vue", "<HardcoverCreateEntry"],
+  ["client/src/router/index.ts", "offline-reading/views/OfflineBooksView.vue"],
+  ["client/src/router/guards/auth.guard.ts", "opensWithoutServer(to)"],
+  ["client/src/App.vue", "!offlinePage"],
+  ["client/src/main.ts", "installOfflineProgressSync()"],
+  ["client/src/lib/reading-progress.ts", "loadFileProgressWithOffline"],
+  ["client/src/lib/reading-progress.ts", "saveProgressWithOffline"],
+  ["client/src/features/reader/epub/composables/useFoliate.ts", "getOfflineFile(fileId)"],
+  ["client/src/features/reader/pdf-v4/PdfV4ReaderView.vue", "fetchBookFileWithOffline("],
+  ["client/src/features/reader/ReaderView.vue", "fetchAllFonts().catch("],
+  ["client/src/features/book/components/detail/tabs/DetailsTab.vue", "<OfflineKeepButton"],
+  ["client/src/features/auth/components/ServerReconnectScreen.vue", "<OfflineBooksLink"],
+  ["client/src/components/sidebar/SidebarFooterBar.vue", "<OfflineBooksSidebarLink"],
+  ["client/vite.config.ts", "cacheName: 'pdf-engine'"],
 ];
 
 let failed = false;

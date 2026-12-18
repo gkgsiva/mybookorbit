@@ -986,7 +986,8 @@ onMounted(async () => {
 
   if (isTtsAvailable) void loadUserPreferences().catch(() => {})
 
-  await customFonts.fetchAllFonts()
+  // Fork: a book kept offline still opens when the font list cannot be fetched.
+  await customFonts.fetchAllFonts().catch(() => {})
   await refreshFontFaces()
 
   await progress.load()

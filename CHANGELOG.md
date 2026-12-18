@@ -4,6 +4,14 @@
 
 This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0) (commit `c79c0a5`). The versions below are the fork's own.
 
+## 0.9.0 (2026-12-18): Keep offline for the web reader
+
+- Keep offline: a cloud button on the book page saves the book on the device, and the web reader opens it without a connection (EPUB, MOBI, AZW3, FB2, PDF).
+- Offline books page, reachable from the sidebar and from the waiting-for-server screen when the app starts offline.
+- Reading positions made offline are kept on the device and synced when the connection is back; a newer position from another device still wins.
+
+Pull requests: [#18](https://github.com/gkgsiva/mybookorbit/pull/18)
+
 ## 0.7.0 (2026-12-17): Fill missing series volumes
 
 - Series gaps tab: each BookOrbit series of a Hardcover library is linked to its Hardcover series, and its missing volumes are added as books to download and to the series collection.

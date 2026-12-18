@@ -8,6 +8,7 @@ import router from './router'
 import { i18n } from './i18n'
 import { useLocaleStore } from './stores/locale'
 import { bootstrapSession } from './features/auth/composables/useSessionBootstrap'
+import { installOfflineProgressSync } from './features/offline-reading/lib/offline-progress'
 
 // Chrome 124+ blocks aria-hidden from being applied to an element that contains
 // a focused descendant. Reka UI's dialog uses the aria-hidden package which sets
@@ -47,5 +48,6 @@ await localeStore.setLocale(localeStore.locale)
 // app.use(router) triggers initial navigation and guard execution.
 await bootstrapSession()
 
+installOfflineProgressSync()
 app.use(router)
 app.mount('#app')

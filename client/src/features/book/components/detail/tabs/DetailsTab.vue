@@ -69,6 +69,7 @@ import DiscoverRow from '@/features/book/components/detail/DiscoverRow.vue'
 import BookCoverArtwork from '@/features/book/components/BookCoverArtwork.vue'
 import BookCoverLightbox from '@/features/book/components/BookCoverLightbox.vue'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import OfflineKeepButton from '@/features/offline-reading/components/OfflineKeepButton.vue'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { api } from '@/lib/api'
@@ -1655,6 +1656,7 @@ watch(
             >
               <Library class="size-3.5" />
             </button>
+            <OfflineKeepButton :book="book" />
             <button
               v-if="hasPermission('email_send')"
               class="flex flex-1 items-center justify-center h-9 rounded-md border border-input bg-background text-sm hover:bg-muted transition-colors"

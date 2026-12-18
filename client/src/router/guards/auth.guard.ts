@@ -5,6 +5,7 @@ import { useChangePasswordDialog } from '@/composables/useChangePasswordDialog'
 import { useSetupStatus } from '@/features/auth/composables/useSetupStatus'
 import { useLoginOptions } from '@/features/auth/composables/useLoginOptions'
 import { whenSessionResolved } from '@/features/auth/composables/useSessionBootstrap'
+import { opensWithoutServer } from '@/features/offline-reading/lib/offline-route'
 
 const PASSWORD_ONLY_PUBLIC_PATHS = new Set(['/forgot-password', '/reset-password'])
 
@@ -19,6 +20,8 @@ function holdsRequired(required: Permission | readonly Permission[], permissions
 
 export function registerAuthGuard(router: Router): void {
   router.beforeEach(async (to) => {
+    // Fork: books kept on this device open while the server is out of reach.
+    if (await opensWithoutServer(to)) return true
     // No user while the server is unreachable means "not known yet", not "signed out".
     await whenSessionResolved()
     const { fetchSetupStatus } = useSetupStatus()
