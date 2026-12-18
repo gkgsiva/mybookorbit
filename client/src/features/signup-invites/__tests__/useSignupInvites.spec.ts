@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SignupInviteLink, SignupRequestsResponse } from '@bookorbit/types'
 
 const apiMock = vi.hoisted(() => ({
-  getLink: vi.fn(),
-  resetLink: vi.fn(),
-  disableLink: vi.fn(),
-  listRequests: vi.fn(),
-  approve: vi.fn(),
-  reject: vi.fn(),
+  getLink: vi.fn<() => Promise<SignupInviteLink>>(),
+  resetLink: vi.fn<() => Promise<SignupInviteLink>>(),
+  disableLink: vi.fn<() => Promise<void>>(),
+  listRequests: vi.fn<() => Promise<SignupRequestsResponse>>(),
+  approve: vi.fn<(userId: number) => Promise<void>>(),
+  reject: vi.fn<(userId: number) => Promise<void>>(),
 }))
 
 vi.mock('../api/signup-invites.api', () => ({ signupInvitesApi: apiMock }))
