@@ -12,6 +12,14 @@ This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit
 
 Pull requests: [#19](https://github.com/gkgsiva/mybookorbit/pull/19)
 
+## 0.9.0 (2026-12-18): Keep offline for the web reader
+
+- Keep offline: a cloud button on the book page saves the book on the device, and the web reader opens it without a connection (EPUB, MOBI, AZW3, FB2, PDF).
+- Offline books page, reachable from the sidebar and from the waiting-for-server screen when the app starts offline.
+- Reading positions made offline are kept on the device and synced when the connection is back; a newer position from another device still wins.
+
+Pull requests: [#18](https://github.com/gkgsiva/mybookorbit/pull/18)
+
 ## 0.8.0 (2026-12-18): Open in scurry
 
 - With SCURRY_URL set, each book to download has an Open in scurry button that searches MyAnonamouse in scurry for its author and title, in a new tab.

@@ -6,6 +6,7 @@ import { useSessionBootstrap } from '../composables/useSessionBootstrap'
 import AuthAlert from './AuthAlert.vue'
 import AuthShell from './AuthShell.vue'
 import AuthSubmit from './AuthSubmit.vue'
+import OfflineBooksLink from '@/features/offline-reading/components/OfflineBooksLink.vue'
 
 const { t } = useI18n()
 const { retryNow } = useSessionBootstrap()
@@ -27,6 +28,7 @@ async function handleRetry() {
     <form class="flex flex-col gap-4" @submit.prevent="handleRetry">
       <AuthAlert tone="notice" :icon="ServerOff">{{ t('auth.reconnect.description') }}</AuthAlert>
       <AuthSubmit :label="t('auth.reconnect.retry')" :loading-label="t('auth.reconnect.retrying')" :loading="retrying" />
+      <OfflineBooksLink />
     </form>
   </AuthShell>
 </template>
