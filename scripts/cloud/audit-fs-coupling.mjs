@@ -48,7 +48,15 @@ const SEAMS = [
   ["client/src/components/sidebar/SidebarFooterBar.vue", "<OfflineBooksSidebarLink"],
   ["client/vite.config.ts", "cacheName: 'pdf-engine'"],
   ["client/src/lib/theme-styles.ts", "'/offline',"],
-  ["client/public/theme-init.js", "'/offline']"],
+  ["client/public/theme-init.js", "'/offline', "],
+  ["server/src/app.module.ts", "SignupInviteModule"],
+  ["packages/types/src/index.ts", "./signup-invite"],
+  ["server/src/modules/auth/auth.service.ts", "options.invited"],
+  ["server/src/modules/auth/auth.service.ts", "options.afterCreate"],
+  ["client/src/router/index.ts", "signup-invites/views/JoinWithInvitePage.vue"],
+  ["client/src/features/admin/UsersPage.vue", "<SignupInvitesPanel"],
+  ["client/src/lib/theme-styles.ts", "'/join',"],
+  ["client/public/theme-init.js", "'/join']"],
 ];
 
 let failed = false;

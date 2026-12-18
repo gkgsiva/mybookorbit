@@ -116,6 +116,8 @@ export const STANDALONE_ROUTE_PREFIXES = [
   '/magic',
   // Fork: the offline books page sits outside the app shell so it opens without the server.
   '/offline',
+  // Fork: the invite link signup page (signup-invites).
+  '/join',
 ] as const
 
 export function isAppShellPath(path: string): boolean {

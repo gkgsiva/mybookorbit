@@ -4,6 +4,14 @@
 
 This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0) (commit `c79c0a5`). The versions below are the fork's own.
 
+## 0.10.0 (2026-12-18): Invite link with approval
+
+- Settings > Users has an Invite link card: create one shared link (/join/...), copy it, replace it with a new one or turn it off.
+- People who sign up through the link start suspended and show up under Pending requests. Approve turns the account on; Reject deletes it.
+- Approved accounts get the Starting libraries and no other permissions. Open self-registration works as before.
+
+Pull requests: [#19](https://github.com/gkgsiva/mybookorbit/pull/19)
+
 ## 0.9.0 (2026-12-18): Keep offline for the web reader
 
 - Keep offline: a cloud button on the book page saves the book on the device, and the web reader opens it without a connection (EPUB, MOBI, AZW3, FB2, PDF).
