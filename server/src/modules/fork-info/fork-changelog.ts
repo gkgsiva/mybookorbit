@@ -9,6 +9,17 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
   repository: 'https://github.com/gkgsiva/mybookorbit',
   releases: [
     {
+      version: '0.10.0',
+      date: '2026-12-18',
+      title: 'Invite link with approval',
+      pulls: [19],
+      changes: [
+        'Settings > Users has an Invite link card: create one shared link (/join/...), copy it, replace it with a new one or turn it off.',
+        'People who sign up through the link start suspended and show up under Pending requests. Approve turns the account on; Reject deletes it.',
+        'Approved accounts get the Starting libraries and no other permissions. Open self-registration works as before.',
+      ],
+    },
+    {
       version: '0.8.0',
       date: '2026-12-18',
       title: 'Open in scurry',

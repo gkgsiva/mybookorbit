@@ -29,6 +29,13 @@
       "when": 1797536013389,
       "tag": "0003_hcl_series_links",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797566428935,
+      "tag": "0004_signup_invites",
+      "breakpoints": true
     }
   ]
 }

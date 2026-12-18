@@ -34,6 +34,12 @@ const SEAMS = [
   ["client/src/router/index.ts", "hardcover-library/views/HardcoverLibraryView.vue"],
   ["client/src/views/HomeView.vue", "<HardcoverLibraryButton"],
   ["client/src/features/library/components/LibraryCreatorModal.vue", "<HardcoverCreateEntry"],
+  ["server/src/app.module.ts", "SignupInviteModule"],
+  ["packages/types/src/index.ts", "./signup-invite"],
+  ["server/src/modules/auth/auth.service.ts", "options.invited"],
+  ["server/src/modules/auth/auth.service.ts", "options.afterCreate"],
+  ["client/src/router/index.ts", "signup-invites/views/JoinWithInvitePage.vue"],
+  ["client/src/features/admin/UsersPage.vue", "<SignupInvitesPanel"],
 ];
 
 let failed = false;

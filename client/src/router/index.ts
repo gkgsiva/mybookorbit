@@ -888,6 +888,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { public: true, title: () => t('titles.register') },
   },
   {
+    path: '/join/:token',
+    name: 'join-with-invite',
+    component: () => import('@/features/signup-invites/views/JoinWithInvitePage.vue'),
+    meta: { public: true, title: () => 'Request an account' },
+  },
+  {
     path: '/setup',
     name: 'setup',
     component: () => import('@/features/auth/SetupPage.vue'),
