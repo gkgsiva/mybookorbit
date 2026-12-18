@@ -9,6 +9,17 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
   repository: 'https://github.com/gkgsiva/mybookorbit',
   releases: [
     {
+      version: '0.11.0',
+      date: '2026-12-18',
+      title: 'Keep a whole series or collection offline',
+      pulls: [20],
+      changes: [
+        'Series and collection pages have a Keep offline button that saves every book in them on the device, one at a time, with progress and a Stop button. Books already kept are skipped.',
+        'A book that fails is listed and the rest carry on; running out of space stops the run. Remove takes every kept book of that series or collection off the device again.',
+        'The panel shows how much the app stores on the device and asks the browser to protect kept books from automatic clearing.',
+      ],
+    },
+    {
       version: '0.10.0',
       date: '2026-12-18',
       title: 'Invite link with approval',

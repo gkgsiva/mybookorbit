@@ -54,6 +54,10 @@ export function offlineGetAll<T>(store: OfflineStoreName): Promise<T[]> {
   return run<T[]>(store, 'readonly', (s) => s.getAll() as IDBRequest<T[]>)
 }
 
+export function offlineGetAllKeys(store: OfflineStoreName): Promise<number[]> {
+  return run<number[]>(store, 'readonly', (s) => s.getAllKeys() as IDBRequest<number[]>)
+}
+
 export function offlinePut<T>(store: OfflineStoreName, key: number, value: T): Promise<void> {
   return run(store, 'readwrite', (s) => s.put(value, key)).then(() => undefined)
 }

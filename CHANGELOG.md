@@ -4,6 +4,14 @@
 
 This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0) (commit `c79c0a5`). The versions below are the fork's own.
 
+## 0.11.0 (2026-12-18): Keep a whole series or collection offline
+
+- Series and collection pages have a Keep offline button that saves every book in them on the device, one at a time, with progress and a Stop button. Books already kept are skipped.
+- A book that fails is listed and the rest carry on; running out of space stops the run. Remove takes every kept book of that series or collection off the device again.
+- The panel shows how much the app stores on the device and asks the browser to protect kept books from automatic clearing.
+
+Pull requests: [#20](https://github.com/gkgsiva/mybookorbit/pull/20)
+
 ## 0.10.0 (2026-12-18): Invite link with approval
 
 - Settings > Users has an Invite link card: create one shared link (/join/...), copy it, replace it with a new one or turn it off.

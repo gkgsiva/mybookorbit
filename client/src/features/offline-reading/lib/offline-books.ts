@@ -1,5 +1,6 @@
+import { getPrimaryBookFile } from '@bookorbit/types'
 import { api } from '@/lib/api'
-import { offlineDelete, offlineGet, offlineGetAll, offlinePut } from './offline-db'
+import { offlineDelete, offlineGet, offlineGetAll, offlineGetAllKeys, offlinePut } from './offline-db'
 
 /** Formats the web reader can open from a file kept on the device. */
 export const OFFLINE_FORMATS = new Set(['epub', 'mobi', 'azw3', 'azw', 'fb2', 'pdf'])
@@ -29,9 +30,22 @@ export function canKeepOffline(format: string | null | undefined): boolean {
   return !!format && OFFLINE_FORMATS.has(format.toLowerCase())
 }
 
-async function fetchCover(bookId: number): Promise<Blob | null> {
+interface KeepableFile {
+  id: number
+  format: string | null
+  role: string
+}
+
+/** The file to keep for a book: its primary file when the reader can open it, else its first file that it can. */
+export function pickOfflineFile<F extends KeepableFile>(files: readonly F[]): (F & { format: string }) | null {
+  const primary = getPrimaryBookFile(files)
+  const file = primary && canKeepOffline(primary.format) ? primary : files.find((f) => canKeepOffline(f.format))
+  return file?.format ? (file as F & { format: string }) : null
+}
+
+async function fetchCover(bookId: number, signal?: AbortSignal): Promise<Blob | null> {
   try {
-    const res = await api(`/api/v1/books/${bookId}/cover`)
+    const res = await api(`/api/v1/books/${bookId}/cover`, { signal })
     return res.ok ? await res.blob() : null
   } catch {
     return null
@@ -39,13 +53,15 @@ async function fetchCover(bookId: number): Promise<Blob | null> {
 }
 
 /** Downloads the book file and its cover and keeps them on this device. */
-export async function keepBookOffline(input: OfflineBookInput): Promise<OfflineBook> {
+export async function keepBookOffline(input: OfflineBookInput, options: { signal?: AbortSignal } = {}): Promise<OfflineBook> {
+  const { signal } = options
   const format = input.format.toLowerCase()
   if (!OFFLINE_FORMATS.has(format)) throw new Error(`Books in ${format} cannot be kept offline yet`)
-  const res = await api(`/api/v1/books/files/${input.fileId}/serve`)
+  const res = await api(`/api/v1/books/files/${input.fileId}/serve`, { signal })
   if (!res.ok) throw new Error(`Could not download the book (${res.status})`)
   const blob = await res.blob()
-  const cover = await fetchCover(input.bookId)
+  const cover = await fetchCover(input.bookId, signal)
+  signal?.throwIfAborted()
   await requestPersistentStorage()
   const book: OfflineBook = { ...input, format, sizeBytes: blob.size, savedAt: new Date().toISOString(), cover }
   await offlinePut('blobs', input.fileId, blob)
@@ -63,6 +79,11 @@ export async function listOfflineBooks(): Promise<OfflineBook[]> {
   return books.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
 }
 
+/** The file ids of every book kept on this device, without reading the books themselves. */
+export async function listOfflineFileIds(): Promise<number[]> {
+  return offlineGetAllKeys('books').catch(() => [] as number[])
+}
+
 export async function getOfflineBook(fileId: number): Promise<OfflineBook | null> {
   return (await offlineGet<OfflineBook>('books', fileId).catch(() => undefined)) ?? null
 }
@@ -76,13 +97,41 @@ export async function getOfflineFile(fileId: number): Promise<File | null> {
   return new File([blob], `book-file-${fileId}.${book.format}`, { type: MIME[book.format] ?? 'application/octet-stream' })
 }
 
-/** Asks the browser not to clear kept books when the device runs low on space. */
-async function requestPersistentStorage(): Promise<void> {
+/**
+ * Asks the browser not to clear kept books when the device runs low on space, and says whether it
+ * agreed. Safari decides from how the site is used (an app added to the Home Screen counts).
+ */
+export async function requestPersistentStorage(): Promise<boolean> {
   try {
-    if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist()
+    if (!navigator.storage?.persist) return false
+    if (await navigator.storage.persisted()) return true
+    return await navigator.storage.persist()
   } catch {
     // Best effort: without it the books are still kept, only less firmly.
+    return false
   }
+}
+
+export interface OfflineStorageInfo {
+  usageBytes: number | null
+  quotaBytes: number | null
+  persisted: boolean
+}
+
+/** How much this site stores on the device, how much the browser allows, and whether it is protected from clearing. */
+export async function offlineStorageInfo(): Promise<OfflineStorageInfo> {
+  const info: OfflineStorageInfo = { usageBytes: null, quotaBytes: null, persisted: false }
+  try {
+    if (navigator.storage?.estimate) {
+      const estimate = await navigator.storage.estimate()
+      info.usageBytes = estimate.usage ?? null
+      info.quotaBytes = estimate.quota ?? null
+    }
+    if (navigator.storage?.persisted) info.persisted = await navigator.storage.persisted()
+  } catch {
+    // Some browsers hide these; the page then shows no storage line.
+  }
+  return info
 }
 
 /** The book file as a response: the kept copy when there is one, otherwise from the server. */

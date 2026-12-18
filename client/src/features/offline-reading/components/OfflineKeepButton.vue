@@ -2,17 +2,16 @@
 import { computed } from 'vue'
 import { toast } from 'vue-sonner'
 import { CloudDownload, CloudCheck, Loader2 } from '@lucide/vue'
-import { getPrimaryBookFile, type BookDetail } from '@bookorbit/types'
+import type { BookDetail } from '@bookorbit/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { canKeepOffline, type OfflineBookInput } from '../lib/offline-books'
+import { pickOfflineFile, type OfflineBookInput } from '../lib/offline-books'
 import { useOfflineBook } from '../composables/useOfflineBook'
 
 const props = defineProps<{ book: BookDetail }>()
 
 const input = computed<OfflineBookInput | null>(() => {
-  const primary = getPrimaryBookFile(props.book.files)
-  const file = primary && canKeepOffline(primary.format) ? primary : props.book.files.find((f) => canKeepOffline(f.format))
-  if (!file?.format) return null
+  const file = pickOfflineFile(props.book.files)
+  if (!file) return null
   return {
     fileId: file.id,
     bookId: props.book.id,
