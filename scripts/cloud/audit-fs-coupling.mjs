@@ -47,6 +47,8 @@ const SEAMS = [
   ["client/src/features/auth/components/ServerReconnectScreen.vue", "<OfflineBooksLink"],
   ["client/src/components/sidebar/SidebarFooterBar.vue", "<OfflineBooksSidebarLink"],
   ["client/vite.config.ts", "cacheName: 'pdf-engine'"],
+  ["client/src/lib/theme-styles.ts", "'/offline',"],
+  ["client/public/theme-init.js", "'/offline']"],
 ];
 
 let failed = false;
