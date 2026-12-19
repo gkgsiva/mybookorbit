@@ -4,7 +4,6 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
-  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -15,11 +14,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { HARDCOVER_SERIES_MODES } from '@bookorbit/types';
 import type {
   CreateHardcoverLibraryPayload,
-  HardcoverSeriesMode,
-  UpdateHardcoverSeriesLinkPayload,
   HardcoverAutoMatchPayload,
   HardcoverFolderCollectionPayload,
   HardcoverLibraryInclude,
@@ -34,8 +30,6 @@ import type {
 export class HardcoverLibraryIncludeDto implements Partial<HardcoverLibraryInclude> {
   @IsOptional() @IsBoolean() lists?: boolean;
   @IsOptional() @IsBoolean() wantToRead?: boolean;
-  @IsOptional() @IsBoolean() followedSeries?: boolean;
-  @IsOptional() @IsBoolean() readSeries?: boolean;
   @IsOptional() @IsBoolean() allShelves?: boolean;
 }
 
@@ -93,9 +87,4 @@ export class IrcSearchDto implements IrcSearchPayload {
 export class IrcDownloadDto implements IrcDownloadPayload {
   @IsString() @IsNotEmpty() @MaxLength(64) searchJobId!: string;
   @IsInt() @Min(0) index!: number;
-}
-
-export class UpdateHardcoverSeriesLinkDto implements UpdateHardcoverSeriesLinkPayload {
-  @IsOptional() @IsIn(HARDCOVER_SERIES_MODES) mode?: HardcoverSeriesMode;
-  @IsOptional() @IsInt() @Min(1) hardcoverSeriesId?: number | null;
 }

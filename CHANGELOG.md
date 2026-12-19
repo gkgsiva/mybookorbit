@@ -4,6 +4,15 @@
 
 This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0) (commit `c79c0a5`). The versions below are the fork's own.
 
+## 0.12.0 (2026-12-19): Hardcover libraries mirror Hardcover
+
+- A Hardcover library now holds only the books on your Hardcover lists and shelves. Followed series and series of books you read no longer add books, and the series gap filling (the Series gaps tab) is gone.
+- Collections are only your lists and shelves. Series collections are removed at the next sync, and so are books without a file that were only there through a series. Books with a file stay.
+- Each book's series are exactly its Hardcover series, and BookOrbit no longer stores a series length from Hardcover, so series pages stop showing volumes you do not have as gaps.
+- A book without a file shows a To download panel on its page with Get from IRC, Open in scurry and Match a bucket file. When SCURRY_URL is not set (or IRC_ENABLED is false), the panel and the Not matched tab say so.
+
+Pull requests: [#22](https://github.com/gkgsiva/mybookorbit/pull/22)
+
 ## 0.11.1 (2026-12-18): Metadata write-back with S3 storage
 
 - Saving metadata with write-back on no longer fails with "file write failed: ENOENT": the book file is fetched from S3 before it is written, and the changed file is uploaded right after.

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { Download, ExternalLink, FileSearch, Link2, Loader2, TriangleAlert } from '@lucide/vue'
 import type { HardcoverUnmatchedBook } from '@bookorbit/types'
-import { bookByline, formatSize } from '../lib/format'
+import { bookByline, downloadQuery, formatSize, scurrySearchUrl } from '../lib/format'
 import HardcoverBucketBrowser from './HardcoverBucketBrowser.vue'
 import HardcoverFileSearch from './HardcoverFileSearch.vue'
 import HardcoverIrcPanel from './HardcoverIrcPanel.vue'
@@ -26,8 +26,8 @@ const ircOpen = ref(false)
 const searchMode = ref<'browse' | 'search'>('browse')
 const byline = computed(() => bookByline(props.book))
 const initialQuery = computed(() => props.book.title.split(':')[0] ?? props.book.title)
-const searchQuery = computed(() => [props.book.authors[0] ?? '', props.book.title.replace(/\s*\([^()]*\)/g, '')].join(' ').trim())
-const scurryLink = computed(() => (props.scurryUrl ? `${props.scurryUrl}/?q=${encodeURIComponent(searchQuery.value)}` : null))
+const searchQuery = computed(() => downloadQuery(props.book))
+const scurryLink = computed(() => scurrySearchUrl(props.scurryUrl, props.book))
 
 function toggleSearch(): void {
   searchOpen.value = !searchOpen.value

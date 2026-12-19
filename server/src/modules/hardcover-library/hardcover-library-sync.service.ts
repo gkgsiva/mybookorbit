@@ -10,8 +10,8 @@ import { BookService } from '../book/book.service';
 import type { UpdateBookMetadataDto } from '../book/dto/update-book-metadata.dto';
 import { HC_STATUS, HardcoverLibraryApi, type HcBook } from './hardcover-library.api';
 import type { JobHandle } from './hardcover-library-jobs';
-import { HardcoverSeriesGapsService } from './hardcover-series-gaps.service';
 import { HARDCOVER_COLLECTION_DESCRIPTION_PREFIX, HardcoverLibraryRepository, type ShelfInput } from './hardcover-library.repository';
+import { includeOf } from './hardcover-library.include';
 
 const STATUS_NAMES: Record<number, string> = {
   [HC_STATUS.WANT_TO_READ]: 'Want to read',
@@ -20,13 +20,10 @@ const STATUS_NAMES: Record<number, string> = {
   [HC_STATUS.PAUSED]: 'Paused',
   [HC_STATUS.DNF]: 'Did not finish',
 };
-const MAX_SERIES_TOTAL = 10_000;
 const MAX_SERIES_PER_BOOK = 3;
 
 interface ShelfData extends ShelfInput {
   bookIds: number[];
-  /** For a series: each book's place in it, in the order of bookIds. */
-  positions?: number[];
 }
 
 export interface HardcoverSnapshot {
@@ -66,14 +63,15 @@ export function placeholderFolder(root: string, book: HcBook): string {
 }
 
 export function metadataFor(book: HcBook): UpdateBookMetadataDto {
+  // Series exactly as Hardcover has them: a series another source added is dropped, and no series
+  // length is stored, so BookOrbit does not show volumes that are not in the library as gaps.
   const series = book.series.slice(0, MAX_SERIES_PER_BOOK).map((s) => ({
     seriesName: s.name,
     seriesIndex: seriesIndexOf(s.position),
-    ...(s.count !== null && s.count >= 1 && s.count <= MAX_SERIES_TOTAL ? { expectedBookCount: s.count } : {}),
+    expectedBookCount: null,
   }));
-  const dto: UpdateBookMetadataDto = { title: book.title, hardcoverId: String(book.id) } as UpdateBookMetadataDto;
+  const dto = { title: book.title, hardcoverId: String(book.id), seriesMemberships: series } as UpdateBookMetadataDto;
   if (book.authors.length > 0) dto.authors = book.authors;
-  if (series.length > 0) dto.seriesMemberships = series;
   if (book.releaseYear !== null && book.releaseYear > 0 && book.releaseYear < 10_000) dto.publishedYear = book.releaseYear;
   if (book.pages !== null && book.pages > 0) dto.pageCount = Math.round(book.pages);
   if (book.description) dto.description = book.description;
@@ -98,18 +96,18 @@ export function detailsHashOf(dto: UpdateBookMetadataDto): string {
 
 /** Names to try for a shelf's collection, so one of the user's own collections is never taken over. */
 export function collectionNames(shelf: ShelfInput): string[] {
-  const kind = shelf.kind === 'series' ? 'series' : shelf.kind === 'list' ? 'list' : 'shelf';
-  const names = [shelf.name, `${shelf.name} (${shelf.kind === 'series' ? 'series' : 'Hardcover'})`, `${shelf.name} (Hardcover ${kind})`];
+  const kind = shelf.kind === 'list' ? 'list' : 'shelf';
+  const names = [shelf.name, `${shelf.name} (Hardcover)`, `${shelf.name} (Hardcover ${kind})`];
   for (let n = 2; n <= 20; n++) names.push(`${shelf.name} (Hardcover ${kind} ${n})`);
   return names;
 }
 
-const COLLECTION_ICONS: Record<ShelfInput['kind'], string> = { list: 'ListChecks', series: 'Library', status: 'Bookmark' };
+const COLLECTION_ICONS: Record<ShelfInput['kind'], string> = { list: 'ListChecks', status: 'Bookmark' };
 
 /**
- * Builds and refreshes a Hardcover library: every book of the chosen lists, shelves and series
- * becomes a BookOrbit book (with no file until it is matched), and every list, shelf and series a
- * collection in Hardcover's order. Reads from Hardcover only.
+ * Builds and refreshes a Hardcover library as a mirror of the account: every book of the chosen
+ * lists and shelves becomes a BookOrbit book (with no file until it is matched), and every list and
+ * shelf a collection in Hardcover's order. Reads from Hardcover only.
  */
 @Injectable()
 export class HardcoverLibrarySyncService {
@@ -119,7 +117,6 @@ export class HardcoverLibrarySyncService {
     private readonly api: HardcoverLibraryApi,
     private readonly repo: HardcoverLibraryRepository,
     private readonly bookService: BookService,
-    private readonly seriesGaps: HardcoverSeriesGapsService,
   ) {}
 
   /** Everything the library should hold, read from Hardcover. */
@@ -158,27 +155,6 @@ export class HardcoverLibrarySyncService {
       );
     }
 
-    if (include.followedSeries || include.readSeries) {
-      job?.message('Reading your Hardcover series');
-      const series = await this.api.series(token);
-      const wanted = [...(include.followedSeries ? series.followed : []), ...(include.readSeries ? series.read : [])];
-      const seriesBooks = await this.api.seriesBooks(
-        token,
-        wanted.map((s) => s.id),
-      );
-      wanted.forEach((s, i) => {
-        const list = seriesBooks.get(s.id);
-        if (list && list.length > 0)
-          shelves.push({
-            kind: 'series',
-            hardcoverId: s.id,
-            name: s.name,
-            position: i,
-            bookIds: remember(list),
-            positions: list.map((book, j) => book.series.find((ref) => ref.id === s.id)?.position ?? j + 1),
-          });
-      });
-    }
     return { username: me.username, shelves, books };
   }
 
@@ -191,9 +167,8 @@ export class HardcoverLibrarySyncService {
       const folder = await this.repo.firstFolder(libraryId);
       if (!library || !folder) throw new Error('This is not a Hardcover library');
 
-      const snap = await this.snapshot(library.apiToken, library.include, job);
+      const snap = await this.snapshot(library.apiToken, includeOf(library.include), job);
       await this.repo.updateLibrary(libraryId, { hardcoverUsername: snap.username });
-      await this.seriesGaps.extendSnapshot(libraryId, library.apiToken, snap, job);
 
       const states = new Map((await this.repo.bookStates(libraryId)).map((s) => [s.hardcoverBookId, s]));
       const details = new Map([...snap.books.values()].map((book) => [book.id, metadataFor(book)]));
@@ -250,14 +225,14 @@ export class HardcoverLibrarySyncService {
       for (const shelf of snap.shelves) {
         const row = shelfRows.find((r) => r.kind === shelf.kind && r.hardcoverId === shelf.hardcoverId);
         if (!row) continue;
-        await this.repo.replaceShelfBooks(row.id, shelf.bookIds, shelf.positions);
+        await this.repo.replaceShelfBooks(row.id, shelf.bookIds);
         let collectionId = row.collectionId;
         if (collectionId === null || !(await this.repo.collectionExists(collectionId))) {
           collectionId = await this.repo.createCollection(
             library.userId,
             collectionNames(shelf),
             COLLECTION_ICONS[shelf.kind],
-            `${HARDCOVER_COLLECTION_DESCRIPTION_PREFIX}${shelf.kind === 'series' ? 'series' : shelf.kind === 'list' ? 'list' : 'shelf'}). Refreshed on every Hardcover sync.`,
+            `${HARDCOVER_COLLECTION_DESCRIPTION_PREFIX}${shelf.kind === 'list' ? 'list' : 'shelf'}). Refreshed on every Hardcover sync.`,
           );
           await this.repo.setShelfCollection(row.id, collectionId);
         }

@@ -8,10 +8,6 @@ import {
   type HardcoverLibrarySummary,
   type HardcoverMatchedPage,
   type HardcoverNextBook,
-  type HardcoverSeriesCandidate,
-  type HardcoverSeriesLinkFilter,
-  type HardcoverSeriesLinkPage,
-  type HardcoverSeriesPage,
   type HardcoverStatusSyncState,
   type HardcoverUnmatchedPage,
   type IrcJobView,
@@ -31,14 +27,11 @@ import {
   IrcDownloadDto,
   IrcSearchDto,
   UpdateHardcoverLibraryDto,
-  UpdateHardcoverSeriesLinkDto,
 } from './dto/hardcover-library.dto';
 import { HardcoverLibraryIrcService } from './hardcover-library-irc.service';
 import { HardcoverLibraryService } from './hardcover-library.service';
 
 const MAX_PAGE_SIZE = 100;
-
-const SERIES_LINK_FILTERS: HardcoverSeriesLinkFilter[] = ['all', 'gaps', 'filling', 'unlinked', 'ignored'];
 
 @Controller('hardcover-libraries')
 @RequirePermission(Permission.ManageLibraries)
@@ -164,52 +157,6 @@ export class HardcoverLibraryController {
     @CurrentUser() user: RequestUser,
   ): Promise<HardcoverLibraryJobStatus> {
     return this.service.folderCollection(libraryId, dto, user);
-  }
-
-  @Get(':libraryId/series')
-  series(
-    @Param('libraryId', ParseIntPipe) libraryId: number,
-    @Query('page', new OptionalIntQueryPipe(1)) page: number,
-    @Query('size', new OptionalIntQueryPipe(20)) size: number,
-    @Query('q') q: string | undefined,
-    @Query('gaps') gaps: string | undefined,
-    @CurrentUser() user: RequestUser,
-  ): Promise<HardcoverSeriesPage> {
-    return this.service.series(libraryId, Math.max(1, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE), q, gaps === 'true', user);
-  }
-
-  @Get(':libraryId/series-links')
-  seriesLinks(
-    @Param('libraryId', ParseIntPipe) libraryId: number,
-    @Query('page', new OptionalIntQueryPipe(1)) page: number,
-    @Query('size', new OptionalIntQueryPipe(20)) size: number,
-    @Query('q') q: string | undefined,
-    @Query('filter') filter: string | undefined,
-    @CurrentUser() user: RequestUser,
-  ): Promise<HardcoverSeriesLinkPage> {
-    const which: HardcoverSeriesLinkFilter = SERIES_LINK_FILTERS.includes(filter as HardcoverSeriesLinkFilter)
-      ? (filter as HardcoverSeriesLinkFilter)
-      : 'all';
-    return this.service.seriesLinks(libraryId, Math.max(1, page), Math.min(Math.max(1, size), MAX_PAGE_SIZE), q, which, user);
-  }
-
-  @Get(':libraryId/series-links/:seriesId/candidates')
-  seriesCandidates(
-    @Param('libraryId', ParseIntPipe) libraryId: number,
-    @Param('seriesId', ParseIntPipe) seriesId: number,
-    @CurrentUser() user: RequestUser,
-  ): Promise<HardcoverSeriesCandidate[]> {
-    return this.service.seriesCandidates(libraryId, seriesId, user);
-  }
-
-  @Put(':libraryId/series-links/:seriesId')
-  updateSeriesLink(
-    @Param('libraryId', ParseIntPipe) libraryId: number,
-    @Param('seriesId', ParseIntPipe) seriesId: number,
-    @Body() dto: UpdateHardcoverSeriesLinkDto,
-    @CurrentUser() user: RequestUser,
-  ): Promise<HardcoverLibraryJobStatus> {
-    return this.service.updateSeriesLink(libraryId, seriesId, dto, user);
   }
 
   @Get(':libraryId/next')

@@ -5,18 +5,12 @@ import { mkdir, rmdir } from 'fs/promises';
 import { join } from 'path';
 
 import {
-  DEFAULT_HARDCOVER_LIBRARY_INCLUDE,
   type HardcoverBucketFile,
   type HardcoverFolderFilesPage,
-  type HardcoverLibraryInclude,
   type HardcoverLibraryJobStatus,
   type HardcoverLibrarySummary,
   type HardcoverMatchedPage,
   type HardcoverNextBook,
-  type HardcoverSeriesCandidate,
-  type HardcoverSeriesLinkFilter,
-  type HardcoverSeriesLinkPage,
-  type HardcoverSeriesPage,
   type HardcoverStatusSyncState,
   type HardcoverUnmatchedPage,
 } from '@bookorbit/types';
@@ -34,16 +28,11 @@ import { cleanToken, HardcoverLibraryApi } from './hardcover-library.api';
 import { HardcoverLibraryJobs } from './hardcover-library-jobs';
 import { HardcoverLibraryMatchService } from './hardcover-library-match.service';
 import { HardcoverLibraryProgressService } from './hardcover-library-progress.service';
+import { includeOf } from './hardcover-library.include';
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
 import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
-import { HardcoverSeriesGapsService } from './hardcover-series-gaps.service';
 import { scurryConfig } from './scurry.config';
-import type {
-  CreateHardcoverLibraryDto,
-  FolderCollectionDto,
-  UpdateHardcoverLibraryDto,
-  UpdateHardcoverSeriesLinkDto,
-} from './dto/hardcover-library.dto';
+import type { CreateHardcoverLibraryDto, FolderCollectionDto, UpdateHardcoverLibraryDto } from './dto/hardcover-library.dto';
 
 export const HARDCOVER_LIBRARIES_DIR = 'hardcover-libraries';
 const LIBRARY_ICON = 'BookMarked';
@@ -86,7 +75,6 @@ export class HardcoverLibraryService {
     private readonly progress: HardcoverLibraryProgressService,
     private readonly hardcoverSettings: HardcoverSettingsService,
     private readonly irc: IrcDownloadService,
-    private readonly seriesGaps: HardcoverSeriesGapsService,
     @Inject(storageConfig.KEY) private readonly paths: ConfigType<typeof storageConfig>,
     @Inject(scurryConfig.KEY) private readonly scurry: ConfigType<typeof scurryConfig>,
   ) {}
@@ -110,7 +98,7 @@ export class HardcoverLibraryService {
     this.logger.log(`[${event}] [start] userId=${user.id} - Hardcover library creation started`);
     const token = cleanToken(dto.apiToken);
     const bucketPrefix = normalizeBucketPrefix(dto.bucketPrefix);
-    const include: HardcoverLibraryInclude = { ...DEFAULT_HARDCOVER_LIBRARY_INCLUDE, ...dto.include };
+    const include = includeOf(dto.include);
     const me = await this.api.me(token);
 
     const parent = join(this.paths.libraryBrowseRoot, HARDCOVER_LIBRARIES_DIR);
@@ -159,7 +147,7 @@ export class HardcoverLibraryService {
       libraryName: library.libraryName,
       hardcoverUsername: library.hardcoverUsername,
       bucketPrefix: library.bucketPrefix,
-      include: { ...DEFAULT_HARDCOVER_LIBRARY_INCLUDE, ...library.include },
+      include: includeOf(library.include),
       ...counts,
       lastSyncedAt: library.lastSyncedAt?.toISOString() ?? null,
       lastSyncError: library.lastSyncError,
@@ -187,7 +175,7 @@ export class HardcoverLibraryService {
     if (dto.bucketPrefix !== undefined) values.bucketPrefix = normalizeBucketPrefix(dto.bucketPrefix);
     if (dto.autoSync !== undefined) values.autoSync = dto.autoSync;
     if (dto.autoMatch !== undefined) values.autoMatch = dto.autoMatch;
-    if (dto.include !== undefined) values.include = { ...DEFAULT_HARDCOVER_LIBRARY_INCLUDE, ...library.include, ...dto.include };
+    if (dto.include !== undefined) values.include = includeOf(library.include, dto.include);
     if (Object.keys(values).length > 0) await this.repo.updateLibrary(libraryId, values);
     return this.summary(libraryId, user);
   }
@@ -300,47 +288,6 @@ export class HardcoverLibraryService {
   async autoMatch(libraryId: number, minScore: number | undefined, user: RequestUser): Promise<{ queued: number }> {
     const library = await this.owned(libraryId, user);
     return this.matcher.autoMatch(libraryId, library.bucketPrefix, minScore, user);
-  }
-
-  async series(
-    libraryId: number,
-    page: number,
-    size: number,
-    q: string | undefined,
-    gapsOnly: boolean,
-    user: RequestUser,
-  ): Promise<HardcoverSeriesPage> {
-    await this.owned(libraryId, user);
-    return this.progress.series(libraryId, page, size, q, gapsOnly);
-  }
-
-  async seriesLinks(
-    libraryId: number,
-    page: number,
-    size: number,
-    q: string | undefined,
-    filter: HardcoverSeriesLinkFilter,
-    user: RequestUser,
-  ): Promise<HardcoverSeriesLinkPage> {
-    await this.owned(libraryId, user);
-    return this.seriesGaps.page(libraryId, page, size, q, filter);
-  }
-
-  async seriesCandidates(libraryId: number, seriesId: number, user: RequestUser): Promise<HardcoverSeriesCandidate[]> {
-    const library = await this.owned(libraryId, user);
-    return this.seriesGaps.candidates(libraryId, seriesId, library.apiToken);
-  }
-
-  /** Saves a series' mode or Hardcover series, then syncs so missing volumes are added or removed. */
-  async updateSeriesLink(
-    libraryId: number,
-    seriesId: number,
-    dto: UpdateHardcoverSeriesLinkDto,
-    user: RequestUser,
-  ): Promise<HardcoverLibraryJobStatus> {
-    const library = await this.owned(libraryId, user);
-    await this.seriesGaps.update(libraryId, seriesId, dto, library.apiToken);
-    return this.jobs.status(libraryId, 'sync').state === 'running' ? this.jobs.status(libraryId, 'sync') : this.startSync(libraryId, user);
   }
 
   async nextToRead(libraryId: number, user: RequestUser): Promise<HardcoverNextBook[]> {

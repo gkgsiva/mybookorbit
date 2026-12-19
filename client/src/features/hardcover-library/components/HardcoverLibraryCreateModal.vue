@@ -14,8 +14,6 @@ const emit = defineEmits<{
 const INCLUDE_OPTIONS: { key: keyof HardcoverLibraryInclude; label: string; hint: string }[] = [
   { key: 'lists', label: 'Lists', hint: 'Every list on your account, each as a collection' },
   { key: 'wantToRead', label: 'Want to read', hint: 'Your Want to read shelf' },
-  { key: 'followedSeries', label: 'Followed series', hint: 'Series you follow, with the books you do not have yet' },
-  { key: 'readSeries', label: 'Series you read', hint: 'Series of the books you are reading or have read' },
   { key: 'allShelves', label: 'All other shelves', hint: 'Every book you marked Read, Currently reading, Paused or Did not finish' },
 ]
 

@@ -8,15 +8,10 @@ import type {
   HardcoverLibrarySummary,
   HardcoverMatchedPage,
   HardcoverNextBook,
-  HardcoverSeriesCandidate,
-  HardcoverSeriesLinkFilter,
-  HardcoverSeriesLinkPage,
-  HardcoverSeriesPage,
   HardcoverStatusSyncState,
   HardcoverUnmatchedPage,
   IrcJobView,
   UpdateHardcoverLibraryPayload,
-  UpdateHardcoverSeriesLinkPayload,
 } from '@bookorbit/types'
 
 const BASE = '/api/v1/hardcover-libraries'
@@ -102,37 +97,6 @@ export async function fetchMyCollections(): Promise<{ id: number; name: string }
 
 export async function autoMatch(libraryId: number, minScore?: number): Promise<{ queued: number }> {
   return read(await api(`${BASE}/${libraryId}/auto-match`, json('POST', minScore === undefined ? {} : { minScore })), 'Could not start matching')
-}
-
-export async function fetchSeries(libraryId: number, page: number, size: number, q: string, gapsOnly: boolean): Promise<HardcoverSeriesPage> {
-  const query = new URLSearchParams({ page: String(page), size: String(size) })
-  if (q.trim()) query.set('q', q.trim())
-  if (gapsOnly) query.set('gaps', 'true')
-  return read(await api(`${BASE}/${libraryId}/series?${query}`), 'Could not load series')
-}
-
-export async function fetchSeriesLinks(
-  libraryId: number,
-  page: number,
-  size: number,
-  q: string,
-  filter: HardcoverSeriesLinkFilter,
-): Promise<HardcoverSeriesLinkPage> {
-  const query = new URLSearchParams({ page: String(page), size: String(size), filter })
-  if (q.trim()) query.set('q', q.trim())
-  return read(await api(`${BASE}/${libraryId}/series-links?${query}`), 'Could not load your series')
-}
-
-export async function fetchSeriesCandidates(libraryId: number, seriesId: number): Promise<HardcoverSeriesCandidate[]> {
-  return read(await api(`${BASE}/${libraryId}/series-links/${seriesId}/candidates`), 'Could not search Hardcover series')
-}
-
-export async function updateSeriesLink(
-  libraryId: number,
-  seriesId: number,
-  payload: UpdateHardcoverSeriesLinkPayload,
-): Promise<HardcoverLibraryJobStatus> {
-  return read(await api(`${BASE}/${libraryId}/series-links/${seriesId}`, json('PUT', payload)), 'Could not change the series')
 }
 
 export async function fetchNextToRead(libraryId: number): Promise<HardcoverNextBook[]> {

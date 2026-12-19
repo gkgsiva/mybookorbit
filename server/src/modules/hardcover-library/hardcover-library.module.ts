@@ -17,13 +17,11 @@ import { HardcoverLibrarySchedulerService } from './hardcover-library-scheduler.
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
 import { HardcoverLibraryService } from './hardcover-library.service';
 import { HardcoverLibrarySyncService } from './hardcover-library-sync.service';
-import { HardcoverSeriesGapsService } from './hardcover-series-gaps.service';
-import { HardcoverSeriesLinksRepository } from './hardcover-series-links.repository';
 import { LibraryAppLinksRepository } from './library-app-links.repository';
 import { scurryConfig } from './scurry.config';
 
 /**
- * Fork feature: a library built from a Hardcover account (lists, shelves and series), whose books
+ * Fork feature: a library that mirrors a Hardcover account (its lists and shelves), whose books
  * are matched to files in the bucket later. See docs/HARDCOVER_LIBRARY.md.
  */
 @Module({
@@ -41,8 +39,6 @@ import { scurryConfig } from './scurry.config';
     HardcoverLibraryIrcService,
     HardcoverLibrarySchedulerService,
     HardcoverLibraryLifecycleListener,
-    HardcoverSeriesLinksRepository,
-    HardcoverSeriesGapsService,
   ],
 })
 export class HardcoverLibraryModule {}

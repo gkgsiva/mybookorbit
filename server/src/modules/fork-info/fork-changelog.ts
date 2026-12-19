@@ -9,6 +9,18 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
   repository: 'https://github.com/gkgsiva/mybookorbit',
   releases: [
     {
+      version: '0.12.0',
+      date: '2026-12-19',
+      title: 'Hardcover libraries mirror Hardcover',
+      pulls: [22],
+      changes: [
+        'A Hardcover library now holds only the books on your Hardcover lists and shelves. Followed series and series of books you read no longer add books, and the series gap filling (the Series gaps tab) is gone.',
+        'Collections are only your lists and shelves. Series collections are removed at the next sync, and so are books without a file that were only there through a series. Books with a file stay.',
+        "Each book's series are exactly its Hardcover series, and BookOrbit no longer stores a series length from Hardcover, so series pages stop showing volumes you do not have as gaps.",
+        'A book without a file shows a To download panel on its page with Get from IRC, Open in scurry and Match a bucket file. When SCURRY_URL is not set (or IRC_ENABLED is false), the panel and the Not matched tab say so.',
+      ],
+    },
+    {
       version: '0.11.1',
       date: '2026-12-18',
       title: 'Metadata write-back with S3 storage',

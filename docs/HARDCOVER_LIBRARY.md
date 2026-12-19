@@ -1,6 +1,6 @@
 # Create from Hardcover
 
-A fork-only feature. It builds a library from a Hardcover account the way the Library app (gkgsiva/library) organizes books, and lets you match each book to a file in the S3 bucket later.
+A fork-only feature. It builds a library that mirrors a Hardcover account: the books on your lists and shelves, organized the way Hardcover shows them, with nothing added. You match each book to a file in the S3 bucket later, or download it.
 
 ## Using it
 
@@ -10,11 +10,13 @@ A fork-only feature. It builds a library from a Hardcover account the way the Li
 
 What the sync makes:
 
-- **One book per Hardcover book**, with its title, authors, series and number, year, page count, description and Hardcover ID. Until it is matched, the book has no file and shows as **Missing**.
-- **A collection for each list, shelf and series**, in Hardcover's order. Collection names take the Hardcover name. If you already have a collection with that name, the new one gets a suffix such as "(Hardcover)".
-- **BookOrbit series** for every Hardcover series, with the total number of books, so the Series pages show the gaps.
+- **One book per Hardcover book on your lists and shelves**, with its title, authors, series and number, year, page count, description and Hardcover ID. Until it has a file, the book shows as **To download**.
+- **A collection for each list and shelf**, in Hardcover's order. Collection names take the Hardcover name. If you already have a collection with that name, the new one gets a suffix such as "(Hardcover)".
+- **Series exactly as Hardcover has them.** A book's series are its Hardcover series (an omnibus is not counted as a volume), and a series another metadata source added is dropped. No series length is stored, so the Series pages do not show volumes that are not in the library as gaps.
 
-The books it brings in, by default the same as the Library app: every list, Want to read, followed series and the series of books you are reading or have read. "All other shelves" adds Read, Currently reading, Paused and Did not finish. Change these under **Settings** on the Hardcover page.
+Series are not collections and do not add books: a series shows only the books that are on your lists and shelves. Libraries made by earlier versions lose their series collections, and the books without a file that came only from a series, at the next sync. Books with a file always stay.
+
+The books it brings in: every list and Want to read. "All other shelves" adds Read, Currently reading, Paused and Did not finish. Change these under **Settings** on the Hardcover page.
 
 Nothing is ever written to Hardcover. Reading progress sync is a separate upstream feature (Settings, Hardcover).
 
@@ -63,23 +65,11 @@ Both are on for a new library and can be turned off under **Settings** on the Ha
 
 On an Eco dyno the app sleeps when nobody uses it, so these run while it is awake and catch up a couple of minutes after it wakes.
 
-## Series and Next to read
+## Next to read
 
-- **Series** lists every series of the library with one chip per book: filled when the book has a file, dashed when it is missing, with a tick when you marked it read on Hardcover. Tick **Only series with missing books** to see the gaps.
-- **Next to read** lists the books you are reading on Hardcover, then for each series you have read a book of the next book you have not finished, then your Want to read shelf. Books with a file come first in each group.
+**Next to read** lists the books you are reading on Hardcover, then for each series you have read a book of the next book of the library in that series you have not finished, then your Want to read shelf. Books with a file come first in each group.
 
 Reading statuses are read from Hardcover on every sync.
-
-## Series gaps: filling missing volumes of your BookOrbit series
-
-The **Series gaps** tab lists the BookOrbit series (the Series view) of the library's books, each linked to its Hardcover series. A series whose missing volumes are filled becomes one more series of the sync: each missing volume is added as a book without a file (To download, Get from IRC, Choose file), and the series gets its own collection in Hardcover order, like followed series.
-
-- **Automatic** (default): a series is linked when one of its books is a Hardcover book in a series of the same name, and it is filled when that Hardcover series has at most 60 books.
-- **Fill gaps**: for any other series, press Fill gaps, check the Hardcover series found by name (book count and author are shown) and pick it. The series is then filled whatever its length (up to 300 books).
-- **Fill** fills a linked series that Automatic leaves alone (a longer one). **Show only** links it but adds nothing. **Ignore** adds nothing and also drops a followed Hardcover series of that name from the library: its books without a file are removed at the sync; books with a file stay.
-- **Unlink** forgets a series you picked; the link is then worked out from the books again.
-
-Changes start a sync. New series and new books in a series show up at the next sync. A volume is not added again when a library book outside the Hardcover series already sits at that position. Nothing is written to Hardcover. The gap count on the upstream Series page is not changed by these settings.
 
 ## Ratings, genres and moods
 
@@ -89,9 +79,13 @@ Each book gets its Hardcover average rating (as a community rating), its top gen
 
 **Settings, Send reading status and progress to Hardcover** turns on BookOrbit's own Hardcover sync for this library: starting, finishing, progress and ratings of its books are sent to Hardcover. If Hardcover was not connected in **Settings, Hardcover** yet, it connects with this library's key and leaves your other libraries out. Turning it off here only leaves this library out.
 
+## Getting a book without a file
+
+A book without a file shows a **To download** panel at the top of its page, with **Get from IRC**, **Open in scurry** and **Match a bucket file** (which opens the Hardcover page). The same buttons are on each book in **Not matched**. When a button is missing because of a config var, the panel and the Not matched tab say which one: `SCURRY_URL` for scurry, `IRC_ENABLED` for IRC.
+
 ## Download from IRC
 
-A book in **Not matched** has a **Get from IRC** button, ported from the Library app. It searches the IRC book channel for the author and title (you can change the words), and lists the results that look like this book, best first, with the reasons and warnings (format, size, a sample or box set, a bot that is not online). **Download** asks the bot for that file, receives it over DCC, unpacks a zip holding one book, and adds it to the book as BookOrbit's own file (stored in S3 under BookOrbit's prefix, like an upload). The book then moves to **Matched**.
+A book without a file has a **Get from IRC** button, ported from the Library app. It searches the IRC book channel for the author and title (you can change the words), and lists the results that look like this book, best first, with the reasons and warnings (format, size, a sample or box set, a bot that is not online). **Download** asks the bot for that file, receives it over DCC, unpacks a zip holding one book, and adds it to the book as BookOrbit's own file (stored in S3 under BookOrbit's prefix, like an upload). The book then moves to **Matched**.
 
 When a search finds nothing it tries the surname with the title, then the title alone. Searches are spaced out so the search bot does not ignore us, and one job runs at a time over one connection, which closes after 5 idle minutes. Jobs live in memory: a restart forgets them, and you search again.
 
@@ -112,22 +106,22 @@ Settings (environment variables, all optional):
 
 ## Search MyAnonamouse in scurry
 
-When `SCURRY_URL` is set (for example `https://scurry.example.net` or `http://192.168.1.20:3000`), each book in **Not matched** gets an **Open in scurry** button. It opens [scurry](https://github.com/masonfox/scurry) in a new tab with the author and title already searched (`?q=author title`). If scurry asks you to log in, it keeps the search and returns to it.
+When `SCURRY_URL` is set (for example `https://scurry.example.net` or `http://192.168.1.20:3000`), each book without a file gets an **Open in scurry** button (on its page and in **Not matched**). It opens [scurry](https://github.com/masonfox/scurry) in a new tab with the author and title already searched (`?q=author title`). If scurry asks you to log in, it keeps the search and returns to it.
 
 Pick a result in scurry and it goes to qBittorrent as usual. Copy the finished file into the library's bucket folder (with rsync, for example) and **Match new bucket files** links it when the file name clearly fits the book; otherwise press **Match** on the book.
 
-Only your browser opens the link: BookOrbit never calls scurry, so scurry can stay on your home network or behind Tailscale. Keep it off the public internet, because scurry's `/api` routes do not ask for its password. Without `SCURRY_URL` the button is hidden.
+Only your browser opens the link: BookOrbit never calls scurry, so scurry can stay on your home network or behind Tailscale. Keep it off the public internet, because scurry's `/api` routes do not ask for its password. Without `SCURRY_URL` the button is hidden and a note says the config var is missing. On Heroku, set it under Settings, Config Vars (or `heroku config:set SCURRY_URL=...`).
 
 ## Sync again
 
-**Sync from Hardcover** brings in new books and refreshes every collection. A book without a file that left all your Hardcover lists, shelves and series is removed. A book with a file always stays. A list that was deleted on Hardcover takes its collection with it.
+**Sync from Hardcover** brings in new books and refreshes every collection. A book without a file that left all your Hardcover lists and shelves is removed. A book with a file always stays. A list that was deleted on Hardcover takes its collection with it.
 
 Syncs and matches run in the background, one of each per library at a time. If the dyno restarts, start them again: both skip the work that is already done.
 
 ## Where it lives
 
 - Server: `server/src/modules/hardcover-library/`. Bucket access goes through `CloudBucketLinkService` in the cloud storage module.
-- Tables (fork migrations, `server/src/db/cloud-schema/hardcover-library.ts`): `hcl_libraries` (account, API key, bucket folder, options), `hcl_shelves` and `hcl_shelf_books` (lists, shelves, series and their books in order), `hcl_books` (which BookOrbit book stands for which Hardcover book), `hcl_series_links` (each BookOrbit series' Hardcover series and its Series gaps mode).
+- Tables (fork migrations, `server/src/db/cloud-schema/hardcover-library.ts`): `hcl_libraries` (account, API key, bucket folder, options), `hcl_shelves` and `hcl_shelf_books` (lists and shelves and their books in order), `hcl_books` (which BookOrbit book stands for which Hardcover book). `hcl_series_links` is left from the removed Series gaps feature and is no longer read.
 - IRC: `server/src/modules/irc-download/` (connection, DCC, results and ranking), used through `HardcoverLibraryIrcService`.
 - Client: `client/src/features/hardcover-library/`.
 - Upstream seams are listed in `docs/UPSTREAM_SYNC.md`.

@@ -19,24 +19,21 @@ import {
 import { DEFAULT_HARDCOVER_LIBRARY_INCLUDE, type HardcoverLibraryInclude, type HardcoverLibraryJobStatus } from '@bookorbit/types'
 import { formatNumber } from '@/i18n/formatters'
 import HardcoverBucketFolderPicker from '../components/HardcoverBucketFolderPicker.vue'
+import HardcoverDownloadHint from '../components/HardcoverDownloadHint.vue'
 import HardcoverFolderCollectionModal from '../components/HardcoverFolderCollectionModal.vue'
 import HardcoverMatchedRow from '../components/HardcoverMatchedRow.vue'
 import HardcoverNextPanel from '../components/HardcoverNextPanel.vue'
-import HardcoverSeriesLinksPanel from '../components/HardcoverSeriesLinksPanel.vue'
-import HardcoverSeriesPanel from '../components/HardcoverSeriesPanel.vue'
 import HardcoverUnmatchedRow from '../components/HardcoverUnmatchedRow.vue'
 import { useHardcoverLibrary, type HardcoverBookTab } from '../composables/useHardcoverLibrary'
 import { useHardcoverStatusSync } from '../composables/useHardcoverNext'
 
-type Section = HardcoverBookTab | 'series' | 'gaps' | 'next'
+type Section = HardcoverBookTab | 'next'
 
 const JOB_TITLES: Record<string, string> = { sync: 'Hardcover sync', match: 'Matching', collection: 'Collection from folder' }
 
 const INCLUDE_LABELS: Record<keyof HardcoverLibraryInclude, string> = {
   lists: 'Lists',
   wantToRead: 'Want to read',
-  followedSeries: 'Followed series',
-  readSeries: 'Series you read',
   allShelves: 'All other shelves',
 }
 
@@ -170,14 +167,6 @@ function showMatched(): void {
   selectSection('matched')
 }
 
-function showSeries(): void {
-  selectSection('series')
-}
-
-function showGaps(): void {
-  selectSection('gaps')
-}
-
 function showNext(): void {
   selectSection('next')
 }
@@ -276,7 +265,7 @@ function nextPage(): void {
       Cloud storage is off on this server, so books can be imported from Hardcover but not matched to bucket files.
     </p>
 
-    <dl v-if="summary" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <dl v-if="summary" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
       <div class="rounded-lg border border-border bg-card px-3 py-2">
         <dt class="text-xs text-muted-foreground">Books</dt>
         <dd class="text-lg font-semibold text-foreground tabular-nums">{{ formatNumber(summary.bookCount) }}</dd>
@@ -288,10 +277,6 @@ function nextPage(): void {
       <div class="rounded-lg border border-border bg-card px-3 py-2">
         <dt class="text-xs text-muted-foreground">Lists and shelves</dt>
         <dd class="text-lg font-semibold text-foreground tabular-nums">{{ formatNumber(summary.listCount) }}</dd>
-      </div>
-      <div class="rounded-lg border border-border bg-card px-3 py-2">
-        <dt class="text-xs text-muted-foreground">Series</dt>
-        <dd class="text-lg font-semibold text-foreground tabular-nums">{{ formatNumber(summary.seriesCount) }}</dd>
       </div>
     </dl>
 
@@ -405,26 +390,6 @@ function nextPage(): void {
             type="button"
             role="tab"
             class="h-8 rounded-md px-3 text-sm font-medium"
-            :class="sectionClass('series')"
-            :aria-selected="section === 'series'"
-            @click="showSeries"
-          >
-            Series
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="h-8 rounded-md px-3 text-sm font-medium"
-            :class="sectionClass('gaps')"
-            :aria-selected="section === 'gaps'"
-            @click="showGaps"
-          >
-            Series gaps
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="h-8 rounded-md px-3 text-sm font-medium"
             :class="sectionClass('next')"
             :aria-selected="section === 'next'"
             @click="showNext"
@@ -443,13 +408,17 @@ function nextPage(): void {
           <Wand2 :size="14" aria-hidden="true" /> Match all clear matches
         </button>
       </div>
-      <HardcoverSeriesPanel v-if="section === 'series'" :library-id="libraryId" />
-      <HardcoverSeriesLinksPanel v-else-if="section === 'gaps'" :library-id="libraryId" />
-      <HardcoverNextPanel v-else-if="section === 'next'" :library-id="libraryId" />
+      <HardcoverNextPanel v-if="section === 'next'" :library-id="libraryId" />
       <template v-if="showsBooks">
         <p v-if="autoQueued !== null && matchRunning" class="border-b border-border px-4 py-2 text-xs text-muted-foreground">
           {{ formatNumber(autoQueued) }} books queued for matching.
         </p>
+        <HardcoverDownloadHint
+          v-if="summary && tab === 'unmatched'"
+          :irc-enabled="summary.ircEnabled"
+          :scurry-url="summary.scurryUrl"
+          class="border-b border-border px-4 py-2"
+        />
         <div class="border-b border-border px-4 py-2">
           <label class="relative block">
             <Search :size="14" class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
