@@ -20,6 +20,7 @@ const raw = {
     { position: 1, series: { id: 997, name: 'Mistborn', primary_books_count: 7 } },
     { position: 1, series: { id: 997, name: 'Mistborn', primary_books_count: 7 } },
     { position: 2.5, series: { id: 12, name: 'The Cosmere', primary_books_count: null } },
+    { position: 1, compilation: true, series: { id: 40, name: 'Mistborn Omnibus', primary_books_count: 2 } },
   ],
 };
 
@@ -30,8 +31,8 @@ describe('Hardcover library helpers', () => {
       title: 'The Final Empire',
       authors: ['Brandon Sanderson'],
       series: [
-        { id: 997, name: 'Mistborn', position: 1, count: 7 },
-        { id: 12, name: 'The Cosmere', position: 2.5, count: null },
+        { id: 997, name: 'Mistborn', position: 1 },
+        { id: 12, name: 'The Cosmere', position: 2.5 },
       ],
       pages: 541,
       releaseYear: 2006,
@@ -62,8 +63,8 @@ describe('Hardcover library helpers', () => {
       pageCount: 541,
       description: 'Ash falls.',
       seriesMemberships: [
-        { seriesName: 'Mistborn', seriesIndex: '1', expectedBookCount: 7 },
-        { seriesName: 'The Cosmere', seriesIndex: '2.5' },
+        { seriesName: 'Mistborn', seriesIndex: '1', expectedBookCount: null },
+        { seriesName: 'The Cosmere', seriesIndex: '2.5', expectedBookCount: null },
       ],
       genres: ['Fantasy', 'Epic Fantasy'],
       tags: ['adventurous', 'tense'],
@@ -72,6 +73,7 @@ describe('Hardcover library helpers', () => {
     const plain = metadataFor({ ...parseBook(raw)!, rating: null, genres: [], moods: [] });
     expect(plain).not.toHaveProperty('genres');
     expect(plain).not.toHaveProperty('communityRatings');
+    expect(metadataFor({ ...parseBook(raw)!, series: [] }).seriesMemberships).toEqual([]);
   });
 
   it('fingerprints the written details so a change on Hardcover is written again', () => {

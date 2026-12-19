@@ -9,7 +9,6 @@ const MAX_RETRIES = 3;
 const TIMEOUT_MS = 30_000;
 const PAGE = 500;
 const LIST_BATCH = 5;
-const SERIES_BATCH = 8;
 
 export const HC_STATUS = { WANT_TO_READ: 1, READING: 2, READ: 3, PAUSED: 4, DNF: 5 } as const;
 
@@ -17,8 +16,6 @@ export interface HcSeriesRef {
   id: number;
   name: string;
   position: number | null;
-  /** Books the series counts on Hardcover (whole-number positions). */
-  count: number | null;
 }
 
 export interface HcBook {
@@ -41,25 +38,12 @@ export interface HcList {
   name: string;
 }
 
-export interface HcSeries {
-  id: number;
-  name: string;
-  count: number | null;
-}
-
 const BOOK_FIELDS = `
   id title pages release_year description rating ratings_count cached_tags
   contributions { author { name } }
-  book_series { position series { id name primary_books_count } }`;
+  book_series { position compilation series { id name } }`;
 
 const ME_QUERY = `query HclMe { me { id username lists(order_by: {name: asc}) { id name } } }`;
-
-const SERIES_QUERY = `query HclSeries {
-  me {
-    follows { series { id name primary_books_count } }
-    user_books(where: {status_id: {_in: [2, 3]}}) { book { book_series { series { id name primary_books_count } } } }
-  }
-}`;
 
 const STATUS_BOOKS_QUERY = `query HclStatusBooks($statuses: [Int!], $limit: Int!, $offset: Int!) {
   me { user_books(where: {status_id: {_in: $statuses}}, order_by: {id: asc}, limit: $limit, offset: $offset) { status_id book {${BOOK_FIELDS} } } }
@@ -72,25 +56,6 @@ const USER_STATUSES_QUERY = `query HclStatuses($limit: Int!, $offset: Int!) {
 const LISTS_BOOKS_QUERY = `query HclListsBooks($ids: [Int!], $limit: Int!, $offset: Int!) {
   lists(where: {id: {_in: $ids}}) { id list_books(order_by: {position: asc}, limit: $limit, offset: $offset) { position book {${BOOK_FIELDS} } } }
 }`;
-
-const SERIES_BOOKS_QUERY = `query HclSeriesBooks($ids: [Int!]) {
-  series(where: {id: {_in: $ids}}) {
-    id name
-    book_series(
-      where: {position: {_is_null: false}, compilation: {_eq: false}, book: {canonical_id: {_is_null: true}}}
-      order_by: [{position: asc}, {book: {users_count: desc}}]
-    ) { position book {${BOOK_FIELDS} } }
-  }
-}`;
-
-const SERIES_SEARCH_QUERY = `query HclSeriesSearch($name: String!, $limit: Int!) {
-  series(where: {name: {_ilike: $name}}, order_by: {books_count: desc}, limit: $limit) {
-    id name primary_books_count
-    book_series(where: {position: {_is_null: false}}, order_by: {position: asc}, limit: 1) { book { contributions { author { name } } } }
-  }
-}`;
-
-const SERIES_INFO_QUERY = `query HclSeriesInfo($ids: [Int!]) { series(where: {id: {_in: $ids}}) { id name primary_books_count } }`;
 
 type Row = Record<string, unknown>;
 
@@ -113,7 +78,7 @@ function seriesRef(raw: unknown, position: unknown): HcSeriesRef | null {
   const id = asNum(series?.id);
   const name = asStr(series?.name);
   if (id === null || !name) return null;
-  return { id, name, position: asNum(position), count: asNum(series?.primary_books_count) };
+  return { id, name, position: asNum(position) };
 }
 
 const MAX_TAGS = 10;
@@ -141,6 +106,8 @@ export function parseBook(raw: unknown): HcBook | null {
   }
   const series: HcSeriesRef[] = [];
   for (const bs of asRows(row.book_series)) {
+    // Hardcover lists an omnibus under its series but does not show it as one of the series' books.
+    if (bs.compilation === true) continue;
     const ref = seriesRef(bs.series, bs.position);
     if (ref && !series.some((s) => s.id === ref.id)) series.push(ref);
   }
@@ -170,7 +137,7 @@ export function cleanToken(token: string): string {
   return /^bearer\s+/i.test(trimmed) ? trimmed.replace(/^bearer\s+/i, '').trim() : trimmed;
 }
 
-/** A small Hardcover GraphQL client for reading an account's lists, shelves and series. Read-only. */
+/** A small Hardcover GraphQL client for reading an account's lists and shelves. Read-only. */
 @Injectable()
 export class HardcoverLibraryApi {
   private readonly logger = new Logger(HardcoverLibraryApi.name);
@@ -229,25 +196,6 @@ export class HardcoverLibraryApi {
     return { username: asStr(me.username), lists };
   }
 
-  /** Series the account follows, and series of books it is reading or has read (not counting followed ones). */
-  async series(token: string): Promise<{ followed: HcSeries[]; read: HcSeries[] }> {
-    const me = meRow(await this.query(token, SERIES_QUERY));
-    const seen = new Set<number>();
-    const take = (raw: unknown, into: HcSeries[]) => {
-      const ref = seriesRef(raw, null);
-      if (ref && !seen.has(ref.id)) {
-        seen.add(ref.id);
-        into.push({ id: ref.id, name: ref.name, count: ref.count });
-      }
-    };
-    const followed: HcSeries[] = [];
-    const read: HcSeries[] = [];
-    for (const f of asRows(me.follows)) take(f.series, followed);
-    for (const ub of asRows(me.user_books)) for (const bs of asRows(asRow(ub.book)?.book_series)) take(bs.series, read);
-    const byName = (a: HcSeries, b: HcSeries) => a.name.localeCompare(b.name);
-    return { followed: followed.sort(byName), read: read.sort(byName) };
-  }
-
   /** Books on the given reading-status shelves, with the status of each. */
   async statusBooks(token: string, statuses: number[]): Promise<{ status: number; book: HcBook }[]> {
     const out: { status: number; book: HcBook }[] = [];
@@ -298,62 +246,6 @@ export class HardcoverLibraryApi {
           if (rows.length === PAGE) full.push(id);
         }
         pending = full;
-      }
-    }
-    return out;
-  }
-
-  /** The primary books of each series (whole-number positions, one book per position), in order. */
-  async seriesBooks(token: string, ids: number[]): Promise<Map<number, HcBook[]>> {
-    const out = new Map<number, HcBook[]>();
-    for (const batch of chunks(ids, SERIES_BATCH)) {
-      const data = await this.query(token, SERIES_BOOKS_QUERY, { ids: batch });
-      for (const series of asRows(data.series)) {
-        const id = asNum(series.id);
-        if (id === null) continue;
-        const books: HcBook[] = [];
-        const positions = new Set<number>();
-        for (const bs of asRows(series.book_series)) {
-          const position = asNum(bs.position);
-          if (position === null || !Number.isInteger(position) || positions.has(position)) continue;
-          const book = parseBook(bs.book);
-          if (!book) continue;
-          positions.add(position);
-          books.push(book);
-        }
-        out.set(id, books);
-      }
-    }
-    return out;
-  }
-
-  /** Hardcover series named like this (exact name first, then names containing it), with an author to tell them apart. */
-  async searchSeries(token: string, name: string): Promise<{ id: number; name: string; count: number | null; author: string | null }[]> {
-    const escaped = name.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-    const found = new Map<number, { id: number; name: string; count: number | null; author: string | null }>();
-    for (const pattern of [escaped, `%${escaped}%`]) {
-      const data = await this.query(token, SERIES_SEARCH_QUERY, { name: pattern, limit: 8 });
-      for (const row of asRows(data.series)) {
-        const id = asNum(row.id);
-        const seriesName = asStr(row.name);
-        if (id === null || !seriesName || found.has(id)) continue;
-        const firstBook = asRow(asRows(row.book_series)[0]?.book);
-        const author = asStr(asRow(asRows(firstBook?.contributions)[0]?.author)?.name);
-        found.set(id, { id, name: seriesName, count: asNum(row.primary_books_count), author });
-      }
-      if (found.size >= 3) break;
-    }
-    return [...found.values()].slice(0, 10);
-  }
-
-  async seriesInfo(token: string, ids: number[]): Promise<Map<number, HcSeries>> {
-    const out = new Map<number, HcSeries>();
-    for (const batch of chunks(ids, SERIES_BATCH)) {
-      const data = await this.query(token, SERIES_INFO_QUERY, { ids: batch });
-      for (const row of asRows(data.series)) {
-        const id = asNum(row.id);
-        const seriesName = asStr(row.name);
-        if (id !== null && seriesName) out.set(id, { id, name: seriesName, count: asNum(row.primary_books_count) });
       }
     }
     return out;

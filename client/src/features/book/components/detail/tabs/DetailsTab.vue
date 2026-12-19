@@ -70,6 +70,8 @@ import BookCoverArtwork from '@/features/book/components/BookCoverArtwork.vue'
 import BookCoverLightbox from '@/features/book/components/BookCoverLightbox.vue'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import OfflineKeepButton from '@/features/offline-reading/components/OfflineKeepButton.vue'
+import HardcoverGetBookPanel from '@/features/hardcover-library/components/HardcoverGetBookPanel.vue'
+import { useToDownload } from '@/features/hardcover-library/composables/useToDownload'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { api } from '@/lib/api'
@@ -155,6 +157,11 @@ const LinkBooksSheet = defineAsyncComponent(() => import('@/features/book/compon
 
 const props = defineProps<{ book: BookDetail & BookDetailReadAloudSyncDeferral }>()
 const emit = defineEmits<{ saved: [BookDetail]; moved: []; merged: [BookMergedEvent]; 'links-changed': []; refetch: [] }>()
+const toDownload = useToDownload(() => props.book)
+
+function handleHardcoverDownloaded(): void {
+  emit('refetch')
+}
 const { t } = useI18n()
 const router = useRouter()
 const { user } = useAuth()
@@ -1415,7 +1422,11 @@ watch(
 </script>
 
 <template>
-  <div v-if="book.status === 'missing'" class="mb-6 flex items-start gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3">
+  <HardcoverGetBookPanel :book="book" @downloaded="handleHardcoverDownloaded" />
+  <div
+    v-if="book.status === 'missing' && !toDownload"
+    class="mb-6 flex items-start gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3"
+  >
     <TriangleAlert class="size-4 text-amber-500 shrink-0 mt-0.5" />
     <div>
       <p class="text-sm font-medium text-amber-600 dark:text-amber-400">{{ t('book.detail.details.filesNotFound') }}</p>

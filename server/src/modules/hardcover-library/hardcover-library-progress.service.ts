@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import type { HardcoverNextBook, HardcoverSeriesPage } from '@bookorbit/types';
+import type { HardcoverNextBook } from '@bookorbit/types';
 
 import { HC_STATUS } from './hardcover-library.api';
 import { HardcoverLibraryRepository, type SeriesBookRow } from './hardcover-library.repository';
@@ -58,44 +58,13 @@ export function pickNext(seriesRows: SeriesBookRow[], statusRows: SeriesBookRow[
   return picked;
 }
 
-/** Reading progress of a Hardcover library: series with the books you have and miss, and what to read next. */
+/** What to read next in a Hardcover library. */
 @Injectable()
 export class HardcoverLibraryProgressService {
   constructor(private readonly repo: HardcoverLibraryRepository) {}
 
-  async series(libraryId: number, page: number, size: number, q: string | undefined, gapsOnly: boolean): Promise<HardcoverSeriesPage> {
-    const { shelves, total } = await this.repo.seriesPage(libraryId, page, size, q, gapsOnly);
-    const rows = await this.repo.seriesBooks(
-      libraryId,
-      shelves.map((s) => s.id),
-    );
-    return {
-      page,
-      size,
-      total,
-      items: shelves.map((shelf) => {
-        const own = rows.filter((r) => r.shelfId === shelf.id);
-        return {
-          shelfId: shelf.id,
-          name: shelf.name,
-          collectionId: shelf.collectionId,
-          owned: own.filter(hasFile).length,
-          read: own.filter((r) => r.hcStatus === HC_STATUS.READ).length,
-          books: own.map((r) => ({
-            hardcoverBookId: r.hardcoverBookId,
-            bookId: r.bookId,
-            title: r.title ?? `Hardcover book ${r.hardcoverBookId}`,
-            position: r.position,
-            hasFile: hasFile(r),
-            hardcoverStatus: r.hcStatus,
-          })),
-        };
-      }),
-    };
-  }
-
   async nextToRead(libraryId: number): Promise<HardcoverNextBook[]> {
-    const seriesRows = await this.repo.seriesBooks(libraryId, await this.repo.seriesShelfIds(libraryId));
+    const seriesRows = await this.repo.startedSeriesBooks(libraryId);
     const reading = await this.repo.booksWithStatus(libraryId, [HC_STATUS.READING], NEXT_LIMIT);
     const wanted = await this.repo.booksWithStatus(libraryId, [HC_STATUS.WANT_TO_READ], NEXT_LIMIT);
     return pickNext(seriesRows, [...reading, ...wanted]);
