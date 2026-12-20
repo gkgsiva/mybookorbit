@@ -9,6 +9,8 @@ const MAX_RETRIES = 3;
 const TIMEOUT_MS = 30_000;
 const PAGE = 500;
 const LIST_BATCH = 5;
+const SERIES_BATCH = 8;
+const BOOKS_BATCH = 100;
 
 export const HC_STATUS = { WANT_TO_READ: 1, READING: 2, READ: 3, PAUSED: 4, DNF: 5 } as const;
 
@@ -31,6 +33,11 @@ export interface HcBook {
   ratingsCount: number | null;
   genres: string[];
   moods: string[];
+}
+
+export interface HcSeries {
+  id: number;
+  name: string;
 }
 
 export interface HcList {
@@ -56,6 +63,20 @@ const USER_STATUSES_QUERY = `query HclStatuses($limit: Int!, $offset: Int!) {
 const LISTS_BOOKS_QUERY = `query HclListsBooks($ids: [Int!], $limit: Int!, $offset: Int!) {
   lists(where: {id: {_in: $ids}}) { id list_books(order_by: {position: asc}, limit: $limit, offset: $offset) { position book {${BOOK_FIELDS} } } }
 }`;
+
+const FOLLOWED_SERIES_QUERY = `query HclFollowedSeries { me { follows { series { id name } } } }`;
+
+const SERIES_BOOKS_QUERY = `query HclSeriesBooks($ids: [Int!]) {
+  series(where: {id: {_in: $ids}}) {
+    id
+    book_series(
+      where: {position: {_is_null: false}, compilation: {_eq: false}, book: {canonical_id: {_is_null: true}}}
+      order_by: [{position: asc}, {book: {users_count: desc}}]
+    ) { position book {${BOOK_FIELDS} } }
+  }
+}`;
+
+const BOOKS_QUERY = `query HclBooks($ids: [Int!]) { books(where: {id: {_in: $ids}}) {${BOOK_FIELDS} } }`;
 
 type Row = Record<string, unknown>;
 
@@ -137,7 +158,7 @@ export function cleanToken(token: string): string {
   return /^bearer\s+/i.test(trimmed) ? trimmed.replace(/^bearer\s+/i, '').trim() : trimmed;
 }
 
-/** A small Hardcover GraphQL client for reading an account's lists and shelves. Read-only. */
+/** A small Hardcover GraphQL client for reading an account's lists, shelves and followed series. Read-only. */
 @Injectable()
 export class HardcoverLibraryApi {
   private readonly logger = new Logger(HardcoverLibraryApi.name);
@@ -246,6 +267,54 @@ export class HardcoverLibraryApi {
           if (rows.length === PAGE) full.push(id);
         }
         pending = full;
+      }
+    }
+    return out;
+  }
+
+  /** Series the account follows in the series tracker, by name. */
+  async followedSeries(token: string): Promise<HcSeries[]> {
+    const me = meRow(await this.query(token, FOLLOWED_SERIES_QUERY));
+    const out: HcSeries[] = [];
+    for (const follow of asRows(me.follows)) {
+      const ref = seriesRef(follow.series, null);
+      if (ref && !out.some((s) => s.id === ref.id)) out.push({ id: ref.id, name: ref.name });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** The primary books of each series (whole-number positions, one book per position), in order. */
+  async seriesBooks(token: string, ids: number[]): Promise<Map<number, HcBook[]>> {
+    const out = new Map<number, HcBook[]>();
+    for (const batch of chunks(ids, SERIES_BATCH)) {
+      const data = await this.query(token, SERIES_BOOKS_QUERY, { ids: batch });
+      for (const series of asRows(data.series)) {
+        const id = asNum(series.id);
+        if (id === null) continue;
+        const books: HcBook[] = [];
+        const positions = new Set<number>();
+        for (const bs of asRows(series.book_series)) {
+          const position = asNum(bs.position);
+          if (position === null || !Number.isInteger(position) || positions.has(position)) continue;
+          const book = parseBook(bs.book);
+          if (!book || books.some((b) => b.id === book.id)) continue;
+          positions.add(position);
+          books.push(book);
+        }
+        out.set(id, books);
+      }
+    }
+    return out;
+  }
+
+  /** Books by Hardcover id. Ids Hardcover no longer has are left out. */
+  async books(token: string, ids: number[]): Promise<HcBook[]> {
+    const out: HcBook[] = [];
+    for (const batch of chunks(ids, BOOKS_BATCH)) {
+      const data = await this.query(token, BOOKS_QUERY, { ids: batch });
+      for (const raw of asRows(data.books)) {
+        const book = parseBook(raw);
+        if (book) out.push(book);
       }
     }
     return out;

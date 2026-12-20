@@ -20,7 +20,7 @@ import { HC_STATUS } from './hardcover-library.api';
 type Db = NodePgDatabase<typeof schema>;
 
 export interface ShelfInput {
-  kind: 'list' | 'status';
+  kind: 'list' | 'status' | 'series';
   hardcoverId: number;
   name: string;
   position: number;
@@ -252,6 +252,14 @@ export class HardcoverLibraryRepository {
 
   async setShelfCollection(shelfId: number, collectionId: number): Promise<void> {
     await this.db.update(hardcoverShelves).set({ collectionId }).where(eq(hardcoverShelves.id, shelfId));
+  }
+
+  /** Deletes the collection a shelf has, so a series with none of its books in the library shows no empty collection. */
+  async dropShelfCollection(shelfId: number, collectionId: number): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.update(hardcoverShelves).set({ collectionId: null }).where(eq(hardcoverShelves.id, shelfId));
+      await tx.delete(collections).where(eq(collections.id, collectionId));
+    });
   }
 
   async collectionExists(collectionId: number): Promise<boolean> {

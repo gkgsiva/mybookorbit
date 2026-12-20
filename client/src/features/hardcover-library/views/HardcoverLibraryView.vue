@@ -35,6 +35,7 @@ const INCLUDE_LABELS: Record<keyof HardcoverLibraryInclude, string> = {
   lists: 'Lists',
   wantToRead: 'Want to read',
   allShelves: 'All other shelves',
+  followedSeries: 'Followed series',
 }
 
 const route = useRoute()

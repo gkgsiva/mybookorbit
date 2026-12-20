@@ -9,6 +9,16 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
   repository: 'https://github.com/gkgsiva/mybookorbit',
   releases: [
     {
+      version: '0.13.0',
+      date: '2026-12-20',
+      title: 'Followed Hardcover series as collections',
+      pulls: [],
+      changes: [
+        'Each series you follow on Hardcover becomes a collection in series order, and every book of it is in the library: volumes you do not have yet are added as To download. Turn it off with Followed series under Settings on the Hardcover page.',
+        'Every book linked to Hardcover now takes its series from Hardcover at each sync, also books that are on none of your lists or shelves (for example ones matched to a bucket file earlier). Series another metadata source added are replaced.',
+      ],
+    },
+    {
       version: '0.12.0',
       date: '2026-12-19',
       title: 'Hardcover libraries mirror Hardcover',
