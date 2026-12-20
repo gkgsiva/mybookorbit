@@ -15,6 +15,7 @@ const INCLUDE_OPTIONS: { key: keyof HardcoverLibraryInclude; label: string; hint
   { key: 'lists', label: 'Lists', hint: 'Every list on your account, each as a collection' },
   { key: 'wantToRead', label: 'Want to read', hint: 'Your Want to read shelf' },
   { key: 'allShelves', label: 'All other shelves', hint: 'Every book you marked Read, Currently reading, Paused or Did not finish' },
+  { key: 'followedSeries', label: 'Followed series', hint: 'Every book of each series you follow, each series as a collection' },
 ]
 
 const form = reactive({ name: 'Hardcover', apiToken: '', bucketPrefix: '' })

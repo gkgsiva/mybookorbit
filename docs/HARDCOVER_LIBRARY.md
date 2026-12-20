@@ -1,6 +1,6 @@
 # Create from Hardcover
 
-A fork-only feature. It builds a library that mirrors a Hardcover account: the books on your lists and shelves, organized the way Hardcover shows them, with nothing added. You match each book to a file in the S3 bucket later, or download it.
+A fork-only feature. It builds a library that mirrors a Hardcover account: the books on your lists, shelves and followed series, organized the way Hardcover shows them. You match each book to a file in the S3 bucket later, or download it.
 
 ## Using it
 
@@ -10,13 +10,15 @@ A fork-only feature. It builds a library that mirrors a Hardcover account: the b
 
 What the sync makes:
 
-- **One book per Hardcover book on your lists and shelves**, with its title, authors, series and number, year, page count, description and Hardcover ID. Until it has a file, the book shows as **To download**.
+- **One book per Hardcover book on your lists, shelves and followed series**, with its title, authors, series and number, year, page count, description and Hardcover ID. Until it has a file, the book shows as **To download**.
 - **A collection for each list and shelf**, in Hardcover's order. Collection names take the Hardcover name. If you already have a collection with that name, the new one gets a suffix such as "(Hardcover)".
-- **Series exactly as Hardcover has them.** A book's series are its Hardcover series (an omnibus is not counted as a volume), and a series another metadata source added is dropped. No series length is stored, so the Series pages do not show volumes that are not in the library as gaps.
+- **Series exactly as Hardcover has them.** A book's series are its Hardcover series (an omnibus is not counted as a volume), and a series another metadata source added is dropped. No series length is stored, and each sync clears any length left on a series whose books are all in Hardcover libraries, so the Series pages do not show volumes that are not in the library as gaps.
 
-Series are not collections and do not add books: a series shows only the books that are on your lists and shelves. Libraries made by earlier versions lose their series collections, and the books without a file that came only from a series, at the next sync. Books with a file always stay.
+- **A collection for each series you follow** (Followed series, on by default), with every numbered book of the series in series order. Volumes you do not have yet are added as To download books. Unfollow a series on Hardcover and its collection, and its books without a file that are on no list or shelf, go at the next sync.
 
-The books it brings in: every list and Want to read. "All other shelves" adds Read, Currently reading, Paused and Did not finish. Change these under **Settings** on the Hardcover page.
+Every book linked to Hardcover takes its details and series from Hardcover at each sync, including books on none of your lists or shelves (such as ones matched to a bucket file earlier). Books without a file that are on no list or shelf are removed at the next sync. Books with a file always stay.
+
+The books it brings in: every list and Want to read. "All other shelves" adds Read, Currently reading, Paused and Did not finish. Change these, and Followed series, under **Settings** on the Hardcover page.
 
 Nothing is ever written to Hardcover. Reading progress sync is a separate upstream feature (Settings, Hardcover).
 
@@ -121,7 +123,7 @@ Syncs and matches run in the background, one of each per library at a time. If t
 ## Where it lives
 
 - Server: `server/src/modules/hardcover-library/`. Bucket access goes through `CloudBucketLinkService` in the cloud storage module.
-- Tables (fork migrations, `server/src/db/cloud-schema/hardcover-library.ts`): `hcl_libraries` (account, API key, bucket folder, options), `hcl_shelves` and `hcl_shelf_books` (lists and shelves and their books in order), `hcl_books` (which BookOrbit book stands for which Hardcover book). `hcl_series_links` is left from the removed Series gaps feature and is no longer read.
+- Tables (fork migrations, `server/src/db/cloud-schema/hardcover-library.ts`): `hcl_libraries` (account, API key, bucket folder, options), `hcl_shelves` and `hcl_shelf_books` (lists, shelves and followed series and their books in order), `hcl_books` (which BookOrbit book stands for which Hardcover book). `hcl_series_links` is left from the removed Series gaps feature and is no longer read.
 - IRC: `server/src/modules/irc-download/` (connection, DCC, results and ranking), used through `HardcoverLibraryIrcService`.
 - Client: `client/src/features/hardcover-library/`.
 - Upstream seams are listed in `docs/UPSTREAM_SYNC.md`.

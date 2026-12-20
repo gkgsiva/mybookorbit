@@ -31,6 +31,7 @@ export class HardcoverLibraryIncludeDto implements Partial<HardcoverLibraryInclu
   @IsOptional() @IsBoolean() lists?: boolean;
   @IsOptional() @IsBoolean() wantToRead?: boolean;
   @IsOptional() @IsBoolean() allShelves?: boolean;
+  @IsOptional() @IsBoolean() followedSeries?: boolean;
 }
 
 export class CreateHardcoverLibraryDto implements CreateHardcoverLibraryPayload {

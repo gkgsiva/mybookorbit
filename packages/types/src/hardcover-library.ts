@@ -7,12 +7,15 @@ export interface HardcoverLibraryInclude {
   wantToRead: boolean;
   /** Every book on the Read, Currently reading, Paused and Did not finish shelves. */
   allShelves: boolean;
+  /** Every book of each series the account follows, each series as a collection. */
+  followedSeries: boolean;
 }
 
 export const DEFAULT_HARDCOVER_LIBRARY_INCLUDE: HardcoverLibraryInclude = {
   lists: true,
   wantToRead: true,
   allShelves: false,
+  followedSeries: true,
 };
 
 export interface CreateHardcoverLibraryPayload {

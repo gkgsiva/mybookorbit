@@ -29,6 +29,7 @@ interface ShelfData extends ShelfInput {
 export interface HardcoverSnapshot {
   username: string | null;
   shelves: ShelfData[];
+  /** Books the library holds, added without a file when they are not in it yet. */
   books: Map<number, HcBook>;
 }
 
@@ -94,20 +95,24 @@ export function detailsHashOf(dto: UpdateBookMetadataDto): string {
   return createHash('sha256').update(JSON.stringify(dto)).digest('hex');
 }
 
+const KIND_LABELS: Record<ShelfInput['kind'], string> = { list: 'list', status: 'shelf', series: 'series' };
+
 /** Names to try for a shelf's collection, so one of the user's own collections is never taken over. */
 export function collectionNames(shelf: ShelfInput): string[] {
-  const kind = shelf.kind === 'list' ? 'list' : 'shelf';
+  const kind = KIND_LABELS[shelf.kind];
   const names = [shelf.name, `${shelf.name} (Hardcover)`, `${shelf.name} (Hardcover ${kind})`];
   for (let n = 2; n <= 20; n++) names.push(`${shelf.name} (Hardcover ${kind} ${n})`);
   return names;
 }
 
-const COLLECTION_ICONS: Record<ShelfInput['kind'], string> = { list: 'ListChecks', status: 'Bookmark' };
+const COLLECTION_ICONS: Record<ShelfInput['kind'], string> = { list: 'ListChecks', status: 'Bookmark', series: 'Library' };
 
 /**
  * Builds and refreshes a Hardcover library as a mirror of the account: every book of the chosen
  * lists and shelves becomes a BookOrbit book (with no file until it is matched), and every list and
- * shelf a collection in Hardcover's order. Reads from Hardcover only.
+ * shelf a collection in Hardcover's order. A followed series adds all its books and becomes a
+ * collection too. Every linked book gets its details, series included, from Hardcover.
+ * Reads from Hardcover only.
  */
 @Injectable()
 export class HardcoverLibrarySyncService {
@@ -155,6 +160,19 @@ export class HardcoverLibrarySyncService {
       );
     }
 
+    if (include.followedSeries) {
+      job?.message('Reading the series you follow on Hardcover');
+      const followed = await this.api.followedSeries(token);
+      const booksOf = await this.api.seriesBooks(
+        token,
+        followed.map((s) => s.id),
+      );
+      followed.forEach((series, i) => {
+        const list = booksOf.get(series.id) ?? [];
+        shelves.push({ kind: 'series', hardcoverId: series.id, name: series.name, position: i, bookIds: remember(list) });
+      });
+    }
+
     return { username: me.username, shelves, books };
   }
 
@@ -171,9 +189,11 @@ export class HardcoverLibrarySyncService {
       await this.repo.updateLibrary(libraryId, { hardcoverUsername: snap.username });
 
       const states = new Map((await this.repo.bookStates(libraryId)).map((s) => [s.hardcoverBookId, s]));
-      const details = new Map([...snap.books.values()].map((book) => [book.id, metadataFor(book)]));
+      const linked = await this.linkedBooks(library.apiToken, snap, [...states.keys()], job);
+      const wanted = [...snap.books.values(), ...linked];
+      const details = new Map(wanted.map((book) => [book.id, metadataFor(book)]));
       const hashes = new Map([...details].map(([id, dto]) => [id, detailsHashOf(dto)]));
-      const todo = [...snap.books.values()].filter((book) => {
+      const todo = wanted.filter((book) => {
         const state = states.get(book.id);
         return !state?.detailsApplied || state.detailsHash !== hashes.get(book.id);
       });
@@ -226,25 +246,30 @@ export class HardcoverLibrarySyncService {
         const row = shelfRows.find((r) => r.kind === shelf.kind && r.hardcoverId === shelf.hardcoverId);
         if (!row) continue;
         await this.repo.replaceShelfBooks(row.id, shelf.bookIds);
+        const inLibrary = shelf.bookIds.map((id) => bookIdOf.get(id)).filter((id): id is number => id !== undefined);
         let collectionId = row.collectionId;
+        if (shelf.kind === 'series' && inLibrary.length === 0) {
+          // Hardcover has a followed series with no numbered books yet.
+          if (collectionId !== null) await this.repo.dropShelfCollection(row.id, collectionId);
+          continue;
+        }
         if (collectionId === null || !(await this.repo.collectionExists(collectionId))) {
           collectionId = await this.repo.createCollection(
             library.userId,
             collectionNames(shelf),
             COLLECTION_ICONS[shelf.kind],
-            `${HARDCOVER_COLLECTION_DESCRIPTION_PREFIX}${shelf.kind === 'list' ? 'list' : 'shelf'}). Refreshed on every Hardcover sync.`,
+            `${HARDCOVER_COLLECTION_DESCRIPTION_PREFIX}${KIND_LABELS[shelf.kind]}). Refreshed on every Hardcover sync.`,
           );
           await this.repo.setShelfCollection(row.id, collectionId);
         }
-        await this.repo.replaceCollectionBooks(
-          collectionId,
-          shelf.bookIds.map((id) => bookIdOf.get(id)).filter((id): id is number => id !== undefined),
-        );
+        await this.repo.replaceCollectionBooks(collectionId, inLibrary);
       }
+
+      const seriesCleared = await this.repo.clearSeriesLengths(libraryId);
 
       await this.repo.updateLibrary(libraryId, { lastSyncedAt: new Date(), lastSyncError: null });
       this.logger.log(
-        `[${event}] [end] libraryId=${libraryId} durationMs=${Date.now() - startedAt} hardcoverBooks=${snap.books.size} createdCount=${created} updatedCount=${updated} failedCount=${failed} removedCount=${removed} shelfCount=${snap.shelves.length} - Hardcover library sync completed`,
+        `[${event}] [end] libraryId=${libraryId} durationMs=${Date.now() - startedAt} hardcoverBooks=${snap.books.size} createdCount=${created} updatedCount=${updated} failedCount=${failed} removedCount=${removed} shelfCount=${snap.shelves.length} seriesLengthsCleared=${seriesCleared} - Hardcover library sync completed`,
       );
       return { created, updated, failed, removed, shelves: snap.shelves.length };
     } catch (err) {
@@ -255,5 +280,16 @@ export class HardcoverLibrarySyncService {
       );
       throw err;
     }
+  }
+
+  /**
+   * Books already in the library that are on no chosen list, shelf or followed series (such as ones
+   * matched to a bucket file earlier), read from Hardcover so their details and series stay Hardcover's.
+   */
+  private async linkedBooks(token: string, snap: HardcoverSnapshot, linkedIds: number[], job: JobHandle): Promise<HcBook[]> {
+    const rest = linkedIds.filter((id) => !snap.books.has(id));
+    if (rest.length === 0) return [];
+    job.message(`Reading ${rest.length} more of your books from Hardcover`);
+    return this.api.books(token, rest);
   }
 }
