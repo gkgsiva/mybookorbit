@@ -14,7 +14,17 @@ import {
   type NewHardcoverLibraryRow,
 } from '../../db/cloud-schema';
 import * as schema from '../../db/schema';
-import { bookFiles, bookMetadata, books, collectionBooks, collections, libraries, libraryFolders } from '../../db/schema';
+import {
+  bookFiles,
+  bookMetadata,
+  books,
+  bookSeries,
+  bookSeriesMemberships,
+  collectionBooks,
+  collections,
+  libraries,
+  libraryFolders,
+} from '../../db/schema';
 import { HC_STATUS } from './hardcover-library.api';
 
 type Db = NodePgDatabase<typeof schema>;
@@ -252,6 +262,27 @@ export class HardcoverLibraryRepository {
 
   async setShelfCollection(shelfId: number, collectionId: number): Promise<void> {
     await this.db.update(hardcoverShelves).set({ collectionId }).where(eq(hardcoverShelves.id, shelfId));
+  }
+
+  /**
+   * Clears the series length of every book series of the library whose books are all in Hardcover
+   * libraries, so series pages do not show volumes that are not in the library as gaps. A series
+   * that also has books elsewhere keeps its length. Returns how many series changed.
+   */
+  async clearSeriesLengths(libraryId: number): Promise<number> {
+    const rows = await this.db
+      .update(bookSeries)
+      .set({ expectedBookCount: null, expectedBookCountSource: null, expectedBookCountUpdatedAt: new Date() })
+      .where(
+        and(
+          sql`${bookSeries.expectedBookCount} is not null`,
+          eq(bookSeries.kind, 'books'),
+          sql`exists (select 1 from ${bookSeriesMemberships} m join ${books} b on b.id = m.book_id where m.series_id = "book_series"."id" and b.library_id = ${libraryId})`,
+          sql`not exists (select 1 from ${bookSeriesMemberships} m join ${books} b on b.id = m.book_id where m.series_id = "book_series"."id" and b.library_id not in (select ${hardcoverLibraries.libraryId} from ${hardcoverLibraries}))`,
+        ),
+      )
+      .returning({ id: bookSeries.id });
+    return rows.length;
   }
 
   /** Deletes the collection a shelf has, so a series with none of its books in the library shows no empty collection. */

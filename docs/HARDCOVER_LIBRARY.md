@@ -12,7 +12,7 @@ What the sync makes:
 
 - **One book per Hardcover book on your lists, shelves and followed series**, with its title, authors, series and number, year, page count, description and Hardcover ID. Until it has a file, the book shows as **To download**.
 - **A collection for each list and shelf**, in Hardcover's order. Collection names take the Hardcover name. If you already have a collection with that name, the new one gets a suffix such as "(Hardcover)".
-- **Series exactly as Hardcover has them.** A book's series are its Hardcover series (an omnibus is not counted as a volume), and a series another metadata source added is dropped. No series length is stored, so the Series pages do not show volumes that are not in the library as gaps.
+- **Series exactly as Hardcover has them.** A book's series are its Hardcover series (an omnibus is not counted as a volume), and a series another metadata source added is dropped. No series length is stored, and each sync clears any length left on a series whose books are all in Hardcover libraries, so the Series pages do not show volumes that are not in the library as gaps.
 
 - **A collection for each series you follow** (Followed series, on by default), with every numbered book of the series in series order. Volumes you do not have yet are added as To download books. Unfollow a series on Hardcover and its collection, and its books without a file that are on no list or shelf, go at the next sync.
 

@@ -265,9 +265,11 @@ export class HardcoverLibrarySyncService {
         await this.repo.replaceCollectionBooks(collectionId, inLibrary);
       }
 
+      const seriesCleared = await this.repo.clearSeriesLengths(libraryId);
+
       await this.repo.updateLibrary(libraryId, { lastSyncedAt: new Date(), lastSyncError: null });
       this.logger.log(
-        `[${event}] [end] libraryId=${libraryId} durationMs=${Date.now() - startedAt} hardcoverBooks=${snap.books.size} createdCount=${created} updatedCount=${updated} failedCount=${failed} removedCount=${removed} shelfCount=${snap.shelves.length} - Hardcover library sync completed`,
+        `[${event}] [end] libraryId=${libraryId} durationMs=${Date.now() - startedAt} hardcoverBooks=${snap.books.size} createdCount=${created} updatedCount=${updated} failedCount=${failed} removedCount=${removed} shelfCount=${snap.shelves.length} seriesLengthsCleared=${seriesCleared} - Hardcover library sync completed`,
       );
       return { created, updated, failed, removed, shelves: snap.shelves.length };
     } catch (err) {

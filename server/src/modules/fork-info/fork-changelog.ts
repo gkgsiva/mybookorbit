@@ -16,6 +16,7 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
       changes: [
         'Each series you follow on Hardcover becomes a collection in series order, and every book of it is in the library: volumes you do not have yet are added as To download. Turn it off with Followed series under Settings on the Hardcover page.',
         'Every book linked to Hardcover now takes its series from Hardcover at each sync, also books that are on none of your lists or shelves (for example ones matched to a bucket file earlier). Series another metadata source added are replaced.',
+        'Each sync clears the series length of the series whose books are all in Hardcover libraries, so the series counts left by earlier versions stop showing missing volumes. A series that also has books in another library keeps its length.',
       ],
     },
     {
