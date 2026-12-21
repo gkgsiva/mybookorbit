@@ -94,3 +94,16 @@ Milestone 4 adds metadata-only records that belong to a library but have no `lib
 The availability service distinguishes attached files, physical locations, readable/deliverable files, file-modifiable books, and metadata access. Missing-file reconciliation and scanner status updates exclude metadata-only books with no folder path. Metadata refresh, metadata editing, cover retrieval, collections, and library listing remain available.
 
 File-dependent metadata-from-file, write-and-rename, and delivery paths reject metadata-only books gracefully.
+
+## File attachment adoption
+
+Milestone 5 extends the existing book file upload workflow so a metadata-only book can receive an EPUB, PDF, audiobook, or comic file without creating a second book.
+
+- Existing upload sessions with `target.kind = existing_book` reuse `UploadService.addFileToBook`.
+- Metadata-only books are detected by null `library_folder_id` and `folder_path` values.
+- The upload is validated, staged, hashed, moved through `UploadStorageService`, and recorded in `book_files`.
+- Finalization adopts the existing book location, promotes the primary file using existing format priority rules, and sets the book status back to `present`.
+- Library-wide file hashes prevent attaching the same file to multiple books.
+- The existing Files tab and Add File modal provide the frontend attachment workflow.
+
+The custom logic remains isolated in `UploadService.addFileToBook` and uses the existing upload session, storage, file repository, primary-file, and lock infrastructure. No new database migration is required.

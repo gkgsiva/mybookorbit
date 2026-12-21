@@ -74,6 +74,17 @@ Assumptions:
 
 After upstream updates, rerun collection migration replay, metadata-only creation/deduplication tests, scanner missing-resource tests, file download regressions, and the migration replay suite.
 
+## File attachment adoption
+
+Milestone 5 reuses the existing upload-session and book-file paths. Custom integration points:
+
+- `server/src/modules/upload/upload.service.ts` adds metadata-only adoption to `addFileToBook`.
+- `server/src/modules/upload/upload-session.service.ts` continues to own staged upload lifecycle and idempotency.
+- `server/src/modules/upload/book-file-upload.controller.ts` exposes attachment on the existing book route.
+- `client/src/features/book/components/detail/tabs/FilesTab.vue` and `AddBookFileModal.vue` expose attachment to authorized users.
+
+No custom migration or upload table is added. Recovery still relies on existing staged uploads, file locking, hash duplicate checks, orphan-safe cleanup, and scanner reconciliation. Risks are concentrated in upstream changes to upload-session status, book location fields, `book_files`, primary-file selection, or the Files tab integration.
+
 ## Recovery
 
 Stop deployment if migration replay or compatibility tests fail.
