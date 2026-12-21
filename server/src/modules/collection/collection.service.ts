@@ -198,6 +198,14 @@ export class CollectionService {
     if (type === 'series' && dto.seriesId == null) {
       throw new BadRequestException('seriesId is required for series collections');
     }
+    if (type === 'author') {
+      const [author] = await this.collectionRepo.findAuthorById(dto.authorId!);
+      if (!author) throw new NotFoundException('Author not found');
+    }
+    if (type === 'series') {
+      const [series] = await this.collectionRepo.findSeriesById(dto.seriesId!);
+      if (!series) throw new NotFoundException('Series not found');
+    }
     try {
       const [inserted] = await this.collectionRepo.insertWithHierarchy(
         {
@@ -397,6 +405,20 @@ export class CollectionService {
       );
       throw error;
     }
+  }
+
+  async getSourceBookIds(id: number, user: RequestUser): Promise<number[]> {
+    const collection = await this.getReadableCollectionOrThrow(id, user);
+    if (collection.libraryId == null) return [];
+    if (collection.type === 'author' && collection.authorId != null) {
+      const rows = await this.collectionRepo.findAuthorBookIds(collection.authorId, collection.libraryId);
+      return rows.map((row) => row.bookId);
+    }
+    if (collection.type === 'series' && collection.seriesId != null) {
+      const rows = await this.collectionRepo.findSeriesBookIds(collection.seriesId, collection.libraryId);
+      return rows.map((row) => row.bookId);
+    }
+    return [];
   }
 
   async getBooks(id: number, user: RequestUser, page: number, size: number, collapseSeries?: boolean, q?: string): Promise<BooksPage> {

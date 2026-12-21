@@ -5,7 +5,18 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DB } from '../../db';
 import { workCountSql } from '../../db/book-work-key';
 import * as schema from '../../db/schema';
-import { bookLinks, bookMetadata, books, collectionBooks, collectionHierarchy, collections } from '../../db/schema';
+import {
+  authors,
+  bookAuthors,
+  bookLinks,
+  bookMetadata,
+  books,
+  collectionBooks,
+  collectionHierarchy,
+  collections,
+  bookSeries,
+  bookSeriesMemberships,
+} from '../../db/schema';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -150,6 +161,31 @@ export class CollectionRepository {
 
   findHierarchyByCollectionId(collectionId: number) {
     return this.db.select().from(collectionHierarchy).where(eq(collectionHierarchy.collectionId, collectionId)).limit(1);
+  }
+
+  findAuthorById(authorId: number) {
+    return this.db.select({ id: authors.id }).from(authors).where(eq(authors.id, authorId)).limit(1);
+  }
+
+  findSeriesById(seriesId: number) {
+    return this.db.select({ id: bookSeries.id }).from(bookSeries).where(eq(bookSeries.id, seriesId)).limit(1);
+  }
+
+  findAuthorBookIds(authorId: number, libraryId: number) {
+    return this.db
+      .selectDistinct({ bookId: books.id })
+      .from(bookAuthors)
+      .innerJoin(books, eq(books.id, bookAuthors.bookId))
+      .where(and(eq(bookAuthors.authorId, authorId), eq(books.libraryId, libraryId), ne(books.status, 'processing')));
+  }
+
+  findSeriesBookIds(seriesId: number, libraryId: number) {
+    return this.db
+      .select({ bookId: books.id })
+      .from(bookSeriesMemberships)
+      .innerJoin(books, eq(books.id, bookSeriesMemberships.bookId))
+      .where(and(eq(bookSeriesMemberships.seriesId, seriesId), eq(books.libraryId, libraryId), ne(books.status, 'processing')))
+      .orderBy(bookSeriesMemberships.seriesIndex, books.id);
   }
 
   findIncompatibleMembershipBookIds(collectionId: number, libraryId: number) {

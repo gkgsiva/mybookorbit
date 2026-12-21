@@ -173,6 +173,11 @@ export class CollectionController {
     return this.collectionService.removeBooks(id, dto, user);
   }
 
+  @Get(':id/source-books')
+  getSourceBooks(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    return this.collectionService.getSourceBookIds(id, user);
+  }
+
   @Get(':id/books')
   getBooks(
     @Param('id', ParseIntPipe) id: number,

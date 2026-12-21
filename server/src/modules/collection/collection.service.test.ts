@@ -69,6 +69,10 @@ function makeService() {
     findMembershipLibraryIds: vi.fn(),
     assignLibrary: vi.fn(),
     findBookLibraryIds: vi.fn().mockImplementation((bookIds: number[]) => Promise.resolve(bookIds.map((id) => ({ id, libraryId: 100 })))),
+    findAuthorById: vi.fn(),
+    findSeriesById: vi.fn(),
+    findAuthorBookIds: vi.fn(),
+    findSeriesBookIds: vi.fn(),
   };
 
   const libraryService = {
@@ -342,6 +346,50 @@ describe('CollectionService', () => {
       const result = await service.findOne(10, makeUser());
 
       expect(result).toEqual(expect.objectContaining({ coverAspectRatio: '2/3' }));
+    });
+  });
+
+  describe('typed collections', () => {
+    it('creates an author-linked collection without enabling following', async () => {
+      const { service, collectionRepo } = makeService();
+      collectionRepo.findAuthorById.mockResolvedValue([{ id: 41 }]);
+      collectionRepo.insertWithHierarchy.mockResolvedValue([makeCollection({ type: 'author', authorId: 41 })]);
+      collectionRepo.findByIdForViewer.mockResolvedValue([makeCollection({ type: 'author', authorId: 41 })]);
+
+      const result = await service.create({ name: 'Le Guin', icon: 'User', libraryId: 100, type: 'author', authorId: 41 }, makeUser());
+
+      expect(collectionRepo.insertWithHierarchy).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Le Guin' }),
+        expect.objectContaining({
+          libraryId: 100,
+          type: 'author',
+          authorId: 41,
+          followingEnabled: false,
+          autoAddEnabled: false,
+        }),
+      );
+      expect(result).toEqual(expect.objectContaining({ type: 'author', followingEnabled: false }));
+    });
+
+    it('creates a series-linked collection without enabling following', async () => {
+      const { service, collectionRepo } = makeService();
+      collectionRepo.findSeriesById.mockResolvedValue([{ id: 73 }]);
+      collectionRepo.insertWithHierarchy.mockResolvedValue([makeCollection({ type: 'series', seriesId: 73 })]);
+      collectionRepo.findByIdForViewer.mockResolvedValue([makeCollection({ type: 'series', seriesId: 73 })]);
+
+      const result = await service.create({ name: 'Stormlight', icon: 'BookOpen', libraryId: 100, type: 'series', seriesId: 73 }, makeUser());
+
+      expect(collectionRepo.insertWithHierarchy).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Stormlight' }),
+        expect.objectContaining({
+          libraryId: 100,
+          type: 'series',
+          seriesId: 73,
+          followingEnabled: false,
+          autoAddEnabled: false,
+        }),
+      );
+      expect(result).toEqual(expect.objectContaining({ type: 'series', followingEnabled: false }));
     });
   });
 
