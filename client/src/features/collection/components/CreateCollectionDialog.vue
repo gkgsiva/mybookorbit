@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { X } from '@lucide/vue'
 import { useCollections } from '../composables/useCollections'
 import IconPicker from '@/components/IconPicker.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
+import { useLibraries } from '@/features/library/composables/useLibraries'
+import { useLibraryQueryParam } from '@/composables/useLibraryQueryParam'
 
 defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const router = useRouter()
 const { createCollection } = useCollections()
+const { libraries, fetchLibraries } = useLibraries()
+const selectedLibraryId = useLibraryQueryParam()
 const { t } = useI18n()
 
 const name = ref('')
@@ -21,6 +25,10 @@ const saving = ref(false)
 const error = ref<string | null>(null)
 const trimmedName = computed(() => name.value.trim())
 const trimmedIcon = computed(() => icon.value.trim())
+
+onMounted(() => {
+  void fetchLibraries()
+})
 
 async function submit() {
   if (!trimmedName.value) {
@@ -34,7 +42,18 @@ async function submit() {
   saving.value = true
   error.value = null
   try {
-    const collection = await createCollection(trimmedName.value, trimmedIcon.value, undefined, isPublic.value || undefined)
+    if (selectedLibraryId.value == null) {
+      error.value = t('collection.dialog.libraryRequired')
+      return
+    }
+    const collection = await createCollection(
+      trimmedName.value,
+      trimmedIcon.value,
+      undefined,
+      isPublic.value || undefined,
+      selectedLibraryId.value,
+      'custom',
+    )
     name.value = ''
     icon.value = ''
     isPublic.value = false
@@ -77,6 +96,17 @@ async function submit() {
             <IconPicker v-model="icon" :placeholder="t('collection.dialog.iconPlaceholder')" />
           </div>
 
+          <div class="flex flex-col gap-1.5">
+            <label class="text-sm font-medium text-foreground">{{ t('collection.dialog.library') }}</label>
+            <select
+              v-model="selectedLibraryId"
+              class="h-9 rounded-md border border-input bg-background text-foreground text-sm px-3 focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option :value="null" disabled>{{ t('collection.dialog.selectLibrary') }}</option>
+              <option v-for="library in libraries" :key="library.id" :value="library.id">{{ library.name }}</option>
+            </select>
+          </div>
+
           <div class="flex items-center justify-between py-1">
             <div>
               <p class="text-sm font-medium text-foreground">{{ t('collection.visibleToAll') }}</p>
@@ -97,7 +127,7 @@ async function submit() {
             </button>
             <button
               type="submit"
-              :disabled="!trimmedName || !trimmedIcon || saving"
+              :disabled="!trimmedName || !trimmedIcon || selectedLibraryId == null || saving"
               class="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {{ saving ? t('collection.dialog.creating') : t('collection.addToSheet.create') }}

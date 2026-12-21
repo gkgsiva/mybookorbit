@@ -38,6 +38,13 @@ function makeCollection(overrides?: Record<string, unknown>) {
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-01T00:00:00Z'),
     bookCount: 0,
+    libraryId: 100,
+    type: 'custom',
+    authorId: null,
+    seriesId: null,
+    legacyAssignmentRequired: false,
+    followingEnabled: false,
+    autoAddEnabled: false,
     ...overrides,
   };
 }
@@ -49,6 +56,7 @@ function makeService() {
     findById: vi.fn(),
     findByIdForViewer: vi.fn().mockResolvedValue([makeCollection()]),
     insert: vi.fn(),
+    insertWithHierarchy: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
     updateDisplayOrders: vi.fn(),
@@ -57,10 +65,15 @@ function makeService() {
     findBookIdsPage: vi.fn(),
     findAllBookIds: vi.fn(),
     buildReadableMembershipWhere: vi.fn(),
+    findIncompatibleMembershipBookIds: vi.fn(),
+    findMembershipLibraryIds: vi.fn(),
+    assignLibrary: vi.fn(),
+    findBookLibraryIds: vi.fn().mockImplementation((bookIds: number[]) => Promise.resolve(bookIds.map((id) => ({ id, libraryId: 100 })))),
   };
 
   const libraryService = {
     verifyAccess: vi.fn(),
+    verifyAccessLevel: vi.fn(),
     findAccessibleLibraryIds: vi.fn().mockResolvedValue([100]),
   };
 
@@ -289,22 +302,22 @@ describe('CollectionService', () => {
     it('create persists a square grid shape and returns it', async () => {
       const { service, collectionRepo } = makeService();
       const created = makeCollection({ id: 28, userId: 9, coverAspectRatio: '1/1' });
-      collectionRepo.insert.mockResolvedValue([created]);
+      collectionRepo.insertWithHierarchy.mockResolvedValue([created]);
       collectionRepo.findByIdForViewer.mockResolvedValue([created]);
 
-      const result = await service.create({ name: 'Listening', icon: 'Headphones', coverAspectRatio: '1/1' }, makeUser({ id: 9 }));
+      const result = await service.create({ name: 'Listening', icon: 'Headphones', libraryId: 100, coverAspectRatio: '1/1' }, makeUser({ id: 9 }));
 
-      expect(collectionRepo.insert).toHaveBeenCalledWith(expect.objectContaining({ coverAspectRatio: '1/1' }));
+      expect(collectionRepo.insertWithHierarchy).toHaveBeenCalledWith(expect.objectContaining({ coverAspectRatio: '1/1' }), expect.anything());
       expect(result).toEqual(expect.objectContaining({ coverAspectRatio: '1/1' }));
     });
 
     it('create leaves the shape to the column default when the payload omits it', async () => {
       const { service, collectionRepo } = makeService();
-      collectionRepo.insert.mockResolvedValue([makeCollection()]);
+      collectionRepo.insertWithHierarchy.mockResolvedValue([makeCollection()]);
 
-      await service.create({ name: 'Favorites', icon: 'FolderOpen' }, makeUser());
+      await service.create({ name: 'Favorites', icon: 'FolderOpen', libraryId: 100 }, makeUser());
 
-      const [values] = collectionRepo.insert.mock.calls[0] as [Record<string, unknown>];
+      const [values] = collectionRepo.insertWithHierarchy.mock.calls[0] as [Record<string, unknown>];
       expect(values.coverAspectRatio).toBeUndefined();
     });
 
@@ -335,12 +348,12 @@ describe('CollectionService', () => {
   describe('create/remove', () => {
     it('creates collection for current user and returns hydrated row', async () => {
       const { service, collectionRepo } = makeService();
-      collectionRepo.insert.mockResolvedValue([{ id: 25 }]);
+      collectionRepo.insertWithHierarchy.mockResolvedValue([{ id: 25 }]);
       collectionRepo.findByIdForViewer.mockResolvedValue([makeCollection({ id: 25, userId: 9, name: 'New Collection' })]);
 
-      const result = await service.create({ name: 'New Collection', icon: '⭐' } as any, makeUser({ id: 9 }));
+      const result = await service.create({ name: 'New Collection', icon: '⭐', libraryId: 100 } as any, makeUser({ id: 9 }));
 
-      expect(collectionRepo.insert).toHaveBeenCalledWith(
+      expect(collectionRepo.insertWithHierarchy).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 9,
           name: 'New Collection',
@@ -348,6 +361,7 @@ describe('CollectionService', () => {
           isPublic: false,
           syncToKobo: false,
         }),
+        expect.anything(),
       );
       expect(result).toEqual(expect.objectContaining({ id: 25, name: 'New Collection' }));
     });
@@ -355,46 +369,46 @@ describe('CollectionService', () => {
     it('persists explicit public visibility on create', async () => {
       const { service, collectionRepo } = makeService();
       const created = makeCollection({ id: 26, userId: 9, isPublic: true });
-      collectionRepo.insert.mockResolvedValue([created]);
+      collectionRepo.insertWithHierarchy.mockResolvedValue([created]);
       collectionRepo.findByIdForViewer.mockResolvedValue([created]);
 
-      await service.create({ name: 'Shared', icon: 'Globe', isPublic: true } as never, makeUser({ id: 9 }));
+      await service.create({ name: 'Shared', icon: 'Globe', libraryId: 100, isPublic: true } as never, makeUser({ id: 9 }));
 
-      expect(collectionRepo.insert).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, isPublic: true }));
+      expect(collectionRepo.insertWithHierarchy).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, isPublic: true }), expect.anything());
     });
 
     it('persists an explicit Kobo sync flag on create', async () => {
       const { service, collectionRepo } = makeService();
       const created = makeCollection({ id: 27, userId: 9, syncToKobo: true });
-      collectionRepo.insert.mockResolvedValue([created]);
+      collectionRepo.insertWithHierarchy.mockResolvedValue([created]);
       collectionRepo.findByIdForViewer.mockResolvedValue([created]);
 
-      await service.create({ name: 'On Kobo', icon: 'Tablet', syncToKobo: true }, makeUser({ id: 9 }));
+      await service.create({ name: 'On Kobo', icon: 'Tablet', libraryId: 100, syncToKobo: true }, makeUser({ id: 9 }));
 
-      expect(collectionRepo.insert).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, syncToKobo: true }));
+      expect(collectionRepo.insertWithHierarchy).toHaveBeenCalledWith(expect.objectContaining({ userId: 9, syncToKobo: true }), expect.anything());
     });
 
     it('rejects create when icon is empty after trimming', async () => {
       const { service, collectionRepo } = makeService();
 
       await expect(service.create({ name: 'No Icon', icon: '   ' } as any, makeUser({ id: 9 }))).rejects.toThrow(BadRequestException);
-      expect(collectionRepo.insert).not.toHaveBeenCalled();
+      expect(collectionRepo.insertWithHierarchy).not.toHaveBeenCalled();
     });
 
     it('maps unique violations from wrapped database errors during create', async () => {
       const { service, collectionRepo } = makeService();
-      collectionRepo.insert.mockRejectedValue(new Error('constraint fail', { cause: { code: '23505' } }));
+      collectionRepo.insertWithHierarchy.mockRejectedValue(new Error('constraint fail', { cause: { code: '23505' } }));
 
-      await expect(service.create({ name: 'Favorites', icon: '⭐' } as any, makeUser({ id: 9 }))).rejects.toThrow(
+      await expect(service.create({ name: 'Favorites', icon: '⭐', libraryId: 100 } as any, makeUser({ id: 9 }))).rejects.toThrow(
         'A collection with this name already exists',
       );
     });
 
     it('rethrows non-unique create errors', async () => {
       const { service, collectionRepo } = makeService();
-      collectionRepo.insert.mockRejectedValue(new Error('insert timeout'));
+      collectionRepo.insertWithHierarchy.mockRejectedValue(new Error('insert timeout'));
 
-      await expect(service.create({ name: 'Favorites', icon: '⭐' } as any, makeUser({ id: 9 }))).rejects.toThrow('insert timeout');
+      await expect(service.create({ name: 'Favorites', icon: '⭐', libraryId: 100 } as any, makeUser({ id: 9 }))).rejects.toThrow('insert timeout');
     });
 
     it('propagates ownership checks on remove and deletes using owner id', async () => {
@@ -459,6 +473,35 @@ describe('CollectionService', () => {
       await service.update(10, { isPublic: false }, makeUser());
 
       expect(bookChanges.notify).toHaveBeenCalledExactlyOnceWith({ everyone: true });
+    });
+  });
+
+  describe('legacy library assignment', () => {
+    it('shows incompatible memberships and requires explicit confirmation', async () => {
+      const { service, collectionRepo, libraryService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection({ libraryId: null, legacyAssignmentRequired: true })]);
+      collectionRepo.findIncompatibleMembershipBookIds.mockResolvedValue([{ bookId: 7 }, { bookId: 8 }]);
+
+      await expect(service.assignLibrary(10, { libraryId: 100, confirmRemoveIncompatible: false }, makeUser())).rejects.toThrow(
+        'Confirm removal of incompatible books',
+      );
+      expect(libraryService.verifyAccessLevel).toHaveBeenCalledWith(expect.anything(), 100, 'editor');
+      expect(collectionRepo.assignLibrary).not.toHaveBeenCalled();
+    });
+
+    it('assigns a legacy collection and removes incompatible memberships only after confirmation', async () => {
+      const { service, collectionRepo } = makeService();
+      collectionRepo.findById
+        .mockResolvedValueOnce([makeCollection({ libraryId: null, legacyAssignmentRequired: true })])
+        .mockResolvedValueOnce([makeCollection({ libraryId: 100, legacyAssignmentRequired: false })]);
+      collectionRepo.findIncompatibleMembershipBookIds.mockResolvedValue([{ bookId: 7 }]);
+      collectionRepo.assignLibrary.mockResolvedValue([]);
+      collectionRepo.findByIdForViewer.mockResolvedValue([makeCollection({ libraryId: 100, legacyAssignmentRequired: false })]);
+
+      const result = await service.assignLibrary(10, { libraryId: 100, confirmRemoveIncompatible: true }, makeUser());
+
+      expect(collectionRepo.assignLibrary).toHaveBeenCalledWith(10, 100, [7]);
+      expect(result).toEqual(expect.objectContaining({ libraryId: 100, legacyAssignmentRequired: false }));
     });
   });
 
@@ -539,6 +582,25 @@ describe('CollectionService', () => {
 
       expect(bookService.resolveSelectionToIds).toHaveBeenCalledWith(selection, expect.objectContaining({ id: 1 }));
       expect(collectionRepo.addBooks).toHaveBeenCalledWith(10, [10, 11, 12]);
+    });
+
+    it('rejects adding books from a different library', async () => {
+      const { service, collectionRepo, bookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection({ libraryId: 100 })]);
+      collectionRepo.findBookLibraryIds.mockResolvedValue([{ id: 7, libraryId: 200 }]);
+      bookService.resolveSelectionToIds.mockResolvedValue([7]);
+
+      await expect(service.addBooks(10, { bookIds: [7] }, makeUser())).rejects.toThrow('Cannot add books from a different library');
+      expect(collectionRepo.addBooks).not.toHaveBeenCalled();
+    });
+
+    it('requires legacy collections to be assigned before adding books', async () => {
+      const { service, collectionRepo, bookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection({ libraryId: null, legacyAssignmentRequired: true })]);
+      bookService.resolveSelectionToIds.mockResolvedValue([7]);
+
+      await expect(service.addBooks(10, { bookIds: [7] }, makeUser())).rejects.toThrow('Assign a library to this collection before adding books');
+      expect(collectionRepo.addBooks).not.toHaveBeenCalled();
     });
   });
 

@@ -109,7 +109,8 @@ describe('CollectionRepository', () => {
     const linksLeftJoin = vi.fn().mockReturnValue({ where });
     const secondLeftJoin = vi.fn().mockReturnValue({ leftJoin: linksLeftJoin });
     const firstLeftJoin = vi.fn().mockReturnValue({ leftJoin: secondLeftJoin });
-    const from = vi.fn().mockReturnValue({ leftJoin: firstLeftJoin });
+    const hierarchyLeftJoin = vi.fn().mockReturnValue({ leftJoin: firstLeftJoin });
+    const from = vi.fn().mockReturnValue({ leftJoin: hierarchyLeftJoin });
     db.select.mockReturnValueOnce({ from } as never);
 
     const visibleBooksWhere = { type: 'visible-books' } as never;
@@ -127,7 +128,8 @@ describe('CollectionRepository', () => {
     const linksLeftJoin = vi.fn().mockReturnValue({ where });
     const secondLeftJoin = vi.fn().mockReturnValue({ leftJoin: linksLeftJoin });
     const firstLeftJoin = vi.fn().mockReturnValue({ leftJoin: secondLeftJoin });
-    const from = vi.fn().mockReturnValue({ leftJoin: firstLeftJoin });
+    const hierarchyLeftJoin = vi.fn().mockReturnValue({ leftJoin: firstLeftJoin });
+    const from = vi.fn().mockReturnValue({ leftJoin: hierarchyLeftJoin });
     db.select.mockReturnValueOnce({ from } as never);
 
     const rows = await repo.findAllVisibleForUser(5, { type: 'visible-books' } as never);
@@ -151,7 +153,8 @@ describe('CollectionRepository', () => {
     const linksLeftJoin = vi.fn().mockReturnValue({ where });
     const secondLeftJoin = vi.fn().mockReturnValue({ leftJoin: linksLeftJoin });
     const firstLeftJoin = vi.fn().mockReturnValue({ leftJoin: secondLeftJoin });
-    const from = vi.fn().mockReturnValue({ leftJoin: firstLeftJoin });
+    const hierarchyLeftJoin = vi.fn().mockReturnValue({ leftJoin: firstLeftJoin });
+    const from = vi.fn().mockReturnValue({ leftJoin: hierarchyLeftJoin });
     db.select.mockReturnValueOnce({ from } as never);
 
     await repo.findByIdForViewer(10, 5, false, { type: 'visible-books' } as never);

@@ -1,5 +1,7 @@
 import type { CoverAspectRatio } from "./library";
 
+export type CollectionType = "custom" | "author" | "series";
+
 export type Collection = {
   id: number;
   userId: number;
@@ -18,11 +20,22 @@ export type Collection = {
   memberCount?: number;
   createdAt: string;
   updatedAt: string;
+  libraryId: number | null;
+  type: CollectionType;
+  authorId: number | null;
+  seriesId: number | null;
+  legacyAssignmentRequired: boolean;
+  followingEnabled: boolean;
+  autoAddEnabled: boolean;
 };
 
 export type CreateCollectionPayload = {
   name: string;
   icon: string;
+  libraryId?: number;
+  type?: CollectionType;
+  authorId?: number;
+  seriesId?: number;
   description?: string;
   isPublic?: boolean;
   coverAspectRatio?: CoverAspectRatio;

@@ -13284,6 +13284,9 @@
       "name": "Name",
       "icon": "Icon",
       "iconPlaceholder": "Choose an icon...",
+      "library": "Library",
+      "selectLibrary": "Select a library...",
+      "libraryRequired": "Select a library for this collection",
       "nameRequired": "Name is required",
       "iconRequired": "Choose an icon",
       "creating": "Creating...",
@@ -13303,7 +13306,14 @@
       "saving": "Saving...",
       "deleted": "\"{name}\" deleted",
       "updateFailed": "Failed to update collection",
-      "deleteFailed": "Failed to delete collection"
+      "deleteFailed": "Failed to delete collection",
+      "libraryAssignment": "Library assignment",
+      "libraryAssignmentHint": "This collection came from legacy data. Choose one library without losing memberships automatically.",
+      "incompatibleBooks": "{count, plural, one {# book belongs to another library} other {# books belong to other libraries}}",
+      "confirmRemoveIncompatible": "Remove incompatible memberships after assignment",
+      "assignLibrary": "Assign library",
+      "assigningLibrary": "Assigning...",
+      "libraryAssignmentFailed": "Failed to assign collection library"
     },
     "addToSheet": {
       "title": "Manage Collections",

@@ -12,6 +12,7 @@ import IconPicker from '@/components/IconPicker.vue'
 import type { BookSelectionPayload, Collection } from '@bookorbit/types'
 import { useVirtualKeyboard } from '@/composables/useVirtualKeyboard'
 import { entityCount } from '@/lib/entity-count'
+import { useLibraries } from '@/features/library/composables/useLibraries'
 
 const props = defineProps<{
   open: boolean
@@ -25,6 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const { fetchCollectionsWithMembership, createCollection, addBooksToCollection, removeBooksFromCollection } = useCollections()
+const { libraries, fetchLibraries } = useLibraries()
 const { keyboardHeight } = useVirtualKeyboard()
 const { t } = useI18n()
 
@@ -34,6 +36,7 @@ const newName = ref('')
 const newIcon = ref('')
 const creating = ref(false)
 const mutatingCollectionId = ref<number | null>(null)
+const selectedLibraryId = ref<number | null>(null)
 
 function selectionCount(): number {
   const bookIds = props.selectionPayload.bookIds
@@ -46,6 +49,8 @@ watch(
     if (open) {
       changedCollectionIds.value = new Set()
       mutatingCollectionId.value = null
+      selectedLibraryId.value = props.selectionPayload.query?.libraryId ?? null
+      void fetchLibraries()
       try {
         localCollections.value = await fetchCollectionsWithMembership(props.selectionPayload)
       } catch {
@@ -92,10 +97,10 @@ function markCollectionChanged(collectionId: number): void {
 async function handleCreate() {
   const name = newName.value.trim()
   const icon = newIcon.value.trim()
-  if (!name || !icon) return
+  if (!name || !icon || selectedLibraryId.value == null) return
   creating.value = true
   try {
-    const collection = await createCollection(name, icon)
+    const collection = await createCollection(name, icon, undefined, undefined, selectedLibraryId.value, 'custom')
     newName.value = ''
     newIcon.value = ''
     localCollections.value = [...localCollections.value, { ...collection, memberCount: 0 }]
@@ -205,10 +210,17 @@ function handleFocusOut(e: FocusEvent) {
         <!-- Create new collection -->
         <div class="space-y-2 animate-fade-up" style="animation-delay: 50ms">
           <p class="text-xs font-medium text-foreground uppercase tracking-wider">{{ t('collection.addToSheet.newCollection') }}</p>
+          <select
+            v-model="selectedLibraryId"
+            class="h-9 w-full rounded-md border border-input bg-background text-foreground text-sm px-3 focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            <option :value="null" disabled>{{ t('collection.dialog.selectLibrary') }}</option>
+            <option v-for="library in libraries" :key="library.id" :value="library.id">{{ library.name }}</option>
+          </select>
           <div class="flex items-center gap-2">
             <Input v-model="newName" :placeholder="t('collection.addToSheet.namePlaceholder')" class="flex-1 min-w-0" @keydown.enter="handleCreate" />
             <IconPicker v-model="newIcon" hide-text class="shrink-0" />
-            <Button :disabled="!newName.trim() || !newIcon.trim() || creating" class="shrink-0" @click="handleCreate">
+            <Button :disabled="!newName.trim() || !newIcon.trim() || selectedLibraryId == null || creating" class="shrink-0" @click="handleCreate">
               <LoaderCircle v-if="creating" :size="14" class="animate-spin motion-reduce:animate-none mr-1" />
               <Plus v-else :size="14" class="mr-1" />
               {{ t('collection.addToSheet.create') }}

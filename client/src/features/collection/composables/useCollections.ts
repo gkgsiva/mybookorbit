@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { createEventHook } from '@vueuse/core'
 import { api } from '@/lib/api'
 import { createCoalescedFetch, createRequestGeneration } from '@/lib/async'
-import type { BookSelectionPayload, Collection, CoverAspectRatio, CreateCollectionPayload } from '@bookorbit/types'
+import type { BookSelectionPayload, Collection, CollectionType, CoverAspectRatio, CreateCollectionPayload } from '@bookorbit/types'
 
 const collections = ref<Collection[]>([])
 const loaded = ref(false)
@@ -60,12 +60,25 @@ export function useCollections() {
     return res.json()
   }
 
-  async function createCollection(name: string, icon: string, description?: string, isPublic?: boolean): Promise<Collection> {
+  async function createCollection(
+    name: string,
+    icon: string,
+    description?: string,
+    isPublic?: boolean,
+    libraryId?: number,
+    type?: CollectionType,
+    authorId?: number,
+    seriesId?: number,
+  ): Promise<Collection> {
     const payload: CreateCollectionPayload = {
       name,
       icon,
       description,
       ...(isPublic !== undefined && { isPublic }),
+      ...(libraryId !== undefined && { libraryId }),
+      ...(type !== undefined && { type }),
+      ...(authorId !== undefined && { authorId }),
+      ...(seriesId !== undefined && { seriesId }),
     }
     const res = await api('/api/v1/collections', {
       method: 'POST',
@@ -146,6 +159,34 @@ export function useCollections() {
     collections.value = collections.value.filter((collection) => collection.id !== id)
   }
 
+  async function getCollectionLibraryAssignment(
+    id: number,
+    libraryId?: number,
+  ): Promise<{
+    legacyAssignmentRequired: boolean
+    libraryId: number | null
+    incompatibleBookCount: number
+    incompatibleBookIds: number[]
+    membershipLibraryIds: number[]
+  }> {
+    const query = libraryId ? `?libraryId=${libraryId}` : ''
+    const res = await api(`/api/v1/collections/${id}/library-assignment${query}`)
+    if (!res.ok) throw new Error('Failed to load library assignment')
+    return res.json()
+  }
+
+  async function assignCollectionLibrary(id: number, libraryId: number, confirmRemoveIncompatible: boolean): Promise<Collection> {
+    const res = await api(`/api/v1/collections/${id}/library-assignment`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ libraryId, confirmRemoveIncompatible }),
+    })
+    if (!res.ok) throw new Error('Failed to assign collection library')
+    const updated: Collection = await res.json()
+    collections.value = collections.value.map((collection) => (collection.id === id ? updated : collection))
+    return updated
+  }
+
   return {
     collections,
     loaded,
@@ -161,5 +202,7 @@ export function useCollections() {
     onBookMembershipChanged: bookMembershipChanged.on,
     reorderCollections,
     deleteCollection,
+    getCollectionLibraryAssignment,
+    assignCollectionLibrary,
   }
 }

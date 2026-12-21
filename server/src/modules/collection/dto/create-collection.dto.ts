@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { COVER_ASPECT_RATIOS, ICON_VALUE_MAX_LENGTH, type CoverAspectRatio } from '@bookorbit/types';
 
 function trimString(value: unknown): unknown {
@@ -7,6 +7,24 @@ function trimString(value: unknown): unknown {
 }
 
 export class CreateCollectionDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  libraryId?: number;
+
+  @IsOptional()
+  @IsIn(['custom', 'author', 'series'])
+  type?: 'custom' | 'author' | 'series';
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  authorId?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  seriesId?: number;
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)

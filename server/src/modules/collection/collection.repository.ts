@@ -5,7 +5,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DB } from '../../db';
 import { workCountSql } from '../../db/book-work-key';
 import * as schema from '../../db/schema';
-import { bookLinks, bookMetadata, books, collectionBooks, collections } from '../../db/schema';
+import { bookLinks, bookMetadata, books, collectionBooks, collectionHierarchy, collections } from '../../db/schema';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -31,19 +31,45 @@ const collectionFieldsWithVisibleCounts = {
   workCount: workCountSql,
 };
 
+const collectionHierarchyFields = {
+  libraryId: collectionHierarchy.libraryId,
+  type: sql<'custom' | 'author' | 'series'>`coalesce(${collectionHierarchy.type}, 'custom')`,
+  authorId: collectionHierarchy.authorId,
+  seriesId: collectionHierarchy.seriesId,
+  legacyAssignmentRequired: sql<boolean>`coalesce(${collectionHierarchy.legacyAssignmentRequired}, true)`,
+  followingEnabled: sql<boolean>`coalesce(${collectionHierarchy.followingEnabled}, false)`,
+  autoAddEnabled: sql<boolean>`coalesce(${collectionHierarchy.autoAddEnabled}, false)`,
+};
+
+const collectionFieldsWithHierarchyAndCounts = {
+  ...collectionFieldsWithVisibleCounts,
+  ...collectionHierarchyFields,
+};
+
 @Injectable()
 export class CollectionRepository {
   constructor(@Inject(DB) private readonly db: Db) {}
 
   findAllVisibleForUser(userId: number, visibleBooksWhere: SQL | undefined) {
     return this.db
-      .select(collectionFieldsWithVisibleCounts)
+      .select(collectionFieldsWithHierarchyAndCounts)
       .from(collections)
+      .leftJoin(collectionHierarchy, eq(collectionHierarchy.collectionId, collections.id))
       .leftJoin(collectionBooks, eq(collections.id, collectionBooks.collectionId))
       .leftJoin(books, and(eq(books.id, collectionBooks.bookId), ne(books.status, 'processing'), visibleBooksWhere))
       .leftJoin(bookLinks, eq(bookLinks.bookId, books.id))
       .where(or(eq(collections.userId, userId), eq(collections.isPublic, true)))
-      .groupBy(collections.id, collections.userId)
+      .groupBy(
+        collections.id,
+        collections.userId,
+        collectionHierarchy.libraryId,
+        collectionHierarchy.type,
+        collectionHierarchy.authorId,
+        collectionHierarchy.seriesId,
+        collectionHierarchy.legacyAssignmentRequired,
+        collectionHierarchy.followingEnabled,
+        collectionHierarchy.autoAddEnabled,
+      )
       .orderBy(collections.displayOrder, collections.name);
   }
 
@@ -54,36 +80,124 @@ export class CollectionRepository {
     );
     return this.db
       .select({
-        ...collectionFieldsWithVisibleCounts,
+        ...collectionFieldsWithHierarchyAndCounts,
         memberCount: sql<number>`count(distinct case when ${books.id} in (${bookIdList}) then ${books.id} end)::int`,
       })
       .from(collections)
+      .leftJoin(collectionHierarchy, eq(collectionHierarchy.collectionId, collections.id))
       .leftJoin(collectionBooks, eq(collections.id, collectionBooks.collectionId))
       .leftJoin(books, and(eq(books.id, collectionBooks.bookId), ne(books.status, 'processing'), visibleBooksWhere))
       .leftJoin(bookLinks, eq(bookLinks.bookId, books.id))
       .where(eq(collections.userId, userId))
-      .groupBy(collections.id, collections.userId)
+      .groupBy(
+        collections.id,
+        collections.userId,
+        collectionHierarchy.libraryId,
+        collectionHierarchy.type,
+        collectionHierarchy.authorId,
+        collectionHierarchy.seriesId,
+        collectionHierarchy.legacyAssignmentRequired,
+        collectionHierarchy.followingEnabled,
+        collectionHierarchy.autoAddEnabled,
+      )
       .orderBy(collections.displayOrder, collections.name);
   }
 
   findById(id: number) {
-    return this.db.select(collectionFields).from(collections).where(eq(collections.id, id)).limit(1);
+    return this.db
+      .select({ ...collectionFields, ...collectionHierarchyFields })
+      .from(collections)
+      .leftJoin(collectionHierarchy, eq(collectionHierarchy.collectionId, collections.id))
+      .where(eq(collections.id, id))
+      .limit(1);
   }
 
   findByIdForViewer(id: number, userId: number, isSuperuser: boolean, visibleBooksWhere: SQL | undefined) {
     return this.db
-      .select(collectionFieldsWithVisibleCounts)
+      .select(collectionFieldsWithHierarchyAndCounts)
       .from(collections)
+      .leftJoin(collectionHierarchy, eq(collectionHierarchy.collectionId, collections.id))
       .leftJoin(collectionBooks, eq(collections.id, collectionBooks.collectionId))
       .leftJoin(books, and(eq(books.id, collectionBooks.bookId), ne(books.status, 'processing'), visibleBooksWhere))
       .leftJoin(bookLinks, eq(bookLinks.bookId, books.id))
       .where(isSuperuser ? eq(collections.id, id) : and(eq(collections.id, id), or(eq(collections.userId, userId), eq(collections.isPublic, true))))
-      .groupBy(collections.id, collections.userId)
+      .groupBy(
+        collections.id,
+        collections.userId,
+        collectionHierarchy.libraryId,
+        collectionHierarchy.type,
+        collectionHierarchy.authorId,
+        collectionHierarchy.seriesId,
+        collectionHierarchy.legacyAssignmentRequired,
+        collectionHierarchy.followingEnabled,
+        collectionHierarchy.autoAddEnabled,
+      )
       .limit(1);
   }
 
   insert(values: typeof collections.$inferInsert) {
     return this.db.insert(collections).values(values).returning();
+  }
+
+  async insertWithHierarchy(values: typeof collections.$inferInsert, hierarchy: Omit<typeof collectionHierarchy.$inferInsert, 'collectionId'>) {
+    return this.db.transaction(async (tx) => {
+      const [inserted] = await tx.insert(collections).values(values).returning();
+      if (!inserted) throw new Error('Failed to create collection');
+      await tx.insert(collectionHierarchy).values({ ...hierarchy, collectionId: inserted.id });
+      return [inserted];
+    });
+  }
+
+  findHierarchyByCollectionId(collectionId: number) {
+    return this.db.select().from(collectionHierarchy).where(eq(collectionHierarchy.collectionId, collectionId)).limit(1);
+  }
+
+  findIncompatibleMembershipBookIds(collectionId: number, libraryId: number) {
+    return this.db
+      .select({ bookId: collectionBooks.bookId })
+      .from(collectionBooks)
+      .innerJoin(books, eq(books.id, collectionBooks.bookId))
+      .where(and(eq(collectionBooks.collectionId, collectionId), ne(books.libraryId, libraryId)));
+  }
+
+  findMembershipLibraryIds(collectionId: number) {
+    return this.db
+      .selectDistinct({ libraryId: books.libraryId })
+      .from(collectionBooks)
+      .innerJoin(books, eq(books.id, collectionBooks.bookId))
+      .where(eq(collectionBooks.collectionId, collectionId));
+  }
+
+  findBookLibraryIds(bookIds: number[]) {
+    if (bookIds.length === 0) return Promise.resolve([]);
+    return this.db.select({ id: books.id, libraryId: books.libraryId }).from(books).where(inArray(books.id, bookIds));
+  }
+
+  async assignLibrary(collectionId: number, libraryId: number, incompatibleBookIds: number[]) {
+    return this.db.transaction(async (tx) => {
+      if (incompatibleBookIds.length > 0) {
+        await tx
+          .delete(collectionBooks)
+          .where(and(eq(collectionBooks.collectionId, collectionId), inArray(collectionBooks.bookId, incompatibleBookIds)));
+      }
+      await tx
+        .insert(collectionHierarchy)
+        .values({
+          collectionId,
+          libraryId,
+          legacyAssignmentRequired: false,
+          type: 'custom',
+        })
+        .onConflictDoUpdate({
+          target: collectionHierarchy.collectionId,
+          set: {
+            libraryId,
+            legacyAssignmentRequired: false,
+            updatedAt: sql`now()`,
+          },
+        });
+      return this.findIncompatibleMembershipBookIds(collectionId, libraryId);
+    });
   }
 
   update(id: number, userId: number, values: Partial<typeof collections.$inferInsert>) {

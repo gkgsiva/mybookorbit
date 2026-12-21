@@ -9,12 +9,14 @@ import IconPicker from '@/components/IconPicker.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import GridShapePicker from '@/features/book/components/GridShapePicker.vue'
 import { normalizeCoverAspectRatio, type Collection, type CoverAspectRatio } from '@bookorbit/types'
+import { useLibraries } from '@/features/library/composables/useLibraries'
 
 const props = defineProps<{ open: boolean; collection: Collection }>()
 const emit = defineEmits<{ close: []; deleted: [id: number, name: string] }>()
 
 const router = useRouter()
-const { updateCollection, deleteCollection } = useCollections()
+const { updateCollection, deleteCollection, getCollectionLibraryAssignment, assignCollectionLibrary } = useCollections()
+const { libraries, fetchLibraries } = useLibraries()
 const { t } = useI18n()
 
 const name = ref('')
@@ -26,6 +28,28 @@ const saving = ref(false)
 const deleting = ref(false)
 const confirmingDelete = ref(false)
 const error = ref<string | null>(null)
+const legacyAssignment = ref<{
+  legacyAssignmentRequired: boolean
+  libraryId: number | null
+  incompatibleBookCount: number
+  incompatibleBookIds: number[]
+  membershipLibraryIds: number[]
+} | null>(null)
+const assignmentLibraryId = ref<number | null>(null)
+const confirmRemoveIncompatible = ref(false)
+const assigning = ref(false)
+
+watch(assignmentLibraryId, (libraryId) => {
+  confirmRemoveIncompatible.value = false
+  if (libraryId == null) return
+  void getCollectionLibraryAssignment(props.collection.id, libraryId)
+    .then((value) => {
+      legacyAssignment.value = value
+    })
+    .catch(() => {
+      legacyAssignment.value = null
+    })
+})
 const trimmedName = computed(() => name.value.trim())
 const trimmedIcon = computed(() => icon.value.trim())
 
@@ -40,6 +64,17 @@ watch(
       coverAspectRatio.value = normalizeCoverAspectRatio(props.collection.coverAspectRatio)
       error.value = null
       confirmingDelete.value = false
+      assignmentLibraryId.value = null
+      confirmRemoveIncompatible.value = false
+      legacyAssignment.value = null
+      void fetchLibraries()
+      void getCollectionLibraryAssignment(props.collection.id)
+        .then((value) => {
+          legacyAssignment.value = value
+        })
+        .catch(() => {
+          legacyAssignment.value = null
+        })
     }
   },
 )
@@ -73,6 +108,20 @@ function handleDeleteClick() {
 function handleCancelClick() {
   if (confirmingDelete.value) cancelDelete()
   else emit('close')
+}
+
+async function handleAssignLibrary() {
+  if (assignmentLibraryId.value == null) return
+  assigning.value = true
+  error.value = null
+  try {
+    await assignCollectionLibrary(props.collection.id, assignmentLibraryId.value, confirmRemoveIncompatible.value)
+    legacyAssignment.value = null
+  } catch {
+    error.value = t('collection.editDialog.libraryAssignmentFailed')
+  } finally {
+    assigning.value = false
+  }
 }
 
 function promptDelete() {
@@ -145,6 +194,37 @@ async function confirmDelete() {
               <p class="text-xs text-muted-foreground mt-0.5">{{ t('collection.visibleToAllHint') }}</p>
             </div>
             <ToggleSwitch v-model="isPublic" :aria-label="t('collection.visibleToAll')" />
+          </div>
+
+          <div v-if="legacyAssignment?.legacyAssignmentRequired" class="flex flex-col gap-3 rounded-md border border-border p-3">
+            <div>
+              <p class="text-sm font-medium text-foreground">{{ t('collection.editDialog.libraryAssignment') }}</p>
+              <p class="text-xs text-muted-foreground mt-0.5">
+                {{ t('collection.editDialog.libraryAssignmentHint') }}
+              </p>
+            </div>
+            <select
+              v-model="assignmentLibraryId"
+              class="h-9 rounded-md border border-input bg-background text-foreground text-sm px-3 focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option :value="null" disabled>{{ t('collection.dialog.selectLibrary') }}</option>
+              <option v-for="library in libraries" :key="library.id" :value="library.id">{{ library.name }}</option>
+            </select>
+            <p v-if="legacyAssignment.incompatibleBookCount > 0" class="text-xs text-destructive">
+              {{ t('collection.editDialog.incompatibleBooks', { count: legacyAssignment.incompatibleBookCount }) }}
+            </p>
+            <label v-if="legacyAssignment.incompatibleBookCount > 0" class="flex items-center gap-2 text-sm">
+              <input v-model="confirmRemoveIncompatible" type="checkbox" />
+              <span>{{ t('collection.editDialog.confirmRemoveIncompatible') }}</span>
+            </label>
+            <button
+              type="button"
+              :disabled="assignmentLibraryId == null || assigning || (legacyAssignment.incompatibleBookCount > 0 && !confirmRemoveIncompatible)"
+              class="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50"
+              @click="handleAssignLibrary"
+            >
+              {{ assigning ? t('collection.editDialog.assigningLibrary') : t('collection.editDialog.assignLibrary') }}
+            </button>
           </div>
 
           <div class="flex items-center justify-between py-1">

@@ -16,10 +16,21 @@ import { CollectionBooksDto } from './dto/collection-books.dto';
 import { CreateCollectionDto } from './dto/create-collection.dto';
 import { ReorderCollectionsDto } from './dto/reorder-collections.dto';
 import { UpdateCollectionDto } from './dto/update-collection.dto';
+import { AssignCollectionLibraryDto } from './dto/assign-collection-library.dto';
 import { CollectionRepository } from './collection.repository';
 
 const COLLECTION_NOT_FOUND_MESSAGE = 'Collection not found';
 const COLLECTION_ACCESS_DENIED_MESSAGE = 'No access to this collection';
+
+type CollectionWithHierarchy = CollectionRow & {
+  libraryId: number | null;
+  type: 'custom' | 'author' | 'series';
+  authorId: number | null;
+  seriesId: number | null;
+  legacyAssignmentRequired: boolean;
+  followingEnabled: boolean;
+  autoAddEnabled: boolean;
+};
 
 function isUniqueViolation(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -45,9 +56,12 @@ export class CollectionService {
     private readonly bookChanges: BookChangesService,
   ) {}
 
-  private assertReadAccess(collection: CollectionRow, user: RequestUser): void {
+  private async assertReadAccess(collection: CollectionWithHierarchy, user: RequestUser): Promise<void> {
     if (!collection.isPublic && collection.userId !== user.id && !user.isSuperuser) {
       throw new ForbiddenException(COLLECTION_ACCESS_DENIED_MESSAGE);
+    }
+    if (collection.libraryId != null) {
+      await this.libraryService.verifyAccess(user, collection.libraryId);
     }
   }
 
@@ -62,21 +76,33 @@ export class CollectionService {
     this.bookChanges.notify(collection.isPublic || alsoShared ? { everyone: true } : { userId: collection.userId });
   }
 
-  private async getCollectionOrThrow(id: number): Promise<CollectionRow> {
+  private async getCollectionOrThrow(id: number): Promise<CollectionWithHierarchy> {
     const [collection] = await this.collectionRepo.findById(id);
     if (!collection) throw new NotFoundException(COLLECTION_NOT_FOUND_MESSAGE);
-    return collection;
+    return {
+      ...collection,
+      libraryId: collection.libraryId ?? null,
+      type: collection.type ?? 'custom',
+      authorId: collection.authorId ?? null,
+      seriesId: collection.seriesId ?? null,
+      legacyAssignmentRequired: collection.legacyAssignmentRequired ?? true,
+      followingEnabled: collection.followingEnabled ?? false,
+      autoAddEnabled: collection.autoAddEnabled ?? false,
+    };
   }
 
-  private async getReadableCollectionOrThrow(id: number, user: RequestUser): Promise<CollectionRow> {
+  private async getReadableCollectionOrThrow(id: number, user: RequestUser): Promise<CollectionWithHierarchy> {
     const collection = await this.getCollectionOrThrow(id);
-    this.assertReadAccess(collection, user);
+    await this.assertReadAccess(collection, user);
     return collection;
   }
 
-  private async getWritableCollectionOrThrow(id: number, user: RequestUser): Promise<CollectionRow> {
+  private async getWritableCollectionOrThrow(id: number, user: RequestUser): Promise<CollectionWithHierarchy> {
     const collection = await this.getCollectionOrThrow(id);
     this.assertWriteAccess(collection, user);
+    if (collection.libraryId != null) {
+      await this.libraryService.verifyAccessLevel(user, collection.libraryId, 'editor');
+    }
     return collection;
   }
 
@@ -123,12 +149,18 @@ export class CollectionService {
 
   async findAll(user: RequestUser, bookIds?: number[]) {
     const visibleBooksWhere = await this.buildViewerBookWhere(user);
+    const accessibleLibraryIds = new Set(await this.libraryService.findAccessibleLibraryIds(user));
+    const visibleToUser = <T extends CollectionWithHierarchy>(collection: T): boolean => {
+      if (collection.userId === user.id || user.isSuperuser) return true;
+      if (!collection.isPublic) return false;
+      return collection.libraryId == null || accessibleLibraryIds.has(collection.libraryId);
+    };
     if (bookIds && bookIds.length > 0) {
       const collections = await this.collectionRepo.findAllOwnedForUserWithMembership(user.id, bookIds, visibleBooksWhere);
-      return collections.map((collection) => this.toResponse(collection, user));
+      return collections.filter(visibleToUser).map((collection) => this.toResponse(collection, user));
     }
     const collections = await this.collectionRepo.findAllVisibleForUser(user.id, visibleBooksWhere);
-    return collections.map((collection) => this.toResponse(collection, user));
+    return collections.filter(visibleToUser).map((collection) => this.toResponse(collection, user));
   }
 
   /** Backs the add-to-collection sheet: the user's own collections, flagged with existing membership. */
@@ -155,16 +187,38 @@ export class CollectionService {
     if (!icon) {
       throw new BadRequestException('Icon is required');
     }
+    if (dto.libraryId == null) {
+      throw new BadRequestException('libraryId is required');
+    }
+    await this.libraryService.verifyAccessLevel(user, dto.libraryId, 'editor');
+    const type = dto.type ?? 'custom';
+    if (type === 'author' && dto.authorId == null) {
+      throw new BadRequestException('authorId is required for author collections');
+    }
+    if (type === 'series' && dto.seriesId == null) {
+      throw new BadRequestException('seriesId is required for series collections');
+    }
     try {
-      const [inserted] = await this.collectionRepo.insert({
-        userId: user.id,
-        name: dto.name,
-        icon,
-        description: dto.description ?? null,
-        isPublic: dto.isPublic ?? false,
-        coverAspectRatio: dto.coverAspectRatio,
-        syncToKobo: dto.syncToKobo ?? false,
-      });
+      const [inserted] = await this.collectionRepo.insertWithHierarchy(
+        {
+          userId: user.id,
+          name: dto.name,
+          icon,
+          description: dto.description ?? null,
+          isPublic: dto.isPublic ?? false,
+          coverAspectRatio: dto.coverAspectRatio,
+          syncToKobo: dto.syncToKobo ?? false,
+        },
+        {
+          libraryId: dto.libraryId,
+          type,
+          authorId: type === 'author' ? dto.authorId : null,
+          seriesId: type === 'series' ? dto.seriesId : null,
+          legacyAssignmentRequired: false,
+          followingEnabled: false,
+          autoAddEnabled: false,
+        },
+      );
       this.achievementEvents.emit(ACHIEVEMENT_EVENT_COLLECTION_CREATED, {
         userId: user.id,
         collectionId: inserted.id,
@@ -238,6 +292,50 @@ export class CollectionService {
     }
   }
 
+  async getLibraryAssignment(id: number, user: RequestUser, libraryId?: number) {
+    const collection = await this.getWritableCollectionOrThrow(id, user);
+    if (!collection.legacyAssignmentRequired) {
+      return {
+        legacyAssignmentRequired: false,
+        libraryId: collection.libraryId,
+        incompatibleBookCount: 0,
+        incompatibleBookIds: [],
+        membershipLibraryIds: [],
+      };
+    }
+    const [incompatibleBookIds, membershipLibraryIds] = await Promise.all([
+      libraryId == null ? [] : this.collectionRepo.findIncompatibleMembershipBookIds(id, libraryId),
+      this.collectionRepo.findMembershipLibraryIds(id),
+    ]);
+    return {
+      legacyAssignmentRequired: true,
+      libraryId: null,
+      incompatibleBookCount: incompatibleBookIds.length,
+      incompatibleBookIds: incompatibleBookIds.map((row) => row.bookId),
+      membershipLibraryIds: membershipLibraryIds.map((row) => row.libraryId),
+    };
+  }
+
+  async assignLibrary(id: number, dto: AssignCollectionLibraryDto, user: RequestUser) {
+    const collection = await this.getWritableCollectionOrThrow(id, user);
+    if (!collection.legacyAssignmentRequired) {
+      throw new BadRequestException('This collection is already assigned to a library');
+    }
+    await this.libraryService.verifyAccessLevel(user, dto.libraryId, 'editor');
+    const incompatible = await this.collectionRepo.findIncompatibleMembershipBookIds(id, dto.libraryId);
+    if (incompatible.length > 0 && !dto.confirmRemoveIncompatible) {
+      throw new BadRequestException('Confirm removal of incompatible books before assigning this library');
+    }
+    await this.collectionRepo.assignLibrary(
+      id,
+      dto.libraryId,
+      incompatible.map((row) => row.bookId),
+    );
+    this.announceChange(collection);
+    const assigned = await this.getCollectionOrThrow(id);
+    return this.hydrateForViewer(assigned, user);
+  }
+
   async addBooks(id: number, dto: CollectionBooksDto, user: RequestUser) {
     const event = 'collection.add_books';
     const startedAt = Date.now();
@@ -246,7 +344,20 @@ export class CollectionService {
     );
     try {
       const collection = await this.getWritableCollectionOrThrow(id, user);
+      if (collection.libraryId == null) {
+        throw new BadRequestException('Assign a library to this collection before adding books');
+      }
       const bookIds = await this.resolveSelectionBookIds(dto, user);
+      if (bookIds.length > 0) {
+        const bookLibraryIds = await this.collectionRepo.findBookLibraryIds(bookIds);
+        const foundIds = new Set(bookLibraryIds.map((row) => row.id));
+        if (foundIds.size !== bookIds.length) {
+          throw new BadRequestException('One or more books do not exist');
+        }
+        if (bookLibraryIds.some((row) => row.libraryId !== collection.libraryId)) {
+          throw new BadRequestException('Cannot add books from a different library');
+        }
+      }
       if (bookIds.length > 0) {
         await this.collectionRepo.addBooks(id, bookIds);
         this.announceChange(collection);

@@ -27,6 +27,7 @@ import { CollectionBooksDto } from './dto/collection-books.dto';
 import { CreateCollectionDto } from './dto/create-collection.dto';
 import { ReorderCollectionsDto } from './dto/reorder-collections.dto';
 import { UpdateCollectionDto } from './dto/update-collection.dto';
+import { AssignCollectionLibraryDto } from './dto/assign-collection-library.dto';
 import { CollectionService } from './collection.service';
 
 const BOOK_IDS_QUERY_INVALID_MESSAGE = 'bookIds must be a comma-separated list of positive integers';
@@ -118,6 +119,20 @@ export class CollectionController {
   })
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCollectionDto, @CurrentUser() user: RequestUser) {
     return this.collectionService.update(id, dto, user);
+  }
+
+  @Get(':id/library-assignment')
+  getLibraryAssignment(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: RequestUser,
+    @Query('libraryId', new OptionalIntQueryPipe(0)) libraryId = 0,
+  ) {
+    return this.collectionService.getLibraryAssignment(id, user, libraryId > 0 ? libraryId : undefined);
+  }
+
+  @Patch(':id/library-assignment')
+  assignLibrary(@Param('id', ParseIntPipe) id: number, @Body() dto: AssignCollectionLibraryDto, @CurrentUser() user: RequestUser) {
+    return this.collectionService.assignLibrary(id, dto, user);
   }
 
   @Delete(':id')
