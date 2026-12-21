@@ -222,6 +222,9 @@ export class UploadService {
         folderPath: books.folderPath,
         libraryId: books.libraryId,
         libraryFolderId: books.libraryFolderId,
+        name: libraries.name,
+        fileNamingPattern: libraries.fileNamingPattern,
+        regexMetadata: libraries.regexMetadata,
         readOnly: libraries.readOnly,
         allowedFormats: libraries.allowedFormats,
         organizationMode: libraries.organizationMode,
@@ -229,7 +232,7 @@ export class UploadService {
       })
       .from(books)
       .innerJoin(libraries, eq(books.libraryId, libraries.id))
-      .innerJoin(libraryFolders, eq(books.libraryFolderId, libraryFolders.id))
+      .leftJoin(libraryFolders, eq(books.libraryFolderId, libraryFolders.id))
       .where(eq(books.id, bookId))
       .limit(1);
 
@@ -238,7 +241,8 @@ export class UploadService {
     await this.libraryService.verifyAccess(user, bookRow.libraryId);
     using _write = libraryFilePolicy.beginWrite(bookRow.libraryId, bookRow.readOnly);
 
-    if (bookRow.organizationMode === 'book_per_file') {
+    const metadataOnly = bookRow.libraryFolderId === null || bookRow.folderPath === null;
+    if (bookRow.organizationMode === 'book_per_file' && !metadataOnly) {
       throw new BadRequestException('Cannot add files to a book in a single-file library. Upload a new book instead.');
     }
 
@@ -266,26 +270,70 @@ export class UploadService {
         const [current] = await this.db
           .select({ folderPath: books.folderPath, libraryFolderId: books.libraryFolderId, libraryFolderPath: libraryFolders.path })
           .from(books)
-          .innerJoin(libraryFolders, eq(books.libraryFolderId, libraryFolders.id))
+          .leftJoin(libraryFolders, eq(books.libraryFolderId, libraryFolders.id))
           .where(eq(books.id, bookId))
           .limit(1);
         if (!current) throw new NotFoundException(`Book ${bookId} not found`);
         if (current.libraryFolderId !== bookRow.libraryFolderId) throw new ConflictException('The book moved during upload. Try again.');
 
-        const [existingWithHash] = await this.db
-          .select({ id: bookFiles.id })
+        const [existingInLibrary] = await this.db
+          .select({ id: bookFiles.id, existingBookId: bookFiles.bookId })
           .from(bookFiles)
-          .where(and(eq(bookFiles.bookId, bookId), eq(bookFiles.fileHash, fileHash)))
+          .innerJoin(books, eq(bookFiles.bookId, books.id))
+          .where(and(eq(books.libraryId, bookRow.libraryId), eq(bookFiles.fileHash, fileHash)))
           .limit(1);
 
-        if (existingWithHash) {
-          throw uploadError.duplicate('This file is already attached to this book');
+        if (existingInLibrary) {
+          if (existingInLibrary.existingBookId === bookRow.id) {
+            throw uploadError.duplicate('This file is already attached to this book');
+          }
+          throw uploadError.duplicate('This file is already attached to another book in this library');
         }
 
-        destination = join(current.folderPath, filename);
+        let libraryFolderId: number;
+        let libraryFolderPath: string;
+        let bookFolderPath: string;
+
+        if (metadataOnly) {
+          const folder = await this.resolveFolder(bookRow.libraryId);
+          const { absolutePath, bookFolderPath: resolvedBookFolderPath } = await this.resolveDestination(
+            {
+              name: bookRow.name,
+              fileNamingPattern: bookRow.fileNamingPattern,
+              organizationMode: bookRow.organizationMode,
+              regexMetadata: bookRow.regexMetadata,
+            },
+            folder.path,
+            tempPath,
+            filename,
+            format,
+          );
+          destination = absolutePath;
+          libraryFolderId = folder.id;
+          libraryFolderPath = folder.path;
+          bookFolderPath = resolvedBookFolderPath;
+
+          const [folderOwner] = await this.db
+            .select({ id: books.id })
+            .from(books)
+            .where(and(eq(books.libraryId, bookRow.libraryId), eq(books.folderPath, bookFolderPath)))
+            .limit(1);
+          if (folderOwner && folderOwner.id !== bookId) {
+            throw new ConflictException('The target folder is already owned by another book');
+          }
+        } else {
+          if (current.libraryFolderId === null || current.libraryFolderPath === null || current.folderPath === null) {
+            throw new ConflictException('The book is missing its file location');
+          }
+          libraryFolderId = current.libraryFolderId;
+          libraryFolderPath = current.libraryFolderPath;
+          bookFolderPath = current.folderPath;
+          destination = join(bookFolderPath, filename);
+        }
+
         activePaths.use(await this.paths.beginFileWrites([destination], [bookRow.libraryId]));
-        await this.pathPolicy.assertWithinRoot(destination, current.libraryFolderPath);
-        await this.pathPolicy.assertWithinRoot(destination, current.folderPath);
+        await this.pathPolicy.assertWithinRoot(destination, libraryFolderPath);
+        await this.pathPolicy.assertWithinRoot(destination, bookFolderPath);
 
         if (await this.destinationExists(destination)) {
           throw uploadError.destinationConflict(`A file named "${filename}" already exists in this book's folder`);
@@ -300,8 +348,9 @@ export class UploadService {
 
         return this.registerBookFile({
           bookId,
-          libraryFolderId: current.libraryFolderId,
-          libraryFolderPath: current.libraryFolderPath,
+          libraryFolderId,
+          libraryFolderPath,
+          folderPath: metadataOnly ? bookFolderPath : undefined,
           destination,
           sizeBytes,
           fileHash,
@@ -341,12 +390,13 @@ export class UploadService {
     bookId: number;
     libraryFolderId: number;
     libraryFolderPath: string;
+    folderPath?: string;
     destination: string;
     sizeBytes: number;
     fileHash: string;
     format: string;
   }): Promise<AddBookFileResult> {
-    const { bookId, libraryFolderId, libraryFolderPath, destination, sizeBytes, fileHash, format } = params;
+    const { bookId, libraryFolderId, libraryFolderPath, folderPath, destination, sizeBytes, fileHash, format } = params;
     const fileStat = await stat(destination, { bigint: true });
     const ino = fileStat.ino;
     const relPath = relative(libraryFolderPath, destination);
@@ -366,6 +416,18 @@ export class UploadService {
         .limit(1);
 
       if (!lockedBook) throw new NotFoundException(`Book ${bookId} not found`);
+
+      if (folderPath) {
+        await tx
+          .update(books)
+          .set({
+            libraryFolderId,
+            folderPath,
+            status: 'present',
+            updatedAt: new Date(),
+          })
+          .where(eq(books.id, bookId));
+      }
 
       const [inserted] = await tx
         .insert(bookFiles)
@@ -663,6 +725,6 @@ export class UploadService {
 
     const folders = await this.db.select().from(libraryFolders).where(eq(libraryFolders.libraryId, libraryId));
     if (folders.length === 0) throw new BadRequestException('Library has no folders configured');
-    return folders.toSorted((a, b) => a.id - b.id)[0];
+    return [...folders].sort((a, b) => a.id - b.id)[0];
   }
 }

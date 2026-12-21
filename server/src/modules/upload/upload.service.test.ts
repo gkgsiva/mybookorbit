@@ -48,10 +48,14 @@ function selectChain(rows: unknown[]) {
     then: (resolve) => Promise.resolve(resolve(rows)),
   };
 
+  const fromResult: any = {
+    where: vi.fn().mockReturnValue(whereResult),
+  };
+  fromResult.innerJoin = vi.fn().mockReturnValue(fromResult);
+  fromResult.leftJoin = vi.fn().mockReturnValue(fromResult);
+
   return {
-    from: vi.fn().mockReturnValue({
-      where: vi.fn().mockReturnValue(whereResult),
-    }),
+    from: vi.fn().mockReturnValue(fromResult),
   };
 }
 
@@ -60,9 +64,10 @@ function lockedBookSelectChain(rows: unknown[], forUpdateMock: ReturnType<typeof
   forUpdateMock.mockReturnValue({ limit: limitMock });
   const whereMock = vi.fn().mockReturnValue({ for: forUpdateMock });
   const joinMock = vi.fn().mockReturnValue({ where: whereMock });
+  const fromResult: any = { innerJoin: joinMock, leftJoin: vi.fn().mockReturnValue({ where: whereMock }) };
 
   return {
-    from: vi.fn().mockReturnValue({ innerJoin: joinMock }),
+    from: vi.fn().mockReturnValue(fromResult),
   };
 }
 
@@ -1116,11 +1121,16 @@ describe('UploadService', () => {
 
     function selectJoinChain(rows: unknown[]) {
       const limitMock = vi.fn().mockResolvedValue(rows);
-      const whereMock = vi.fn().mockReturnValue({ limit: limitMock });
-      const joinMock2 = vi.fn().mockReturnValue({ where: whereMock });
-      const joinMock1 = vi.fn().mockReturnValue({ innerJoin: joinMock2, where: whereMock });
+      const whereResult: PromiseLike<unknown[]> & { limit: vi.Mock } = {
+        limit: limitMock,
+        then: (resolve) => Promise.resolve(resolve(rows)),
+      };
+      const whereMock = vi.fn().mockReturnValue(whereResult);
+      const fromResult: any = { where: whereMock };
+      fromResult.innerJoin = vi.fn().mockReturnValue(fromResult);
+      fromResult.leftJoin = vi.fn().mockReturnValue(fromResult);
       return {
-        from: vi.fn().mockReturnValue({ innerJoin: joinMock1 }),
+        from: vi.fn().mockReturnValue(fromResult),
       };
     }
 
@@ -1187,6 +1197,36 @@ describe('UploadService', () => {
       await holder;
       await adding;
       expect(storage.moveToPath).toHaveBeenCalledWith('/tmp/upload.bin', '/library/Merged Folder/book.epub');
+    });
+
+    it('attaches a file to a metadata-only book and adopts the existing book record', async () => {
+      const metadataOnlyRow = makeBookRow({
+        folderPath: null,
+        libraryFolderId: null,
+        libraryFolderPath: null,
+        name: 'Metadata Only Book',
+      });
+      db.select
+        .mockReturnValueOnce(selectJoinChain([metadataOnlyRow]))
+        .mockReturnValueOnce(selectJoinChain([metadataOnlyRow]))
+        .mockReturnValueOnce(noHashConflict())
+        .mockReturnValueOnce(selectJoinChain([{ id: 2, libraryId: 1, path: '/library' }]))
+        .mockReturnValueOnce(selectJoinChain([]));
+
+      mockUploadedFormat('epub');
+      mockElection({ primaryFileId: null, status: 'present', formatPriority: ['epub', 'pdf'] }, [{ id: 55, format: 'epub', sizeBytes: 456 }]);
+
+      const result = await service.addFileToBook(10, 'book.epub', {} as any, user);
+
+      expect(result.bookStatus).toBe('present');
+      expect(storage.moveToPath).toHaveBeenCalledWith('/tmp/upload.bin', '/library/book/book.epub');
+      expect(updateSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          libraryFolderId: 2,
+          folderPath: '/library/book',
+          status: 'present',
+        }),
+      );
     });
 
     it('adds a file successfully to an existing book with a primary file', async () => {
