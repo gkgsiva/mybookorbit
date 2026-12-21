@@ -70,3 +70,27 @@ Milestones 1-3 modify:
 - `server/src/modules/book/book.repository.ts` to expose file availability in existing-library search results.
 
 Core book and file storage schemas remain unchanged.
+
+## Metadata-only books
+
+Milestone 4 adds metadata-only records that belong to a library but have no `library_folder_id`, `folder_path`, or `book_files` rows.
+
+### Custom modules
+
+- `server/src/common/services/book-file-availability.service.ts` centralizes physical-location and file-operation checks.
+- `server/src/modules/book/metadata-only-book.service.ts` creates metadata-only books, resolves provider/ISBN/title matches, and adds authors, series, provider ids, and covers.
+- `server/src/modules/book/dto/create-metadata-only-book.dto.ts` validates direct metadata-only creation.
+- `server/src/modules/collection/dto/discover-books.dto.ts` validates bounded discovery batch creation.
+
+### API
+
+- `POST /api/v1/books/metadata-only` creates or reuses one metadata-only book in an authorized library.
+- `POST /api/v1/collections/:id/discover-books` creates or reuses up to 50 discovered books per batch and adds them to the collection.
+- Ambiguous matches return `AMBIGUOUS_METADATA_ONLY_BOOK` candidates and require explicit confirmation.
+- Repeated requests reuse exact matches and collection membership writes are idempotent.
+
+### File compatibility
+
+The availability service distinguishes attached files, physical locations, readable/deliverable files, file-modifiable books, and metadata access. Missing-file reconciliation and scanner status updates exclude metadata-only books with no folder path. Metadata refresh, metadata editing, cover retrieval, collections, and library listing remain available.
+
+File-dependent metadata-from-file, write-and-rename, and delivery paths reject metadata-only books gracefully.

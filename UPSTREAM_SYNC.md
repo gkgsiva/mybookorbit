@@ -45,6 +45,35 @@ Also run migration generation in a disposable database and verify that existing 
 - Existing-library search response fields must retain `libraryId`, `title`, and `hasFiles`.
 - Drizzle migrations and snapshots must be regenerated after upstream schema changes.
 
+## Metadata-only compatibility
+
+Milestone 4 uses migration `0191_metadata_only_books.sql` to make `books.library_folder_id` and `books.folder_path` nullable. Existing file-backed rows are unchanged.
+
+The custom metadata-only implementation is isolated in:
+
+- `server/src/common/services/book-file-availability.service.ts`
+- `server/src/modules/book/metadata-only-book.service.ts`
+- `server/src/modules/book/dto/create-metadata-only-book.dto.ts`
+- `server/src/modules/collection/dto/discover-books.dto.ts`
+- `client/src/features/collection/components/AddToCollectionSheet.vue`
+
+Modified upstream integration points:
+
+- `server/src/db/schema/books.ts` documents the metadata-only-compatible location shape.
+- `server/src/modules/book/book.module.ts` exports metadata-only and availability services.
+- `server/src/modules/book/book.controller.ts` exposes metadata-only creation and guards file-only operations.
+- `server/src/modules/collection/collection.controller.ts` and `collection.service.ts` expose discovery batch addition.
+- `server/src/modules/scanner/scanner.repository.ts` prevents reconciliation from marking metadata-only records missing.
+
+Assumptions:
+
+- A metadata-only book has `status = present`, null location fields, and no `book_files` row.
+- Metadata-only records do not acquire fake folders or placeholders.
+- File-backed behavior remains unchanged and file operations require an attached file plus a valid physical location.
+- Provider identifiers are stored in `book_provider_ids`; built-in provider ids remain on `book_metadata` for upstream compatibility.
+
+After upstream updates, rerun collection migration replay, metadata-only creation/deduplication tests, scanner missing-resource tests, file download regressions, and the migration replay suite.
+
 ## Recovery
 
 Stop deployment if migration replay or compatibility tests fail.
