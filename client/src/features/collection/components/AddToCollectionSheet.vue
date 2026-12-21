@@ -47,6 +47,7 @@ const previewItems = ref<Array<{ id: number; name: string; bookCount?: number; a
 const previewLoading = ref(false)
 const previewError = ref<string | null>(null)
 const previewTotal = ref(0)
+const previewCollectionId = ref<number | null>(null)
 const existingBooks = ref<Array<{ id: number; title: string | null; libraryId: number; libraryName: string; hasFiles: boolean }>>([])
 const metadataSearch = useMetadataSearch()
 
@@ -66,6 +67,7 @@ watch(
       void metadataSearch.loadProviders()
       try {
         localCollections.value = await fetchCollectionsWithMembership(props.selectionPayload)
+        previewCollectionId.value = localCollections.value.find((collection) => collection.libraryId === selectedLibraryId.value)?.id ?? null
       } catch {
         toast.error(t('collection.addToSheet.loadFailed'))
       }
@@ -133,6 +135,39 @@ function existingMatch(candidate: MetadataCandidate) {
   const title = candidate.title?.trim().toLowerCase()
   if (!title) return null
   return existingBooks.value.find((book) => book.title?.trim().toLowerCase() === title && book.libraryId === selectedLibraryId.value) ?? null
+}
+
+async function handleAddPreviewCandidate(candidate: MetadataCandidate) {
+  if (previewCollectionId.value == null || selectedLibraryId.value == null) return
+  const providerIdentifiers: Record<string, string> = {}
+  if (candidate.providerId) providerIdentifiers[candidate.provider] = candidate.providerId
+  const response = await api(`/api/v1/collections/${previewCollectionId.value}/discover-books`, {
+    method: 'POST',
+    body: JSON.stringify({
+      libraryId: selectedLibraryId.value,
+      items: [
+        {
+          libraryId: selectedLibraryId.value,
+          title: candidate.title ?? candidate.displayTitle ?? '',
+          authors: candidate.authors ?? [],
+          series: candidate.seriesName ? { name: candidate.seriesName, position: candidate.seriesIndex } : undefined,
+          description: candidate.description,
+          publishedYear: candidate.publishedYear,
+          publisher: candidate.publisher,
+          language: candidate.language,
+          isbns: candidate.isbn13 ? [candidate.isbn13] : [],
+          providerIdentifiers,
+          coverUrl: candidate.coverUrl,
+        },
+      ],
+    }),
+  })
+  if (!response.ok) {
+    toast.error(t('collection.addToSheet.addFailed'))
+    return
+  }
+  toast.success(t('collection.preview.addIndividual'))
+  emit('done')
 }
 
 function membershipCount(collection: Collection): number {
@@ -299,6 +334,10 @@ function handleFocusOut(e: FocusEvent) {
               {{ previewLoading ? t('collection.preview.loading') : t('collection.preview.search') }}
             </Button>
           </div>
+          <select v-model="previewCollectionId" class="h-9 w-full rounded-md border border-input bg-background text-foreground text-sm px-3">
+            <option :value="null" disabled>{{ t('collection.dialog.selectCollection') }}</option>
+            <option v-for="collection in localCollections" :key="collection.id" :value="collection.id">{{ collection.name }}</option>
+          </select>
 
           <div v-if="previewMode === 'book'" class="space-y-2">
             <div
@@ -324,6 +363,16 @@ function handleFocusOut(e: FocusEvent) {
                       : t('collection.preview.notInLibrary')
                   }}
                 </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  class="mt-2"
+                  :disabled="previewCollectionId == null"
+                  @click="handleAddPreviewCandidate(candidate)"
+                >
+                  {{ t('collection.preview.addIndividual') }}
+                </Button>
               </div>
             </div>
           </div>

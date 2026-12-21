@@ -32,6 +32,13 @@ function makeCollection(overrides: Partial<Collection> = {}): Collection {
     bookCount: 0,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
+    libraryId: 1,
+    type: 'custom',
+    authorId: null,
+    seriesId: null,
+    legacyAssignmentRequired: false,
+    followingEnabled: false,
+    autoAddEnabled: false,
     ...overrides,
   }
 }

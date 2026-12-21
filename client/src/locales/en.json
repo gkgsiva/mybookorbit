@@ -13361,6 +13361,7 @@
       "existingWithoutFiles": "Existing in this library without files",
       "notInLibrary": "Not in this library",
       "bookCount": "{count, plural, one {# book} other {# books}}",
+      "addIndividual": "Add Individual Book",
       "addEntireDisabled": "Add Entire Collection (requires metadata import)",
       "previewFailed": "Failed to load discovery preview"
     }
