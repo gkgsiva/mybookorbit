@@ -7,6 +7,7 @@ import type { HardcoverLibraryInclude } from '@bookorbit/types';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import type { RequestUser } from '../../common/types/request-user';
 import { BookService } from '../book/book.service';
+import { BookMetadataLockService } from '../book-metadata-lock/book-metadata-lock.service';
 import type { UpdateBookMetadataDto } from '../book/dto/update-book-metadata.dto';
 import { HC_STATUS, HardcoverLibraryApi, type HcBook } from './hardcover-library.api';
 import type { JobHandle } from './hardcover-library-jobs';
@@ -20,7 +21,7 @@ const STATUS_NAMES: Record<number, string> = {
   [HC_STATUS.PAUSED]: 'Paused',
   [HC_STATUS.DNF]: 'Did not finish',
 };
-const MAX_SERIES_PER_BOOK = 3;
+const MAX_SERIES_PER_BOOK = 10;
 
 interface ShelfData extends ShelfInput {
   bookIds: number[];
@@ -122,6 +123,7 @@ export class HardcoverLibrarySyncService {
     private readonly api: HardcoverLibraryApi,
     private readonly repo: HardcoverLibraryRepository,
     private readonly bookService: BookService,
+    private readonly locks: BookMetadataLockService,
   ) {}
 
   /** Everything the library should hold, read from Hardcover. */
@@ -220,7 +222,9 @@ export class HardcoverLibrarySyncService {
           updated++;
         }
         try {
-          await this.bookService.updateMetadata(state.bookId, details.get(book.id)!, user);
+          // A field you locked keeps your value; the rest still follows Hardcover.
+          const { dto } = await this.locks.filterAutomatedBookUpdate(state.bookId, details.get(book.id)!);
+          await this.bookService.updateMetadata(state.bookId, dto, user);
           await this.repo.markDetailsApplied(state.id, hashes.get(book.id)!);
         } catch (err) {
           // Left for the next sync, which retries every book whose details were not written.

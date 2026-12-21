@@ -16,7 +16,7 @@ What the sync makes:
 
 - **A collection for each series you follow** (Followed series, on by default), with every numbered book of the series in series order. Volumes you do not have yet are added as To download books. Unfollow a series on Hardcover and its collection, and its books without a file that are on no list or shelf, go at the next sync.
 
-Every book linked to Hardcover takes its details and series from Hardcover at each sync, including books on none of your lists or shelves (such as ones matched to a bucket file earlier). Books without a file that are on no list or shelf are removed at the next sync. Books with a file always stay.
+A followed series keeps the language most of its books are in, so a translation listed at the same number is not added. Every book linked to Hardcover takes its details and series from Hardcover at each sync, including books on none of your lists or shelves (such as ones matched to a bucket file earlier). Details are written again only when Hardcover's data for the book changes, and a field you locked on the book (Edit Metadata) is never overwritten, so lock a field to keep a value from another provider. Books without a file that are on no list or shelf are removed at the next sync. Books with a file always stay.
 
 The books it brings in: every list and Want to read. "All other shelves" adds Read, Currently reading, Paused and Did not finish. Change these, and Followed series, under **Settings** on the Hardcover page.
 

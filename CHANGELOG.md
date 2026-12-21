@@ -4,6 +4,14 @@
 
 This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit/releases/tag/v3.13.0) (commit `c79c0a5`). The versions below are the fork's own.
 
+## 0.13.1 (2026-12-21): Followed series in one language, locked fields kept
+
+- A followed series keeps the language most of its books are in: a translation listed at the same number (such as a German edition of an English series) is no longer picked, and a To download book added that way is removed at the next sync.
+- A book keeps up to 10 Hardcover series instead of 3, so a book in a series and its wider universe (such as Jack Ryan, Jr. and Jack Ryan Universe) has its number in each.
+- The Hardcover sync no longer overwrites a metadata field you locked on a book. Unlocked fields still follow Hardcover when its data for the book changes.
+
+Pull requests: [#24](https://github.com/gkgsiva/mybookorbit/pull/24)
+
 ## 0.13.0 (2026-12-20): Followed Hardcover series as collections
 
 - Each series you follow on Hardcover becomes a collection in series order, and every book of it is in the library: volumes you do not have yet are added as To download. Turn it off with Followed series under Settings on the Hardcover page.

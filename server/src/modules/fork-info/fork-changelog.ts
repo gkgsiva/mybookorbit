@@ -9,6 +9,17 @@ export const FORK_CHANGELOG: Pick<ForkInfoResponse, 'base' | 'repository' | 'rel
   repository: 'https://github.com/gkgsiva/mybookorbit',
   releases: [
     {
+      version: '0.13.1',
+      date: '2026-12-21',
+      title: 'Followed series in one language, locked fields kept',
+      pulls: [24],
+      changes: [
+        'A followed series keeps the language most of its books are in: a translation listed at the same number (such as a German edition of an English series) is no longer picked, and a To download book added that way is removed at the next sync.',
+        'A book keeps up to 10 Hardcover series instead of 3, so a book in a series and its wider universe (such as Jack Ryan, Jr. and Jack Ryan Universe) has its number in each.',
+        'The Hardcover sync no longer overwrites a metadata field you locked on a book. Unlocked fields still follow Hardcover when its data for the book changes.',
+      ],
+    },
+    {
       version: '0.13.0',
       date: '2026-12-20',
       title: 'Followed Hardcover series as collections',
