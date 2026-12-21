@@ -66,13 +66,17 @@ const LISTS_BOOKS_QUERY = `query HclListsBooks($ids: [Int!], $limit: Int!, $offs
 
 const FOLLOWED_SERIES_QUERY = `query HclFollowedSeries { me { follows { series { id name } } } }`;
 
-const SERIES_BOOKS_QUERY = `query HclSeriesBooks($ids: [Int!]) {
+const EDITION_LANGUAGE_FIELDS = `
+  default_physical_edition { language { language } }
+  default_ebook_edition { language { language } }`;
+
+const seriesBooksQuery = (withLanguage: boolean) => `query HclSeriesBooks($ids: [Int!]) {
   series(where: {id: {_in: $ids}}) {
     id
     book_series(
       where: {position: {_is_null: false}, compilation: {_eq: false}, book: {canonical_id: {_is_null: true}}}
       order_by: [{position: asc}, {book: {users_count: desc}}]
-    ) { position book {${BOOK_FIELDS} } }
+    ) { position book {${BOOK_FIELDS}${withLanguage ? EDITION_LANGUAGE_FIELDS : ''} } }
   }
 }`;
 
@@ -145,6 +149,42 @@ export function parseBook(raw: unknown): HcBook | null {
     genres: tagNames(row.cached_tags, 'Genre'),
     moods: tagNames(row.cached_tags, 'Mood'),
   };
+}
+
+export interface SeriesCandidate {
+  position: number;
+  book: HcBook;
+  /** The language of the book's default edition, when Hardcover has one. */
+  language: string | null;
+}
+
+function editionLanguage(raw: unknown): string | null {
+  const book = asRow(raw);
+  for (const key of ['default_physical_edition', 'default_ebook_edition']) {
+    const name = asStr(asRow(asRow(book?.[key])?.language)?.language)?.trim();
+    if (name) return name.toLowerCase();
+  }
+  return null;
+}
+
+/**
+ * One book per whole-number position, most read first. Hardcover often lists translations at the same
+ * position as their own books, so a series keeps the language most of its candidates are in: a
+ * position whose only candidates are in another language is left out.
+ */
+export function pickSeriesBooks(candidates: SeriesCandidate[]): HcBook[] {
+  const counts = new Map<string, number>();
+  for (const c of candidates) if (c.language) counts.set(c.language, (counts.get(c.language) ?? 0) + 1);
+  const main = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const books: HcBook[] = [];
+  const taken = new Set<number>();
+  for (const c of candidates) {
+    if (!Number.isInteger(c.position) || taken.has(c.position) || books.some((b) => b.id === c.book.id)) continue;
+    if (main !== null && c.language !== null && c.language !== main) continue;
+    taken.add(c.position);
+    books.push(c.book);
+  }
+  return books;
 }
 
 function chunks<T>(items: T[], size: number): T[][] {
@@ -287,24 +327,37 @@ export class HardcoverLibraryApi {
   async seriesBooks(token: string, ids: number[]): Promise<Map<number, HcBook[]>> {
     const out = new Map<number, HcBook[]>();
     for (const batch of chunks(ids, SERIES_BATCH)) {
-      const data = await this.query(token, SERIES_BOOKS_QUERY, { ids: batch });
-      for (const series of asRows(data.series)) {
+      for (const series of asRows((await this.seriesBatch(token, batch)).series)) {
         const id = asNum(series.id);
         if (id === null) continue;
-        const books: HcBook[] = [];
-        const positions = new Set<number>();
+        const candidates: SeriesCandidate[] = [];
         for (const bs of asRows(series.book_series)) {
           const position = asNum(bs.position);
-          if (position === null || !Number.isInteger(position) || positions.has(position)) continue;
           const book = parseBook(bs.book);
-          if (!book || books.some((b) => b.id === book.id)) continue;
-          positions.add(position);
-          books.push(book);
+          if (position !== null && book) candidates.push({ position, book, language: editionLanguage(bs.book) });
         }
-        out.set(id, books);
+        out.set(id, pickSeriesBooks(candidates));
       }
     }
     return out;
+  }
+
+  private withLanguage = true;
+
+  /** Edition languages are asked for when Hardcover answers them; without them every candidate counts. */
+  private async seriesBatch(token: string, ids: number[]): Promise<Row> {
+    if (this.withLanguage) {
+      try {
+        return await this.query(token, seriesBooksQuery(true), { ids });
+      } catch (err) {
+        if (!(err instanceof BadGatewayException) || !/field|language|edition/i.test(err.message)) throw err;
+        this.withLanguage = false;
+        this.logger.warn(
+          `[hardcover_library.api] [fail] errorClass=${err.name} error="${sanitizeLogValue(err.message)}" - edition languages unavailable, series books not filtered by language`,
+        );
+      }
+    }
+    return this.query(token, seriesBooksQuery(false), { ids });
   }
 
   /** Books by Hardcover id. Ids Hardcover no longer has are left out. */

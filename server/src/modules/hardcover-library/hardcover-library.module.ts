@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
+import { BookMetadataLockModule } from '../book-metadata-lock/book-metadata-lock.module';
 import { BookModule } from '../book/book.module';
 import { CloudStorageModule } from '../cloud-storage/cloud-storage.module';
 import { HardcoverModule } from '../hardcover/hardcover.module';
@@ -25,7 +26,15 @@ import { scurryConfig } from './scurry.config';
  * are matched to files in the bucket later. See docs/HARDCOVER_LIBRARY.md.
  */
 @Module({
-  imports: [BookModule, LibraryModule, CloudStorageModule, HardcoverModule, IrcDownloadModule, ConfigModule.forFeature(scurryConfig)],
+  imports: [
+    BookModule,
+    BookMetadataLockModule,
+    LibraryModule,
+    CloudStorageModule,
+    HardcoverModule,
+    IrcDownloadModule,
+    ConfigModule.forFeature(scurryConfig),
+  ],
   controllers: [HardcoverLibraryController],
   providers: [
     HardcoverLibraryApi,

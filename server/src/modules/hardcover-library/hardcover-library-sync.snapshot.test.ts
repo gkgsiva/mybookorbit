@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
 
 import { BookService } from '../book/book.service';
-import { HardcoverLibraryApi, type HcBook } from './hardcover-library.api';
+import { BookMetadataLockService } from '../book-metadata-lock/book-metadata-lock.service';
+import { HardcoverLibraryApi, pickSeriesBooks, type HcBook } from './hardcover-library.api';
 import { includeOf } from './hardcover-library.include';
 import { HardcoverLibraryRepository } from './hardcover-library.repository';
 import { collectionNames, HardcoverLibrarySyncService } from './hardcover-library-sync.service';
@@ -43,6 +44,7 @@ describe('Hardcover library snapshot', () => {
         { provide: HardcoverLibraryApi, useValue: api },
         { provide: HardcoverLibraryRepository, useValue: {} },
         { provide: BookService, useValue: {} },
+        { provide: BookMetadataLockService, useValue: {} },
       ],
     }).compile();
     service = moduleRef.get(HardcoverLibrarySyncService);
@@ -73,5 +75,20 @@ describe('Hardcover library snapshot', () => {
   it('follows series by default, also for libraries saved before the option existed', () => {
     expect(includeOf({ lists: true, wantToRead: true, allShelves: true }).followedSeries).toBe(true);
     expect(includeOf({ followedSeries: false }).followedSeries).toBe(false);
+  });
+
+  it('keeps one book per position in the language most of the series is in', () => {
+    const picked = pickSeriesBooks([
+      { position: 1, book: book(1), language: 'english' },
+      { position: 2, book: book(20), language: 'german' },
+      { position: 2, book: book(2), language: 'english' },
+      { position: 3, book: book(30), language: 'german' },
+      { position: 4, book: book(4), language: null },
+      { position: 4.5, book: book(45), language: 'english' },
+      { position: 5, book: book(5), language: 'english' },
+    ]);
+
+    expect(picked.map((b) => b.id)).toEqual([1, 2, 4, 5]);
+    expect(pickSeriesBooks([{ position: 1, book: book(9), language: null }]).map((b) => b.id)).toEqual([9]);
   });
 });
