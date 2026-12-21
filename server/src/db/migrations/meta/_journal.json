@@ -1338,6 +1338,13 @@
       "when": 1797847413129,
       "tag": "0190_add_collection_hierarchy",
       "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1797849243865,
+      "tag": "0191_metadata_only_books",
+      "breakpoints": true
     }
   ]
 }
