@@ -10,6 +10,7 @@ const {
   createCollectionMock,
   addBooksToCollectionMock,
   removeBooksFromCollectionMock,
+  loadMetadataProvidersMock,
 } = vi.hoisted(() => ({
   toastSuccess: vi.fn<(message: string) => void>(),
   toastError: vi.fn<(message: string) => void>(),
@@ -17,6 +18,7 @@ const {
   createCollectionMock: vi.fn<(name: string, icon: string) => Promise<Collection>>(),
   addBooksToCollectionMock: vi.fn<(collectionId: number, selectionPayload: BookSelectionPayload) => Promise<Collection>>(),
   removeBooksFromCollectionMock: vi.fn<(collectionId: number, selectionPayload: BookSelectionPayload) => Promise<Collection>>(),
+  loadMetadataProvidersMock: vi.fn<() => Promise<void>>(),
 }))
 
 vi.mock('vue-sonner', () => ({
@@ -41,6 +43,22 @@ vi.mock('@/composables/useVirtualKeyboard', () => ({
   }),
 }))
 
+vi.mock('@/features/library/composables/useLibraries', () => ({
+  useLibraries: () => ({
+    libraries: { value: [{ id: 5, name: 'Fantasy' }] },
+    fetchLibraries: vi.fn().mockResolvedValue(undefined),
+  }),
+}))
+
+vi.mock('@/features/book/composables/useMetadataSearch', () => ({
+  useMetadataSearch: () => ({
+    results: { value: [] },
+    isStreaming: { value: false },
+    loadProviders: loadMetadataProvidersMock,
+    search: vi.fn().mockResolvedValue(undefined),
+  }),
+}))
+
 function makeCollection(overrides: Partial<Collection> = {}): Collection {
   return {
     id: 10,
@@ -54,6 +72,13 @@ function makeCollection(overrides: Partial<Collection> = {}): Collection {
     syncToKobo: false,
     displayOrder: 0,
     bookCount: 3,
+    libraryId: 5,
+    type: 'custom',
+    authorId: null,
+    seriesId: null,
+    legacyAssignmentRequired: false,
+    followingEnabled: false,
+    autoAddEnabled: false,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
@@ -109,6 +134,7 @@ describe('AddToCollectionSheet', () => {
     createCollectionMock.mockReset()
     addBooksToCollectionMock.mockReset()
     removeBooksFromCollectionMock.mockReset()
+    loadMetadataProvidersMock.mockReset()
   })
 
   it('loads membership rows when opened', async () => {
@@ -193,18 +219,18 @@ describe('AddToCollectionSheet', () => {
     createCollectionMock.mockResolvedValue(makeCollection({ id: 12, name: 'New Shelf', bookCount: 0 }))
     addBooksToCollectionMock.mockResolvedValue(makeCollection({ id: 12, name: 'New Shelf', bookCount: 1 }))
 
-    const wrapper = mountSheet()
+    const wrapper = mountSheet({ selectionPayload: { query: { libraryId: 5 } } })
     await flushPromises()
 
-    const input = wrapper.get('input')
+    const input = wrapper.get('[data-testid="new-collection-name"]')
     await input.setValue('New Shelf')
     await wrapper.get('[data-testid="icon-picker"]').trigger('click')
 
     await findButtonByText(wrapper, 'Create').trigger('click')
     await flushPromises()
 
-    expect(createCollectionMock).toHaveBeenCalledWith('New Shelf', 'FolderOpen')
-    expect(addBooksToCollectionMock).toHaveBeenCalledWith(12, { bookIds: [1] })
+    expect(createCollectionMock).toHaveBeenCalledWith('New Shelf', 'FolderOpen', undefined, undefined, 5, 'custom')
+    expect(addBooksToCollectionMock).toHaveBeenCalledWith(12, { query: { libraryId: 5 } })
 
     await findButtonByText(wrapper, 'Done').trigger('click')
     expect(wrapper.emitted('done')).toHaveLength(1)

@@ -13348,6 +13348,21 @@
       "addFailed": "Failed to add to collection",
       "removedFromCollection": "{count, plural, =0 {Removed no books from \"{name}\"} one {Removed one book from \"{name}\"} other {Removed # books from \"{name}\"}}",
       "removeFailed": "Failed to remove from collection"
+    },
+    "preview": {
+      "book": "Book",
+      "author": "Author",
+      "series": "Series",
+      "searchPlaceholder": "Search metadata",
+      "search": "Search",
+      "loading": "Searching...",
+      "unknownTitle": "Unknown title",
+      "existingWithFiles": "Existing in this library with files",
+      "existingWithoutFiles": "Existing in this library without files",
+      "notInLibrary": "Not in this library",
+      "bookCount": "{count, plural, one {# book} other {# books}}",
+      "addEntireDisabled": "Add Entire Collection (requires metadata import)",
+      "previewFailed": "Failed to load discovery preview"
     }
   },
   "components": {

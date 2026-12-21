@@ -2285,6 +2285,7 @@ export class BookRepository {
         seriesName: bookMetadata.seriesName,
         libraryId: books.libraryId,
         libraryName: libraries.name,
+        hasFiles: sql<boolean>`exists (select 1 from ${bookFiles} bf where bf.book_id = ${books.id})`,
         updatedAt: books.updatedAt,
       })
       .from(books)
