@@ -18,6 +18,8 @@ import { ReorderCollectionsDto } from './dto/reorder-collections.dto';
 import { UpdateCollectionDto } from './dto/update-collection.dto';
 import { AssignCollectionLibraryDto } from './dto/assign-collection-library.dto';
 import { CollectionRepository } from './collection.repository';
+import { MetadataOnlyBookService } from '../book/metadata-only-book.service';
+import type { DiscoverBooksDto } from './dto/discover-books.dto';
 
 const COLLECTION_NOT_FOUND_MESSAGE = 'Collection not found';
 const COLLECTION_ACCESS_DENIED_MESSAGE = 'No access to this collection';
@@ -54,6 +56,7 @@ export class CollectionService {
     private readonly bookService: BookService,
     private readonly achievementEvents: AchievementEventsService,
     private readonly bookChanges: BookChangesService,
+    private readonly metadataOnlyBookService?: MetadataOnlyBookService,
   ) {}
 
   private async assertReadAccess(collection: CollectionWithHierarchy, user: RequestUser): Promise<void> {
@@ -379,6 +382,31 @@ export class CollectionService {
       );
       throw error;
     }
+  }
+
+  async addDiscoveredBooks(id: number, dto: DiscoverBooksDto, user: RequestUser) {
+    const collection = await this.getWritableCollectionOrThrow(id, user);
+    if (collection.libraryId == null) {
+      throw new BadRequestException('Assign a library to this collection before adding discovered books');
+    }
+    if (dto.libraryId != null && dto.libraryId !== collection.libraryId) {
+      throw new BadRequestException('Discovered books must belong to the collection library');
+    }
+    if (!this.metadataOnlyBookService) {
+      throw new BadRequestException('Metadata-only book creation is unavailable');
+    }
+
+    const items = dto.items.map((item) => ({ ...item, libraryId: collection.libraryId! }));
+    const summaries = await this.metadataOnlyBookService.createBatch(items, user);
+    const bookIds = [...new Set(summaries.filter((summary) => summary.bookId > 0).map((summary) => summary.bookId))];
+    if (bookIds.length > 0) await this.collectionRepo.addBooks(id, bookIds);
+
+    const added = summaries.filter((summary) => summary.outcome === 'added').length;
+    const reused = summaries.filter((summary) => summary.outcome === 'reused').length;
+    const skipped = summaries.filter((summary) => summary.outcome === 'skipped').length;
+    const ambiguous = summaries.filter((summary) => summary.outcome === 'ambiguous').length;
+    this.announceChange(collection);
+    return { added, reused, skipped, ambiguous, total: dto.items.length, bookIds };
   }
 
   async removeBooks(id: number, dto: CollectionBooksDto, user: RequestUser) {

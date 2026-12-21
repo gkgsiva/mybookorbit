@@ -47,6 +47,8 @@ import { JumpBucketsCache } from './jump-buckets-cache.service';
 import { ReadingAttemptController } from './reading-attempt.controller';
 import { ReadingProgressController } from './reading-progress.controller';
 import { ReadingProgressService } from './reading-progress.service';
+import { MetadataOnlyBookService } from './metadata-only-book.service';
+import { BookFileAvailabilityService } from '../../common/services/book-file-availability.service';
 
 @Module({
   imports: [
@@ -99,7 +101,19 @@ import { ReadingProgressService } from './reading-progress.service';
     DeliverySelectionService,
     DeliveryHashRegistrationService,
     ReadingProgressService,
+    MetadataOnlyBookService,
+    BookFileAvailabilityService,
   ],
-  exports: [BookService, BookJobSubjects, BookReadService, BookQueryBuilder, AudiolessEpubService, DeliveryArtifactService, DeliverySelectionService],
+  exports: [
+    BookService,
+    BookJobSubjects,
+    BookReadService,
+    BookQueryBuilder,
+    AudiolessEpubService,
+    DeliveryArtifactService,
+    DeliverySelectionService,
+    MetadataOnlyBookService,
+    BookFileAvailabilityService,
+  ],
 })
 export class BookModule {}

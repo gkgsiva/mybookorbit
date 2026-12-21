@@ -71,6 +71,9 @@ import type { BookDeletionAuditMeta } from '@bookorbit/types';
 import type { BookIsbnCandidates, BookQuery } from '@bookorbit/types';
 import { UpdateBookMetadataLocksDto } from '../book-metadata-lock/dto/update-book-metadata-locks.dto';
 import { UpdateReadAloudSyncSettingsDto } from './dto/update-read-aloud-sync-settings.dto';
+import { CreateMetadataOnlyBookDto } from './dto/create-metadata-only-book.dto';
+import { MetadataOnlyBookService } from './metadata-only-book.service';
+import { BookFileAvailabilityService } from '../../common/services/book-file-availability.service';
 
 function shouldSyncFileWrite(value: string | undefined): boolean {
   return value === 'true';
@@ -115,7 +118,16 @@ export class BookController {
     private readonly bookService: BookService,
     private readonly fileWriteService: FileWriteService,
     private readonly bulkRuns: BulkRunsService,
+    private readonly metadataOnlyBookService?: MetadataOnlyBookService,
+    private readonly fileAvailability?: BookFileAvailabilityService,
   ) {}
+
+  @Post('metadata-only')
+  @RequirePermission(Permission.LibraryEditMetadata)
+  createMetadataOnly(@Body() dto: CreateMetadataOnlyBookDto, @CurrentUser() user: RequestUser) {
+    if (!this.metadataOnlyBookService) throw new BadRequestException('Metadata-only book creation is unavailable');
+    return this.metadataOnlyBookService.create(dto, user);
+  }
 
   @Post('embed-all')
   @RequirePermission(Permission.ManageAppSettings)
@@ -725,7 +737,8 @@ export class BookController {
 
   @Get(':id/metadata-from-file')
   @RequirePermission(Permission.LibraryEditMetadata)
-  getMetadataFromFile(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+  async getMetadataFromFile(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    await this.fileAvailability?.assertFileModifiable(id);
     return this.bookService.getMetadataFromFile(id, user);
   }
 
@@ -743,7 +756,8 @@ export class BookController {
     getResourceId: (req) => parseInt(req.params['id'], 10),
     description: (req) => `Wrote metadata to file and renamed book #${req.params['id']}`,
   })
-  writeAndRename(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+  async writeAndRename(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    await this.fileAvailability?.assertFileModifiable(id);
     return this.bookService.writeAndRename(id, user);
   }
 

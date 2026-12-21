@@ -457,7 +457,10 @@ export class ScannerRepository {
   }
 
   async updateBookStatus(id: number, status: 'present' | 'missing') {
-    await this.db.update(books).set({ status, updatedAt: new Date() }).where(eq(books.id, id));
+    await this.db
+      .update(books)
+      .set({ status, updatedAt: new Date() })
+      .where(status === 'missing' ? and(eq(books.id, id), isNotNull(books.folderPath))! : eq(books.id, id));
   }
 
   async promoteProcessingBookToPresent(bookId: number): Promise<boolean> {
@@ -483,7 +486,10 @@ export class ScannerRepository {
 
   async markBooksAsMissing(ids: number[]) {
     if (ids.length === 0) return;
-    await this.db.update(books).set({ status: 'missing', updatedAt: new Date() }).where(inArray(books.id, ids));
+    await this.db
+      .update(books)
+      .set({ status: 'missing', updatedAt: new Date() })
+      .where(and(inArray(books.id, ids), isNotNull(books.folderPath)));
   }
 
   // ── Book Files ─────────────────────────────────────────────────────────────

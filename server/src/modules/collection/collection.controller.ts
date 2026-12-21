@@ -29,6 +29,7 @@ import { ReorderCollectionsDto } from './dto/reorder-collections.dto';
 import { UpdateCollectionDto } from './dto/update-collection.dto';
 import { AssignCollectionLibraryDto } from './dto/assign-collection-library.dto';
 import { CollectionService } from './collection.service';
+import { DiscoverBooksDto } from './dto/discover-books.dto';
 
 const BOOK_IDS_QUERY_INVALID_MESSAGE = 'bookIds must be a comma-separated list of positive integers';
 const PAGE_QUERY_INVALID_MESSAGE = 'page must be greater than or equal to 0';
@@ -145,6 +146,11 @@ export class CollectionController {
   })
   remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
     return this.collectionService.remove(id, user);
+  }
+
+  @Post(':id/discover-books')
+  discoverBooks(@Param('id', ParseIntPipe) id: number, @Body() dto: DiscoverBooksDto, @CurrentUser() user: RequestUser) {
+    return this.collectionService.addDiscoveredBooks(id, dto, user);
   }
 
   @Post(':id/books')
