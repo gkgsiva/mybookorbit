@@ -10,7 +10,7 @@ This fork is based on [BookOrbit v3.13.0](https://github.com/bookorbit/bookorbit
 - A book keeps up to 10 Hardcover series instead of 3, so a book in a series and its wider universe (such as Jack Ryan, Jr. and Jack Ryan Universe) has its number in each.
 - The Hardcover sync no longer overwrites a metadata field you locked on a book. Unlocked fields still follow Hardcover when its data for the book changes.
 
-Pull requests: 
+Pull requests: [#24](https://github.com/gkgsiva/mybookorbit/pull/24)
 
 ## 0.13.0 (2026-12-20): Followed Hardcover series as collections
 
