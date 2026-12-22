@@ -46,6 +46,13 @@ const collectionFieldsWithVisibleCounts = {
   ...collectionFields,
   bookCount: sql<number>`count(distinct ${books.id})::int`,
   workCount: workCountSql,
+  booksWithFiles: sql<number>`count(distinct case when ${books.status} = 'present' and exists (
+    select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id}
+  ) then ${books.id} end)::int`,
+  metadataOnlyBooks: sql<number>`count(distinct case when ${books.status} = 'present' and not exists (
+    select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id}
+  ) then ${books.id} end)::int`,
+  missingPhysicalFileBooks: sql<number>`count(distinct case when ${books.status} = 'missing' then ${books.id} end)::int`,
 };
 
 const collectionHierarchyFields = {
@@ -61,10 +68,17 @@ const collectionHierarchyFields = {
   lastDiscoveryStatus: collectionHierarchy.lastDiscoveryStatus,
 };
 
-const collectionFieldsWithHierarchyAndCounts = {
-  ...collectionFieldsWithVisibleCounts,
-  ...collectionHierarchyFields,
-};
+function collectionFieldsWithHierarchyAndCounts(userId: number) {
+  return {
+    ...collectionFieldsWithVisibleCounts,
+    ...collectionHierarchyFields,
+    pendingDiscoveryCount: sql<number>`case when ${collections.userId} = ${userId} then (
+      select count(*)::int from ${collectionDiscoveries}
+      where ${collectionDiscoveries.collectionId} = ${collections.id}
+        and ${collectionDiscoveries.status} in ('pending', 'failed')
+    ) else 0 end`,
+  };
+}
 
 @Injectable()
 export class CollectionRepository {
@@ -72,7 +86,7 @@ export class CollectionRepository {
 
   findAllVisibleForUser(userId: number, visibleBooksWhere: SQL | undefined) {
     return this.db
-      .select(collectionFieldsWithHierarchyAndCounts)
+      .select(collectionFieldsWithHierarchyAndCounts(userId))
       .from(collections)
       .leftJoin(collectionHierarchy, eq(collectionHierarchy.collectionId, collections.id))
       .leftJoin(collectionBooks, eq(collections.id, collectionBooks.collectionId))
@@ -103,7 +117,7 @@ export class CollectionRepository {
     );
     return this.db
       .select({
-        ...collectionFieldsWithHierarchyAndCounts,
+        ...collectionFieldsWithHierarchyAndCounts(userId),
         memberCount: sql<number>`count(distinct case when ${books.id} in (${bookIdList}) then ${books.id} end)::int`,
       })
       .from(collections)
@@ -140,7 +154,7 @@ export class CollectionRepository {
 
   findByIdForViewer(id: number, userId: number, isSuperuser: boolean, visibleBooksWhere: SQL | undefined) {
     return this.db
-      .select(collectionFieldsWithHierarchyAndCounts)
+      .select(collectionFieldsWithHierarchyAndCounts(userId))
       .from(collections)
       .leftJoin(collectionHierarchy, eq(collectionHierarchy.collectionId, collections.id))
       .leftJoin(collectionBooks, eq(collections.id, collectionBooks.collectionId))

@@ -176,7 +176,15 @@ describe('CollectionRepository', () => {
     const rows = await repo.findAllVisibleForUser(5, { type: 'visible-books' } as never);
 
     expect(rows).toEqual([{ id: 1, bookCount: 1 }]);
-    expect(db.select).toHaveBeenCalledWith(expect.objectContaining({ workCount: workCountSql }));
+    expect(db.select).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workCount: workCountSql,
+        booksWithFiles: expect.objectContaining({ op: 'sql', text: expect.stringContaining('exists') }),
+        metadataOnlyBooks: expect.objectContaining({ op: 'sql', text: expect.stringContaining('not exists') }),
+        missingPhysicalFileBooks: expect.objectContaining({ op: 'sql', text: expect.stringContaining('missing') }),
+        pendingDiscoveryCount: expect.objectContaining({ op: 'sql', values: expect.arrayContaining([5]) }),
+      }),
+    );
     expect(linksLeftJoin).toHaveBeenCalledWith(bookLinks, { op: 'eq', left: bookLinks.bookId, right: books.id });
     expect(where).toHaveBeenCalledWith(
       expect.objectContaining({

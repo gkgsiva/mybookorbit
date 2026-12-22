@@ -29,6 +29,20 @@ function collectionCountText(collection: Collection) {
   return t('collection.libraryPanel.bookCount', { count: collection.bookCount })
 }
 
+function collectionAvailabilityText(collection: Collection) {
+  if (collection.booksWithFiles === undefined || collection.metadataOnlyBooks === undefined || collection.missingPhysicalFileBooks === undefined) {
+    return []
+  }
+  return [
+    t('collection.libraryPanel.withFiles', { count: collection.booksWithFiles }),
+    t('collection.libraryPanel.withoutFiles', {
+      count: collection.metadataOnlyBooks + collection.missingPhysicalFileBooks,
+    }),
+    t('collection.libraryPanel.metadataOnly', { count: collection.metadataOnlyBooks }),
+    t('collection.libraryPanel.missingFiles', { count: collection.missingPhysicalFileBooks }),
+  ]
+}
+
 function openCreate() {
   createOpen.value = true
 }
@@ -95,8 +109,12 @@ onMounted(() => {
               {{ collectionTypeLabel(collection.type) }}
             </span>
             <span>{{ collectionCountText(collection) }}</span>
+            <span v-for="availability in collectionAvailabilityText(collection)" :key="availability">{{ availability }}</span>
             <span v-if="collection.type !== 'custom' && collection.followingEnabled" class="text-primary">
               {{ t('collection.libraryPanel.following') }}
+            </span>
+            <span v-if="collection.pendingDiscoveryCount" class="font-medium text-primary">
+              {{ t('collection.libraryPanel.pendingDiscoveries', { count: collection.pendingDiscoveryCount }) }}
             </span>
           </span>
         </span>

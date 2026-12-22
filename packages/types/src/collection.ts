@@ -18,6 +18,10 @@ export type Collection = {
   bookCount: number;
   /** `bookCount` with linked editions counted once. */
   workCount?: number;
+  booksWithFiles?: number;
+  metadataOnlyBooks?: number;
+  missingPhysicalFileBooks?: number;
+  pendingDiscoveryCount?: number;
   memberCount?: number;
   createdAt: string;
   updatedAt: string;

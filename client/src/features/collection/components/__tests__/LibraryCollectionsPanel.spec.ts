@@ -64,7 +64,17 @@ describe('LibraryCollectionsPanel', () => {
   beforeEach(() => {
     mockState.collections = ref([
       makeCollection({ id: 1, name: 'Favorites', type: 'custom' }),
-      makeCollection({ id: 2, name: 'Le Guin', type: 'author', authorId: 18, followingEnabled: true }),
+      makeCollection({
+        id: 2,
+        name: 'Le Guin',
+        type: 'author',
+        authorId: 18,
+        followingEnabled: true,
+        booksWithFiles: 1,
+        metadataOnlyBooks: 1,
+        missingPhysicalFileBooks: 0,
+        pendingDiscoveryCount: 2,
+      }),
       makeCollection({ id: 3, name: 'Earthsea', type: 'series', seriesId: 22 }),
       makeCollection({ id: 4, name: 'Other library', libraryId: 5 }),
     ])
@@ -81,6 +91,10 @@ describe('LibraryCollectionsPanel', () => {
     expect(wrapper.text()).toContain('Author')
     expect(wrapper.text()).toContain('Series')
     expect(wrapper.text()).toContain('2 books')
+    expect(wrapper.text()).toContain('1 with files')
+    expect(wrapper.text()).toContain('1 without files')
+    expect(wrapper.text()).toContain('1 metadata-only')
+    expect(wrapper.text()).toContain('2 need review')
     expect(wrapper.text()).not.toContain('Other library')
     expect(wrapper.text()).toContain('Following')
   })
