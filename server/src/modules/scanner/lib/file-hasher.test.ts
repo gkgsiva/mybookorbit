@@ -21,6 +21,19 @@ async function writeSettled(path: string, content: string): Promise<void> {
   await utimes(path, twoMinutesAgo, twoMinutesAgo);
 }
 
+async function rewriteAndWaitForCtime(path: string, atime: Date, mtime: Date, cachedCtimeNs: bigint): Promise<void> {
+  // Coarse-resolution filesystems can report the same ctime for writes within one timestamp tick.
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    await writeFile(path, 'BBBB');
+    await utimes(path, atime, mtime);
+    const current = await stat(path, { bigint: true });
+    if (current.ctimeNs !== cachedCtimeNs) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error('Filesystem ctime did not advance after rewriting the file');
+}
+
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'scanner-file-hasher-'));
   fingerprint.mockClear();
@@ -73,11 +86,11 @@ describe('createFileHasher', () => {
     const path = join(dir, 'book.epub');
     await writeSettled(path, 'AAAA');
     const { atime, mtime } = await stat(path);
+    const { ctimeNs } = await stat(path, { bigint: true });
     const hashFile = createFileHasher();
     const before = await hashFile(path);
 
-    await writeFile(path, 'BBBB');
-    await utimes(path, atime, mtime);
+    await rewriteAndWaitForCtime(path, atime, mtime, ctimeNs);
     const after = await hashFile(path);
 
     expect(after).not.toBe(before);
