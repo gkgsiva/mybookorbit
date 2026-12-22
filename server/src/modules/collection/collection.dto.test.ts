@@ -5,6 +5,7 @@ import { validate } from 'class-validator';
 
 import { CollectionBooksDto } from './dto/collection-books.dto';
 import { CreateCollectionDto } from './dto/create-collection.dto';
+import { DiscoverBooksDto } from './dto/discover-books.dto';
 import { ReorderCollectionsDto } from './dto/reorder-collections.dto';
 import { UpdateCollectionDto } from './dto/update-collection.dto';
 
@@ -13,6 +14,32 @@ async function errorsFor<T extends object>(dtoClass: new () => T, value: Record<
 }
 
 describe('Collection DTO validation', () => {
+  describe('DiscoverBooksDto', () => {
+    it('accepts up to 100 nested metadata items and rejects larger batches', async () => {
+      const item = { libraryId: 1, title: 'Book', authors: ['Author'] };
+      expect((await errorsFor(DiscoverBooksDto, { libraryId: 1, items: [item] })).length).toBe(0);
+      expect((await errorsFor(DiscoverBooksDto, { libraryId: 1, items: Array.from({ length: 101 }, () => item) })).length).toBeGreaterThan(0);
+      expect((await errorsFor(DiscoverBooksDto, { libraryId: 1, bookIds: [1, 2] })).length).toBe(0);
+      expect(
+        (await errorsFor(DiscoverBooksDto, { libraryId: 1, bookIds: Array.from({ length: 101 }, (_, index) => index + 1) })).length,
+      ).toBeGreaterThan(0);
+    });
+
+    it('validates collection source identifiers as positive integers', async () => {
+      const item = { libraryId: 1, title: 'Book', authors: ['Author'] };
+      expect((await errorsFor(DiscoverBooksDto, { authorId: 2, seriesId: 3, items: [item] })).length).toBe(0);
+      expect((await errorsFor(DiscoverBooksDto, { authorId: 0, items: [item] })).length).toBeGreaterThan(0);
+      expect((await errorsFor(DiscoverBooksDto, { seriesId: 1.5, items: [item] })).length).toBeGreaterThan(0);
+    });
+
+    it('requires at least one discovery payload and validates ID values', async () => {
+      const item = { libraryId: 1, title: 'Book', authors: ['Author'] };
+      expect((await errorsFor(DiscoverBooksDto, {})).length).toBeGreaterThan(0);
+      expect((await errorsFor(DiscoverBooksDto, { bookIds: [0] })).length).toBeGreaterThan(0);
+      expect((await errorsFor(DiscoverBooksDto, { bookIds: [1], items: [item] })).length).toBe(0);
+    });
+  });
+
   describe('CreateCollectionDto', () => {
     it('accepts valid payloads and rejects empty names or missing icons', async () => {
       expect(

@@ -389,24 +389,126 @@ export class CollectionService {
     if (collection.libraryId == null) {
       throw new BadRequestException('Assign a library to this collection before adding discovered books');
     }
+    if (collection.type === 'author' && (dto.authorId == null || dto.authorId !== collection.authorId)) {
+      throw new BadRequestException('Discovered books must belong to the collection author');
+    }
+    if (collection.type === 'series' && (dto.seriesId == null || dto.seriesId !== collection.seriesId)) {
+      throw new BadRequestException('Discovered books must belong to the collection series');
+    }
     if (dto.libraryId != null && dto.libraryId !== collection.libraryId) {
       throw new BadRequestException('Discovered books must belong to the collection library');
     }
+    if (dto.items != null && dto.bookIds != null) {
+      throw new BadRequestException('Submit discovered book items or book ids, not both');
+    }
+
+    if (dto.bookIds) {
+      const bookIds = [...new Set(dto.bookIds)];
+      const libraryRows = await this.collectionRepo.findBookLibraryIds(bookIds);
+      if (libraryRows.length !== bookIds.length || libraryRows.some((row) => row.libraryId !== collection.libraryId)) {
+        throw new BadRequestException('Discovered books must belong to the collection library');
+      }
+
+      if (collection.type === 'author' && collection.authorId != null) {
+        const sourceRows = await this.collectionRepo.findAuthorBookIdsForBooks(collection.authorId, collection.libraryId, bookIds);
+        if (sourceRows.length !== bookIds.length) throw new BadRequestException('Discovered books must belong to the collection author');
+      }
+      if (collection.type === 'series' && collection.seriesId != null) {
+        const sourceRows = await this.collectionRepo.findSeriesBookIdsForBooks(collection.seriesId, collection.libraryId, bookIds);
+        if (sourceRows.length !== bookIds.length) throw new BadRequestException('Discovered books must belong to the collection series');
+      }
+
+      const membershipWrites = await this.collectionRepo.addBooks(id, bookIds);
+      if (membershipWrites.length > 0) this.announceChange(collection);
+      const added = membershipWrites.length;
+      const alreadyInCollection = bookIds.length - added;
+      return {
+        selected: bookIds.length,
+        processed: bookIds.length,
+        added: 0,
+        reused: added,
+        newlyCreated: 0,
+        existingReused: added,
+        alreadyInCollection,
+        skipped: 0,
+        failed: 0,
+        ambiguous: 0,
+        requiringManualReview: 0,
+        total: bookIds.length,
+        bookIds,
+      };
+    }
+
+    if (!dto.items?.length) throw new BadRequestException('At least one discovered book is required');
     if (!this.metadataOnlyBookService) {
       throw new BadRequestException('Metadata-only book creation is unavailable');
     }
 
-    const items = dto.items.map((item) => ({ ...item, libraryId: collection.libraryId! }));
-    const summaries = await this.metadataOnlyBookService.createBatch(items, user);
-    const bookIds = [...new Set(summaries.filter((summary) => summary.bookId > 0).map((summary) => summary.bookId))];
-    if (bookIds.length > 0) await this.collectionRepo.addBooks(id, bookIds);
+    if (collection.type === 'author' && collection.authorId != null) {
+      const [author] = await this.collectionRepo.findAuthorById(collection.authorId);
+      const normalizedAuthor = author?.name.trim().toLocaleLowerCase();
+      if (!normalizedAuthor || dto.items.some((item) => !item.authors.some((name) => name.trim().toLocaleLowerCase() === normalizedAuthor))) {
+        throw new BadRequestException('Discovered books must include the collection author');
+      }
+    }
+    if (collection.type === 'series' && collection.seriesId != null) {
+      const [series] = await this.collectionRepo.findSeriesById(collection.seriesId);
+      const normalizedSeries = series?.name.trim().toLocaleLowerCase();
+      if (!normalizedSeries || dto.items.some((item) => item.series?.name.trim().toLocaleLowerCase() !== normalizedSeries)) {
+        throw new BadRequestException('Discovered books must belong to the collection series');
+      }
+    }
 
-    const added = summaries.filter((summary) => summary.outcome === 'added').length;
-    const reused = summaries.filter((summary) => summary.outcome === 'reused').length;
-    const skipped = summaries.filter((summary) => summary.outcome === 'skipped').length;
+    const items = dto.items.map((item) => ({ ...item, libraryId: collection.libraryId! }));
+    let summaries = await this.metadataOnlyBookService.createBatch(items, user);
+    const resolvedBookIds = [...new Set(summaries.filter((summary) => summary.bookId > 0).map((summary) => summary.bookId))];
+    if (collection.type === 'author' && collection.authorId != null && resolvedBookIds.length > 0) {
+      const sourceRows = await this.collectionRepo.findAuthorBookIdsForBooks(collection.authorId, collection.libraryId, resolvedBookIds);
+      const sourceBookIds = new Set(sourceRows.map((row) => row.bookId));
+      summaries = summaries.map((summary) =>
+        summary.bookId > 0 && !sourceBookIds.has(summary.bookId) ? { bookId: 0, outcome: 'ambiguous' as const } : summary,
+      );
+    }
+    if (collection.type === 'series' && collection.seriesId != null && resolvedBookIds.length > 0) {
+      const sourceRows = await this.collectionRepo.findSeriesBookIdsForBooks(collection.seriesId, collection.libraryId, resolvedBookIds);
+      const sourceBookIds = new Set(sourceRows.map((row) => row.bookId));
+      summaries = summaries.map((summary) =>
+        summary.bookId > 0 && !sourceBookIds.has(summary.bookId) ? { bookId: 0, outcome: 'ambiguous' as const } : summary,
+      );
+    }
+    const bookIds = [...new Set(summaries.filter((summary) => summary.bookId > 0).map((summary) => summary.bookId))];
+    const seenBookIds = new Set<number>();
+    let duplicateResolvedCount = 0;
+    for (const summary of summaries) {
+      if (summary.bookId <= 0) continue;
+      if (seenBookIds.has(summary.bookId)) duplicateResolvedCount += 1;
+      else seenBookIds.add(summary.bookId);
+    }
+    const membershipWrites = bookIds.length > 0 ? await this.collectionRepo.addBooks(id, bookIds) : [];
+    const insertedBookIds = new Set(membershipWrites.map((row) => row.bookId));
+    const createdBookIds = new Set(summaries.filter((summary) => summary.bookId > 0 && summary.outcome === 'added').map((summary) => summary.bookId));
+    const added = [...insertedBookIds].filter((bookId) => createdBookIds.has(bookId)).length;
+    const reused = [...insertedBookIds].filter((bookId) => !createdBookIds.has(bookId)).length;
+    const skipped = summaries.filter((summary) => summary.outcome === 'skipped').length + duplicateResolvedCount;
+    const failed = summaries.filter((summary) => summary.outcome === 'failed').length;
     const ambiguous = summaries.filter((summary) => summary.outcome === 'ambiguous').length;
-    this.announceChange(collection);
-    return { added, reused, skipped, ambiguous, total: dto.items.length, bookIds };
+    const alreadyInCollection = bookIds.filter((bookId) => !insertedBookIds.has(bookId)).length;
+    if (membershipWrites.length > 0) this.announceChange(collection);
+    return {
+      selected: items.length,
+      processed: summaries.length,
+      added,
+      reused,
+      newlyCreated: added,
+      existingReused: reused,
+      alreadyInCollection,
+      skipped,
+      failed,
+      ambiguous,
+      requiringManualReview: ambiguous,
+      total: items.length,
+      bookIds,
+    };
   }
 
   async removeBooks(id: number, dto: CollectionBooksDto, user: RequestUser) {

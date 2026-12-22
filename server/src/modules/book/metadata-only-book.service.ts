@@ -7,16 +7,18 @@ import * as schema from '../../db/schema';
 import { authors, bookAuthors, bookMetadata, bookProviderIds, bookSeries, bookSeriesMemberships, books } from '../../db/schema';
 import { refreshSortTitlesForBooks } from '../../db/book-sort-title';
 import { normalizeMetadataText } from '../../common/utils/metadata-text-normalize.utils';
+import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { LibraryService } from '../library/library.service';
 import { BookCoverStore } from '../book-cover-store/book-cover-store.service';
 import type { RequestUser } from '../../common/types/request-user';
 import type { CreateMetadataOnlyBookDto } from './dto/create-metadata-only-book.dto';
 
 type Db = NodePgDatabase<typeof schema>;
+type MatchQueryDb = Pick<Db, 'select' | 'selectDistinct'>;
 
 export type MetadataOnlyCreateSummary = {
   bookId: number;
-  outcome: 'added' | 'reused' | 'skipped' | 'ambiguous';
+  outcome: 'added' | 'reused' | 'skipped' | 'failed' | 'ambiguous';
   candidates?: number[];
 };
 
@@ -36,12 +38,12 @@ export class MetadataOnlyBookService {
     return (normalizeMetadataText(value) ?? value.trim()).toLowerCase();
   }
 
-  private async findProviderMatches(libraryId: number, identifiers: Record<string, string>): Promise<number[]> {
+  private async findProviderMatches(db: MatchQueryDb, libraryId: number, identifiers: Record<string, string>): Promise<number[]> {
     const entries = Object.entries(identifiers).filter(([, value]) => value.trim().length > 0);
     if (entries.length === 0) return [];
     const matches = new Set<number>();
     for (const [provider, externalId] of entries) {
-      const providerMatches = await this.db
+      const providerMatches = await db
         .selectDistinct({ bookId: bookProviderIds.bookId })
         .from(bookProviderIds)
         .innerJoin(books, eq(books.id, bookProviderIds.bookId))
@@ -51,10 +53,10 @@ export class MetadataOnlyBookService {
     return [...matches];
   }
 
-  private async findPotentialMatches(libraryId: number, dto: CreateMetadataOnlyBookDto): Promise<number[]> {
+  private async findPotentialMatches(db: MatchQueryDb, libraryId: number, dto: CreateMetadataOnlyBookDto): Promise<number[]> {
     const title = dto.title.trim();
     if (!title) return [];
-    const byTitle = await this.db
+    const byTitle = await db
       .select({ bookId: books.id })
       .from(books)
       .innerJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
@@ -63,7 +65,7 @@ export class MetadataOnlyBookService {
     const candidates = new Set(byTitle.map((row) => row.bookId));
     const isbnValues = (dto.isbns ?? []).map((isbn) => isbn.replace(/[^0-9Xx]/g, '')).filter(Boolean);
     if (isbnValues.length > 0) {
-      const byIsbn = await this.db
+      const byIsbn = await db
         .select({ bookId: bookMetadata.bookId })
         .from(bookMetadata)
         .innerJoin(books, eq(books.id, bookMetadata.bookId))
@@ -92,31 +94,32 @@ export class MetadataOnlyBookService {
     const title = dto.title.trim();
     if (!title) throw new BadRequestException('title is required');
 
-    const providerMatches = await this.findProviderMatches(dto.libraryId, dto.providerIdentifiers ?? {});
-    if (providerMatches.length === 1) return { bookId: providerMatches[0]!, outcome: 'reused' };
+    const result = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('bookorbit.metadata_only'), ${dto.libraryId})`);
+      const providerMatches = await this.findProviderMatches(tx, dto.libraryId, dto.providerIdentifiers ?? {});
+      if (providerMatches.length === 1) return { bookId: providerMatches[0]!, outcome: 'reused' as const };
 
-    const potentialMatches = await this.findPotentialMatches(dto.libraryId, dto);
-    if (dto.confirmedBookId != null) {
-      const confirmed = potentialMatches.includes(dto.confirmedBookId);
-      if (!confirmed) throw new ConflictException('Confirmed book is not a matching candidate');
-      return { bookId: dto.confirmedBookId, outcome: 'reused' };
-    }
-    if (providerMatches.length > 1 || potentialMatches.length > 1) {
-      throw new ConflictException({
-        code: 'AMBIGUOUS_METADATA_ONLY_BOOK',
-        message: 'Ambiguous existing book match',
-        candidates: [...new Set([...providerMatches, ...potentialMatches])],
-      });
-    }
-    if (potentialMatches.length === 1 && dto.confirmAmbiguous !== true) {
-      throw new ConflictException({
-        code: 'AMBIGUOUS_METADATA_ONLY_BOOK',
-        message: 'Confirm the existing book match',
-        candidates: potentialMatches,
-      });
-    }
+      const potentialMatches = await this.findPotentialMatches(tx, dto.libraryId, dto);
+      if (dto.confirmedBookId != null) {
+        const confirmed = potentialMatches.includes(dto.confirmedBookId);
+        if (!confirmed) throw new ConflictException('Confirmed book is not a matching candidate');
+        return { bookId: dto.confirmedBookId, outcome: 'reused' as const };
+      }
+      if (providerMatches.length > 1 || potentialMatches.length > 1) {
+        throw new ConflictException({
+          code: 'AMBIGUOUS_METADATA_ONLY_BOOK',
+          message: 'Ambiguous existing book match',
+          candidates: [...new Set([...providerMatches, ...potentialMatches])],
+        });
+      }
+      if (potentialMatches.length === 1 && dto.confirmAmbiguous !== true) {
+        throw new ConflictException({
+          code: 'AMBIGUOUS_METADATA_ONLY_BOOK',
+          message: 'Confirm the existing book match',
+          candidates: potentialMatches,
+        });
+      }
 
-    return this.db.transaction(async (tx) => {
       const result = await tx.execute(
         sql<{
           id: number;
@@ -159,7 +162,7 @@ export class MetadataOnlyBookService {
         seriesId,
         seriesName: dto.series?.name.trim() ?? null,
         seriesIndex: dto.series?.position ?? null,
-        coverSource: dto.coverUrl ? 'provider' : null,
+        coverSource: dto.coverUrl ? 'extracted' : null,
       });
       await refreshSortTitlesForBooks(tx, [book.id]);
 
@@ -200,16 +203,17 @@ export class MetadataOnlyBookService {
         );
       }
 
-      if (dto.coverUrl) await this.downloadCover(book.id, dto.coverUrl);
       return { bookId: book.id, outcome: 'added' as const };
     });
+    if (result.outcome === 'added' && dto.coverUrl) await this.downloadCover(result.bookId, dto.coverUrl);
+    return result;
   }
 
   async createBatch(items: CreateMetadataOnlyBookDto[], user: RequestUser): Promise<MetadataOnlyCreateSummary[]> {
     const summaries: MetadataOnlyCreateSummary[] = [];
     for (let index = 0; index < items.length; index += BATCH_SIZE) {
       const batch = items.slice(index, index + BATCH_SIZE);
-      for (const item of batch) {
+      for (const [batchIndex, item] of batch.entries()) {
         try {
           summaries.push(await this.create(item, user));
         } catch (error) {
@@ -217,13 +221,18 @@ export class MetadataOnlyBookService {
             const response = error.getResponse();
             if (typeof response === 'object' && response !== null) {
               const candidates = (response as { candidates?: number[] }).candidates;
-              summaries.push({ bookId: 0, outcome: 'ambiguous', candidates });
-            } else {
-              summaries.push({ bookId: 0, outcome: 'skipped' });
+              if (candidates?.length) {
+                summaries.push({ bookId: 0, outcome: 'ambiguous', candidates });
+                continue;
+              }
             }
-          } else {
-            summaries.push({ bookId: 0, outcome: 'skipped' });
           }
+          const errorClass = error instanceof Error ? error.name : 'Error';
+          const errorMessage = sanitizeLogValue(error instanceof Error ? error.message : String(error));
+          this.logger.warn(
+            `[metadata_only.batch] [fail] batchIndex=${index + batchIndex} errorClass=${errorClass} error="${errorMessage}" - metadata-only item failed`,
+          );
+          summaries.push({ bookId: 0, outcome: 'failed' });
         }
       }
     }

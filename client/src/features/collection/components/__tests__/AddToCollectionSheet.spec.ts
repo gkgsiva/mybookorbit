@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BookSelectionPayload, Collection } from '@bookorbit/types'
+import type { BookCard, BookSelectionPayload, Collection, MetadataCandidate } from '@bookorbit/types'
 import AddToCollectionSheet from '../AddToCollectionSheet.vue'
 
 const {
@@ -11,6 +11,8 @@ const {
   addBooksToCollectionMock,
   removeBooksFromCollectionMock,
   loadMetadataProvidersMock,
+  apiMock,
+  metadataSearchResults,
 } = vi.hoisted(() => ({
   toastSuccess: vi.fn<(message: string) => void>(),
   toastError: vi.fn<(message: string) => void>(),
@@ -19,6 +21,8 @@ const {
   addBooksToCollectionMock: vi.fn<(collectionId: number, selectionPayload: BookSelectionPayload) => Promise<Collection>>(),
   removeBooksFromCollectionMock: vi.fn<(collectionId: number, selectionPayload: BookSelectionPayload) => Promise<Collection>>(),
   loadMetadataProvidersMock: vi.fn<() => Promise<void>>(),
+  apiMock: vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(),
+  metadataSearchResults: { value: [] as MetadataCandidate[] },
 }))
 
 vi.mock('vue-sonner', () => ({
@@ -26,6 +30,10 @@ vi.mock('vue-sonner', () => ({
     success: toastSuccess,
     error: toastError,
   },
+}))
+
+vi.mock('@/lib/api', () => ({
+  api: apiMock,
 }))
 
 vi.mock('@/features/collection/composables/useCollections', () => ({
@@ -46,16 +54,16 @@ vi.mock('@/composables/useVirtualKeyboard', () => ({
 vi.mock('@/features/library/composables/useLibraries', () => ({
   useLibraries: () => ({
     libraries: { value: [{ id: 5, name: 'Fantasy' }] },
-    fetchLibraries: vi.fn().mockResolvedValue(undefined),
+    fetchLibraries: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   }),
 }))
 
 vi.mock('@/features/book/composables/useMetadataSearch', () => ({
   useMetadataSearch: () => ({
-    results: { value: [] },
+    results: metadataSearchResults,
     isStreaming: { value: false },
     loadProviders: loadMetadataProvidersMock,
-    search: vi.fn().mockResolvedValue(undefined),
+    search: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   }),
 }))
 
@@ -126,6 +134,43 @@ function findButtonByText(wrapper: ReturnType<typeof mountSheet>, text: string) 
   return button!
 }
 
+function makeBook(id: number, overrides: Partial<BookCard> = {}): BookCard {
+  return {
+    id,
+    libraryId: 5,
+    status: 'present',
+    coverAspectRatio: '2/3',
+    title: `Book ${id}`,
+    authors: ['Jane Author'],
+    seriesId: null,
+    seriesName: null,
+    seriesIndex: null,
+    files: [],
+    publishedDate: null,
+    publishedYear: 2000 + id,
+    language: 'en',
+    genres: [],
+    rating: null,
+    readingProgress: null,
+    readStatus: null,
+    addedAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: null,
+    coverVersion: '',
+    metadataScore: null,
+    hasCover: false,
+    hasMetadataLocks: false,
+    lockedFields: [],
+    subtitle: null,
+    publisher: null,
+    pageCount: null,
+    isbn13: null,
+    narrators: [],
+    tags: [],
+    customMetadata: [],
+    ...overrides,
+  }
+}
+
 describe('AddToCollectionSheet', () => {
   beforeEach(() => {
     toastSuccess.mockReset()
@@ -135,6 +180,8 @@ describe('AddToCollectionSheet', () => {
     addBooksToCollectionMock.mockReset()
     removeBooksFromCollectionMock.mockReset()
     loadMetadataProvidersMock.mockReset()
+    apiMock.mockReset()
+    metadataSearchResults.value = []
   })
 
   it('loads membership rows when opened', async () => {
@@ -265,5 +312,130 @@ describe('AddToCollectionSheet', () => {
 
     expect(wrapper.emitted('done')).toBeUndefined()
     expect(wrapper.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('lets a reader select individual author books and preserves series and standalone metadata', async () => {
+    fetchCollectionsWithMembershipMock.mockResolvedValue([makeCollection()])
+    apiMock.mockImplementation(async (url) => {
+      if (url.startsWith('/api/v1/authors?')) {
+        return new Response(JSON.stringify({ items: [{ id: 7, name: 'Jane Author', bookCount: 2 }], total: 1 }), { status: 200 })
+      }
+      if (url.startsWith('/api/v1/authors/7/books?')) {
+        return new Response(
+          JSON.stringify({
+            total: 2,
+            items: [makeBook(31, { seriesName: 'North', seriesIndex: '1' }), makeBook(32, { seriesName: null })],
+          }),
+          { status: 200 },
+        )
+      }
+      if (url === '/api/v1/collections/10/discover-books') {
+        return new Response(JSON.stringify({ selected: 1, reused: 1, alreadyInCollection: 0 }), { status: 200 })
+      }
+      throw new Error(`Unexpected API request: ${url}`)
+    })
+
+    const wrapper = mountSheet({ selectionPayload: { query: { libraryId: 5 } } })
+    await flushPromises()
+    await findButtonByText(wrapper, 'Author').trigger('click')
+    await wrapper.find('input[placeholder="Search metadata"]').setValue('Jane')
+    await findButtonByText(wrapper, 'Search').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalled()
+    await findButtonByText(wrapper, 'Jane Author').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('North')
+    expect(wrapper.text()).toContain('Series position: 1')
+    expect(wrapper.text()).toContain('Book 32')
+    const checkboxes = wrapper.findAll('input[type="checkbox"]')
+    await checkboxes[0]!.setValue(true)
+    await findButtonByText(wrapper, 'Add One Selected Book').trigger('click')
+    await flushPromises()
+
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/collections/10/discover-books',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ libraryId: 5, authorId: 7, bookIds: [31] }),
+      }),
+    )
+    expect(wrapper.text()).toContain('North')
+  })
+
+  it('selects and adds every paginated discovered book in bounded batches', async () => {
+    fetchCollectionsWithMembershipMock.mockResolvedValue([makeCollection()])
+    const allBooks = Array.from({ length: 101 }, (_, index) => makeBook(index + 1))
+    apiMock.mockImplementation(async (url, options) => {
+      if (url.startsWith('/api/v1/series?')) {
+        return new Response(JSON.stringify({ items: [{ id: 8, name: 'Long Series', bookCount: 101 }], total: 1 }), { status: 200 })
+      }
+      if (url.startsWith('/api/v1/series/8/books?')) {
+        const page = Number(new URLSearchParams(url.split('?')[1]).get('page') ?? 0)
+        const items = allBooks.slice(page * 100, (page + 1) * 100)
+        return new Response(JSON.stringify({ total: 101, items }), { status: 200 })
+      }
+      if (url === '/api/v1/collections/10/discover-books' && options?.method === 'POST') {
+        return new Response(JSON.stringify({ selected: 100, reused: 100, alreadyInCollection: 0 }), { status: 200 })
+      }
+      throw new Error(`Unexpected API request: ${url}`)
+    })
+
+    const wrapper = mountSheet({ selectionPayload: { query: { libraryId: 5 } } })
+    await flushPromises()
+    await findButtonByText(wrapper, 'Series').trigger('click')
+    await wrapper.find('input[placeholder="Search metadata"]').setValue('Long Series')
+    await findButtonByText(wrapper, 'Search').trigger('click')
+    await flushPromises()
+    await findButtonByText(wrapper, 'Long Series').trigger('click')
+    await flushPromises()
+    await findButtonByText(wrapper, 'Select All 101 Discovered').trigger('click')
+    expect(wrapper.text()).toContain('101 books selected')
+    await findButtonByText(wrapper, 'Add 101 Selected Books').trigger('click')
+    await flushPromises()
+
+    const adds = apiMock.mock.calls.filter(([url, options]) => url === '/api/v1/collections/10/discover-books' && options?.method === 'POST')
+    expect(adds).toHaveLength(2)
+    expect(JSON.parse(String(adds[0]?.[1]?.body)).bookIds).toHaveLength(100)
+    expect(JSON.parse(String(adds[1]?.[1]?.body)).bookIds).toHaveLength(1)
+    expect(wrapper.text()).toContain('Processed 101 of 101')
+  })
+
+  it('shows a clear discovery failure instead of claiming provider results are complete', async () => {
+    fetchCollectionsWithMembershipMock.mockResolvedValue([makeCollection()])
+    apiMock.mockResolvedValue(new Response('unavailable', { status: 503 }))
+
+    const wrapper = mountSheet({ selectionPayload: { query: { libraryId: 5 } } })
+    await flushPromises()
+    await findButtonByText(wrapper, 'Author').trigger('click')
+    await wrapper.find('input[placeholder="Search metadata"]').setValue('Unavailable')
+    await findButtonByText(wrapper, 'Search').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Failed to load discovery preview')
+  })
+
+  it('surfaces ambiguous identity matches instead of reporting a successful add', async () => {
+    fetchCollectionsWithMembershipMock.mockResolvedValue([makeCollection()])
+    metadataSearchResults.value = [{ provider: 'google', providerId: 'fixture-1', title: 'Book', authors: ['Jane Author'] }]
+    apiMock.mockImplementation(async (url, options) => {
+      if (url.startsWith('/api/v1/books/search')) return new Response('[]', { status: 200 })
+      if (url === '/api/v1/collections/10/discover-books' && options?.method === 'POST') {
+        return new Response(JSON.stringify({ ambiguous: 1, failed: 0 }), { status: 201 })
+      }
+      throw new Error(`Unexpected API request: ${url}`)
+    })
+
+    const wrapper = mountSheet({ selectionPayload: { query: { libraryId: 5 } } })
+    await flushPromises()
+    await wrapper.find('input[placeholder="Search metadata"]').setValue('Book')
+    await findButtonByText(wrapper, 'Search').trigger('click')
+    await flushPromises()
+    await findButtonByText(wrapper, 'Add Individual Book').trigger('click')
+    await flushPromises()
+
+    expect(toastError).toHaveBeenCalledWith('Requiring review: one')
+    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(wrapper.emitted('done')).toBeUndefined()
   })
 })

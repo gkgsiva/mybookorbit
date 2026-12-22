@@ -85,15 +85,15 @@ Milestone 4 adds metadata-only records that belong to a library but have no `lib
 ### API
 
 - `POST /api/v1/books/metadata-only` creates or reuses one metadata-only book in an authorized library.
-- `POST /api/v1/collections/:id/discover-books` creates or reuses up to 50 discovered books per batch and adds them to the collection.
+- `POST /api/v1/collections/:id/discover-books` accepts up to 100 metadata items or existing book ids per request. Metadata creation is processed in bounded chunks of 50; the client submits and retries bounded requests and reports progress.
 - Ambiguous matches return `AMBIGUOUS_METADATA_ONLY_BOOK` candidates and require explicit confirmation.
-- Repeated requests reuse exact matches and collection membership writes are idempotent.
+- Repeated requests reuse exact matches and collection membership writes are idempotent. Metadata identity checks and creation are serialized per library in PostgreSQL to avoid concurrent duplicate records.
 
 ### File compatibility
 
 The availability service distinguishes attached files, physical locations, readable/deliverable files, file-modifiable books, and metadata access. Missing-file reconciliation and scanner status updates exclude metadata-only books with no folder path. Metadata refresh, metadata editing, cover retrieval, collections, and library listing remain available.
 
-File-dependent metadata-from-file, write-and-rename, and delivery paths reject metadata-only books gracefully.
+File-dependent metadata-from-file, write-and-rename, and delivery paths reject metadata-only books gracefully. Metadata-only books can store and serve provider covers in the existing cover-slot infrastructure without changing file-backed cover behavior.
 
 ## File attachment adoption
 
@@ -118,3 +118,17 @@ Normal library uploads also check for metadata-only matches after staging the co
 Selected-book completion uses the existing `addFileToBook` hash checks and file lock. If the file move succeeds but final session bookkeeping does not, startup recovery compares the staged file hash with the committed `book_files` row; it either completes the session or returns it to a retryable receiving state. This also covers direct existing-book upload sessions, which do not store a target library id. Interrupted request-body temp files are isolated by server process and removed on a later startup only after confirming that the owner process is no longer alive. An identical file already at its destination can be registered after a prior move/database-write failure without moving or overwriting it again. A different file at that path remains a conflict.
 
 The disposable-PostgreSQL HTTP scenario in `server/test/upload-adoption.e2e-spec.ts` exercises metadata-only creation, candidate preview and selection, EPUB/PDF/audiobook attachment, EPUB/PDF reading, all three downloads, audiobook range streaming, metadata and collection preservation, duplicate rejection, and repeated scans. `server/test/upload-adoption-restart.e2e-spec.ts` uses real server processes and kills them during request staging, after staging but before completion, during an uncommitted file registration, and after file registration commits but before session finalization. Restart checks cover cleanup, safe retry, stable book identity, and retention of file bytes. Unit coverage also exercises these recovery branches.
+
+## Bulk author and series discovery
+
+Milestone 6 extends collection discovery with bounded bulk metadata-only addition.
+
+- `POST /api/v1/collections/:id/discover-books` accepts up to 100 `CreateMetadataOnlyBookDto` items or existing book ids.
+- Author and series collection submissions may include `authorId` or `seriesId`; mismatched source ids are rejected.
+- The collection library is authoritative. Cross-library discovery items are rejected.
+- Repeated submissions reuse exact provider matches and existing metadata-only or file-backed books.
+- Collection membership writes are idempotent and the response reports selected, processed, newly created, existing reused, already-present, skipped, failed, and ambiguous counts.
+
+The Add to Collection sheet supports Author and Series searches against existing library entities, paginated book retrieval, visible-page and all-discovered selection, deselection, and reviewed bulk submission. Adding discovered existing books by id preserves their file-backed records. Provider complete-bibliography discovery is not claimed: the current provider metadata APIs do not reliably expose complete author bibliographies or series catalogs.
+
+`server/test/discovery-bulk.e2e-spec.ts` validates concurrent metadata-only identity resolution, provider cover storage and resolution, real HTTP collection creation and bulk addition, repeat submissions, series order, cross-library rejection, and preservation of an existing file-backed book against disposable PostgreSQL.

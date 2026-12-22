@@ -56,6 +56,10 @@ export function coverMediaSql(bookId: OuterBookId) {
         and ${bookFiles.role} in ('content', 'primary')
         and ${bookFiles.format} is not null
         and lower(${bookFiles.format}) not in (${AUDIO_FORMAT_SQL})
+    ) or exists (
+      select 1 from ${books}
+      where ${books.id} = ${outer}
+        and ${books.libraryFolderId} is null
     )`,
     hasAudio: sql<boolean>`exists (
       select 1 from ${bookFiles}

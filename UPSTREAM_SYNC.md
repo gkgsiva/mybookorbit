@@ -95,6 +95,19 @@ No custom migration or upload table is added. Adoption reuses existing staged up
 
 The disposable-PostgreSQL HTTP scenario in `server/test/upload-adoption.e2e-spec.ts` covers candidate lookup/selection, EPUB/PDF/audiobook attachment and delivery, collection and metadata preservation, duplicate rejection, and repeated scans. `server/test/upload-adoption-restart.e2e-spec.ts` runs the built server as a child process, kills it at request-staging and database-commit boundaries, restarts it, and verifies cleanup, retry, and attachment identity. Unit tests cover the startup recovery hook and hash checks. Remaining integration risks are upstream changes to upload-session status, book location fields, `book_files`, primary-file selection, metadata extraction, or the Files tab integration.
 
+## Bulk author and series discovery
+
+Milestone 6 keeps bulk discovery on existing collection and metadata-only paths:
+
+- `server/src/modules/collection/dto/discover-books.dto.ts` extends bounded batch validation.
+- `server/src/modules/collection/collection.service.ts` validates collection source/library scope and reports idempotent bulk outcomes.
+- `server/src/modules/book/metadata-only-book.service.ts` remains the identity and creation authority.
+- `server/src/modules/book-cover-store/book-cover-store.repository.ts` keeps metadata-only ebook cover slots active before file attachment; file-backed cover media detection is unchanged.
+- `client/src/features/collection/components/AddToCollectionSheet.vue` adds author/series entity browsing and bulk selection.
+- `client/src/locales/en.json` contains the discovery and result labels.
+
+The discovery endpoint accepts at most 100 metadata items or existing book ids per request; metadata creation is internally processed in chunks of 50. The client paginates results, submits bounded requests, displays progress, and can retry failed batches. Existing book ids preserve file-backed records, while metadata-only identity checks and creation are serialized per library to prevent concurrent duplicates. No background job or new database table is introduced. The collection route reuses metadata-only batch creation and collection membership constraints. A future full provider bibliography implementation should preserve the existing route and add provider pagination, persisted progress, and retry state without changing core book/file schemas.
+
 ## Recovery
 
 Stop deployment if migration replay or compatibility tests fail.

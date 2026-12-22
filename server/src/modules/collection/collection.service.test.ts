@@ -73,6 +73,8 @@ function makeService() {
     findSeriesById: vi.fn(),
     findAuthorBookIds: vi.fn(),
     findSeriesBookIds: vi.fn(),
+    findAuthorBookIdsForBooks: vi.fn(),
+    findSeriesBookIdsForBooks: vi.fn(),
   };
 
   const libraryService = {
@@ -95,6 +97,7 @@ function makeService() {
     emit: vi.fn(),
   };
   const bookChanges = { notify: vi.fn() };
+  const metadataOnlyBookService = { createBatch: vi.fn() };
 
   const service = new CollectionService(
     collectionRepo as never,
@@ -103,8 +106,9 @@ function makeService() {
     bookService as never,
     achievementEvents as never,
     bookChanges as never,
+    metadataOnlyBookService as never,
   );
-  return { service, collectionRepo, libraryService, queryBuilder, bookService, achievementEvents, bookChanges };
+  return { service, collectionRepo, libraryService, queryBuilder, bookService, achievementEvents, bookChanges, metadataOnlyBookService };
 }
 
 describe('CollectionService', () => {
@@ -836,6 +840,201 @@ describe('CollectionService', () => {
           makeUser(),
         ),
       ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('addDiscoveredBooks', () => {
+    const items = [
+      { libraryId: 100, title: 'Book One', authors: ['Author One'] },
+      { libraryId: 100, title: 'Book Two', authors: ['Author One'] },
+    ];
+
+    it('returns consistent counts for created, reused, existing memberships, and ambiguous items', async () => {
+      const { service, collectionRepo, metadataOnlyBookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection()]);
+      metadataOnlyBookService.createBatch.mockResolvedValue([
+        { bookId: 1, outcome: 'added' },
+        { bookId: 2, outcome: 'reused' },
+        { bookId: 0, outcome: 'ambiguous', candidates: [3, 4] },
+      ]);
+      collectionRepo.addBooks.mockResolvedValue([{ bookId: 1 }, { bookId: 2 }]);
+
+      const result = await service.addDiscoveredBooks(
+        10,
+        { libraryId: 100, items: [...items, { libraryId: 100, title: 'Book Three', authors: ['Author One'] }] },
+        makeUser(),
+      );
+
+      expect(metadataOnlyBookService.createBatch).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ libraryId: 100, title: 'Book One' })]),
+        expect.objectContaining({ id: 1 }),
+      );
+      expect(collectionRepo.addBooks).toHaveBeenCalledWith(10, [1, 2]);
+      expect(result).toEqual({
+        selected: 3,
+        processed: 3,
+        added: 1,
+        reused: 1,
+        newlyCreated: 1,
+        existingReused: 1,
+        alreadyInCollection: 0,
+        skipped: 0,
+        failed: 0,
+        ambiguous: 1,
+        requiringManualReview: 1,
+        total: 3,
+        bookIds: [1, 2],
+      });
+    });
+
+    it('counts membership conflicts as already in collection on repeated submissions', async () => {
+      const { service, collectionRepo, metadataOnlyBookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection()]);
+      metadataOnlyBookService.createBatch.mockResolvedValue([{ bookId: 8, outcome: 'reused' }]);
+      collectionRepo.addBooks.mockResolvedValue([]);
+
+      const result = await service.addDiscoveredBooks(10, { libraryId: 100, items: [items[0]!] }, makeUser());
+
+      expect(result).toMatchObject({
+        selected: 1,
+        processed: 1,
+        reused: 0,
+        existingReused: 0,
+        alreadyInCollection: 1,
+        failed: 0,
+        ambiguous: 0,
+      });
+    });
+
+    it('counts repeated resolved book identities as skipped to keep outcomes consistent', async () => {
+      const { service, collectionRepo, metadataOnlyBookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection()]);
+      metadataOnlyBookService.createBatch.mockResolvedValue([
+        { bookId: 8, outcome: 'added' },
+        { bookId: 8, outcome: 'reused' },
+      ]);
+      collectionRepo.addBooks.mockResolvedValue([{ bookId: 8 }]);
+
+      const result = await service.addDiscoveredBooks(10, { libraryId: 100, items }, makeUser());
+
+      expect(result).toMatchObject({
+        selected: 2,
+        processed: 2,
+        added: 1,
+        reused: 0,
+        alreadyInCollection: 0,
+        skipped: 1,
+        failed: 0,
+        ambiguous: 0,
+      });
+    });
+
+    it('rejects source mismatches and cross-library submissions before creating books', async () => {
+      const { service, collectionRepo, metadataOnlyBookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection({ type: 'author', authorId: 9 })]);
+
+      await expect(service.addDiscoveredBooks(10, { authorId: 11, libraryId: 100, items }, makeUser())).rejects.toThrow(BadRequestException);
+      await expect(service.addDiscoveredBooks(10, { authorId: 9, libraryId: 101, items }, makeUser())).rejects.toThrow(BadRequestException);
+      expect(metadataOnlyBookService.createBatch).not.toHaveBeenCalled();
+    });
+
+    it('marks a reused book with a mismatched author as ambiguous without adding it', async () => {
+      const { service, collectionRepo, metadataOnlyBookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection({ type: 'author', authorId: 9 })]);
+      collectionRepo.findAuthorById.mockResolvedValue([{ id: 9, name: 'Author One' }]);
+      metadataOnlyBookService.createBatch.mockResolvedValue([{ bookId: 44, outcome: 'reused' }]);
+      collectionRepo.findAuthorBookIdsForBooks.mockResolvedValue([]);
+
+      const result = await service.addDiscoveredBooks(10, { authorId: 9, libraryId: 100, items: [items[0]!] }, makeUser());
+
+      expect(collectionRepo.findAuthorBookIdsForBooks).toHaveBeenCalledWith(9, 100, [44]);
+      expect(collectionRepo.addBooks).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ selected: 1, processed: 1, ambiguous: 1, failed: 0, bookIds: [] });
+    });
+
+    it('marks a reused book with a mismatched series as ambiguous without adding it', async () => {
+      const { service, collectionRepo, metadataOnlyBookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection({ type: 'series', seriesId: 12 })]);
+      collectionRepo.findSeriesById.mockResolvedValue([{ id: 12, name: 'North' }]);
+      metadataOnlyBookService.createBatch.mockResolvedValue([{ bookId: 44, outcome: 'reused' }]);
+      collectionRepo.findSeriesBookIdsForBooks.mockResolvedValue([]);
+
+      const result = await service.addDiscoveredBooks(
+        10,
+        { seriesId: 12, libraryId: 100, items: [{ ...items[0]!, series: { name: 'North', position: '1' } }] },
+        makeUser(),
+      );
+
+      expect(collectionRepo.findSeriesBookIdsForBooks).toHaveBeenCalledWith(12, 100, [44]);
+      expect(collectionRepo.addBooks).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ selected: 1, processed: 1, ambiguous: 1, failed: 0, bookIds: [] });
+    });
+
+    it('preserves partial failures returned by metadata-only batch creation', async () => {
+      const { service, collectionRepo, metadataOnlyBookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection()]);
+      metadataOnlyBookService.createBatch.mockResolvedValue([
+        { bookId: 1, outcome: 'added' },
+        { bookId: 0, outcome: 'failed' },
+      ]);
+      collectionRepo.addBooks.mockResolvedValue([{ bookId: 1 }]);
+
+      const result = await service.addDiscoveredBooks(10, { libraryId: 100, items }, makeUser());
+
+      expect(result).toMatchObject({ selected: 2, processed: 2, added: 1, failed: 1, skipped: 0 });
+      expect(collectionRepo.addBooks).toHaveBeenCalledWith(10, [1]);
+    });
+
+    it('adds paginated author books by ID and reports idempotent membership counts', async () => {
+      const { service, collectionRepo, metadataOnlyBookService } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection({ type: 'author', authorId: 9 })]);
+      collectionRepo.findAuthorBookIdsForBooks.mockResolvedValue([{ bookId: 21 }, { bookId: 22 }]);
+      collectionRepo.addBooks.mockResolvedValue([{ bookId: 21 }]);
+
+      const result = await service.addDiscoveredBooks(10, { authorId: 9, libraryId: 100, bookIds: [21, 22] }, makeUser());
+
+      expect(collectionRepo.findAuthorBookIdsForBooks).toHaveBeenCalledWith(9, 100, [21, 22]);
+      expect(collectionRepo.addBooks).toHaveBeenCalledWith(10, [21, 22]);
+      expect(metadataOnlyBookService.createBatch).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        selected: 2,
+        processed: 2,
+        reused: 1,
+        alreadyInCollection: 1,
+        failed: 0,
+        ambiguous: 0,
+      });
+    });
+
+    it('rejects author or series book IDs outside their source collection', async () => {
+      const { service, collectionRepo } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection({ type: 'author', authorId: 9 })]);
+      collectionRepo.findAuthorBookIdsForBooks.mockResolvedValue([{ bookId: 21 }]);
+
+      await expect(service.addDiscoveredBooks(10, { authorId: 9, libraryId: 100, bookIds: [21, 22] }, makeUser())).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(collectionRepo.addBooks).not.toHaveBeenCalled();
+    });
+
+    it('rejects cross-library book IDs and does not add memberships', async () => {
+      const { service, collectionRepo } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection()]);
+      collectionRepo.findBookLibraryIds.mockResolvedValue([{ id: 21, libraryId: 101 }]);
+
+      await expect(service.addDiscoveredBooks(10, { libraryId: 100, bookIds: [21] }, makeUser())).rejects.toThrow(BadRequestException);
+      expect(collectionRepo.addBooks).not.toHaveBeenCalled();
+    });
+
+    it('rejects requests containing both metadata items and existing book IDs', async () => {
+      const { service, collectionRepo } = makeService();
+      collectionRepo.findById.mockResolvedValue([makeCollection()]);
+
+      await expect(service.addDiscoveredBooks(10, { libraryId: 100, items: [items[0]!], bookIds: [21] }, makeUser())).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(collectionRepo.findBookLibraryIds).not.toHaveBeenCalled();
+      expect(collectionRepo.addBooks).not.toHaveBeenCalled();
     });
   });
 
