@@ -412,6 +412,25 @@ describe('UploadSessionService', () => {
     expect(storage.cleanup).toHaveBeenCalledWith(row.stagingPath);
   });
 
+  it.each([true, false])('recovers a direct existing-book session when its file commit is %s', async (fileCommitted) => {
+    const response = await service.create({ ...createDto(), sizeBytes: 9, target: { kind: 'existing_book', bookId: 9 } } as any, user);
+    const row = rows.get(response.id);
+    await writeFile(row.stagingPath, '%PDF-1234');
+    rows.set(response.id, { ...row, status: 'processing', receivedBytes: 9, targetBookId: 9, targetLibraryId: null });
+    repo.findProcessing.mockReturnValueOnce([rows.get(response.id)]);
+    repo.hasBookFileHash.mockResolvedValueOnce(fileCommitted);
+
+    await service.onApplicationBootstrap();
+
+    if (fileCommitted) {
+      expect(rows.get(response.id)).toMatchObject({ status: 'completed', resultBookId: 9 });
+      expect(storage.cleanup).toHaveBeenCalledWith(row.stagingPath);
+    } else {
+      expect(rows.get(response.id)).toMatchObject({ status: 'receiving', receivedBytes: 9, targetBookId: 9 });
+      expect(storage.cleanup).not.toHaveBeenCalledWith(row.stagingPath);
+    }
+  });
+
   it('returns a selected-book session to receiving when no database file row committed', async () => {
     const response = await service.create({ ...createDto(), sizeBytes: 9 }, user);
     const row = rows.get(response.id);

@@ -84,6 +84,7 @@ Milestone 5 reuses the existing upload-session and book-file paths. Custom integ
 - `server/src/modules/upload/upload-session.controller.ts` exposes candidate preview and explicit selection on upload sessions.
 - `server/src/modules/upload/upload-session.repository.ts` reads metadata-only targets and checks committed file hashes during recovery.
 - `server/src/modules/upload/dto/select-upload-adoption.dto.ts` validates explicit candidate selection or `null` for a new book.
+- `server/src/modules/upload/upload-storage.service.ts` isolates request temp files per process and removes stale process directories at startup.
 - `server/src/modules/upload/book-file-upload.controller.ts` exposes attachment on the existing book route.
 - `client/src/lib/upload-session.ts` includes candidate preview and selection before completing a normal library upload.
 - `client/src/features/library/composables/useBookUpload.ts` routes normal library uploads through upload sessions, including small files.
@@ -92,7 +93,7 @@ Milestone 5 reuses the existing upload-session and book-file paths. Custom integ
 
 No custom migration or upload table is added. Adoption reuses existing staged uploads, file locking, hash duplicate checks, primary-file selection, and book identity. Candidate matching is bounded to metadata-only records in the authorized destination library; it never merges automatically. Recovery checks whether a selected-book file hash committed before restoring or completing a session, and an identical file already moved to its destination can be registered on retry without moving it again.
 
-The disposable-PostgreSQL HTTP scenario in `server/test/upload-adoption.e2e-spec.ts` covers candidate lookup/selection, EPUB/PDF/audiobook attachment and delivery, collection and metadata preservation, duplicate rejection, and repeated scans. Unit tests cover the startup recovery hook, recovery hash checks, retry after a retained moved file, upload idempotency, and move/transaction failures. A full process-kill/restart scenario has not been simulated. Remaining integration risks are upstream changes to upload-session status, book location fields, `book_files`, primary-file selection, metadata extraction, or the Files tab integration.
+The disposable-PostgreSQL HTTP scenario in `server/test/upload-adoption.e2e-spec.ts` covers candidate lookup/selection, EPUB/PDF/audiobook attachment and delivery, collection and metadata preservation, duplicate rejection, and repeated scans. `server/test/upload-adoption-restart.e2e-spec.ts` runs the built server as a child process, kills it at request-staging and database-commit boundaries, restarts it, and verifies cleanup, retry, and attachment identity. Unit tests cover the startup recovery hook and hash checks. Remaining integration risks are upstream changes to upload-session status, book location fields, `book_files`, primary-file selection, metadata extraction, or the Files tab integration.
 
 ## Recovery
 

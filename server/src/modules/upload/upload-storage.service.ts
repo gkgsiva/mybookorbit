@@ -1,5 +1,5 @@
-import { Injectable, Logger, RequestTimeoutException } from '@nestjs/common';
-import { link, mkdir, open, rename, stat, unlink } from 'fs/promises';
+import { Injectable, Logger, OnApplicationBootstrap, RequestTimeoutException } from '@nestjs/common';
+import { link, mkdir, open, readdir, rename, rm, stat, unlink } from 'fs/promises';
 import { createReadStream, createWriteStream } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
@@ -14,6 +14,7 @@ import { uploadError } from './upload-errors';
 
 // Hard ceiling applied at the multipart level. The service enforces a lower configurable limit.
 export const MAX_UPLOAD_BYTES = HARD_MAX_UPLOAD_BYTES;
+const UPLOAD_TEMP_DIRECTORY_NAME = 'bookorbit-upload-temp';
 
 export class UploadDestinationExistsError extends Error {}
 
@@ -24,10 +25,30 @@ export type LinkedPlacement = 'linked' | 'copied';
 const LINK_UNAVAILABLE_CODES = new Set(['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK']);
 
 @Injectable()
-export class UploadStorageService {
+export class UploadStorageService implements OnApplicationBootstrap {
   private readonly logger = new Logger(UploadStorageService.name);
+  private readonly uploadTempDirectory = join(tmpdir(), UPLOAD_TEMP_DIRECTORY_NAME);
+  private readonly processTempDirectory = join(this.uploadTempDirectory, String(process.pid));
 
   constructor(private readonly appSettings: AppSettingsService) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await mkdir(this.uploadTempDirectory, { recursive: true });
+    const entries = await readdir(this.uploadTempDirectory, { withFileTypes: true });
+
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue;
+      const pid = Number(entry.name);
+      if (!Number.isSafeInteger(pid) || pid < 1 || (pid !== process.pid && this.isProcessAlive(pid))) continue;
+
+      const staleDirectory = join(this.uploadTempDirectory, entry.name);
+      await rm(staleDirectory, { recursive: true, force: true }).catch((error: NodeJS.ErrnoException) => {
+        this.logCleanupFailure(staleDirectory, error);
+      });
+    }
+
+    await mkdir(this.processTempDirectory, { recursive: true });
+  }
 
   /**
    * Streams the multipart file to a temp path on disk. With `idleTimeoutMs`, a source that sends
@@ -39,7 +60,8 @@ export class UploadStorageService {
     requestedLimitBytes?: number,
     options: { idleTimeoutMs?: number } = {},
   ): Promise<{ tempPath: string; sizeBytes: number }> {
-    const tempPath = join(tmpdir(), `bookorbit-upload-${randomUUID()}`);
+    await mkdir(this.processTempDirectory, { recursive: true });
+    const tempPath = join(this.processTempDirectory, randomUUID());
     const writeStream = createWriteStream(tempPath);
     const configuredMb = await this.appSettings.getMaxUploadSizeMb();
     const configuredBytes = Math.min(HARD_MAX_UPLOAD_BYTES, configuredMb * 1_024 * 1_024);
@@ -154,10 +176,28 @@ export class UploadStorageService {
   async cleanup(tempPath: string): Promise<void> {
     await unlink(tempPath).catch((err: NodeJS.ErrnoException) => {
       if (err.code !== 'ENOENT') {
-        const errorClass = err.name ?? 'Error';
-        const errorMessage = sanitizeLogValue(err.message);
-        this.logger.warn(`[upload.storage_cleanup] [fail] path="${tempPath}" errorClass=${errorClass} error="${errorMessage}" - file cleanup failed`);
+        this.logCleanupFailure(tempPath, err);
       }
     });
+  }
+
+  private isProcessAlive(pid: number): boolean {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ESRCH') return false;
+      if (code === 'EPERM') return true;
+      throw error;
+    }
+  }
+
+  private logCleanupFailure(path: string, error: NodeJS.ErrnoException): void {
+    const errorClass = error.name ?? 'Error';
+    const errorMessage = sanitizeLogValue(error.message);
+    this.logger.warn(
+      `[upload.storage_cleanup] [fail] path="${sanitizeLogValue(path)}" errorClass=${errorClass} error="${errorMessage}" - file cleanup failed`,
+    );
   }
 }

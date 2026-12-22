@@ -68,7 +68,7 @@ export class UploadSessionService implements OnApplicationBootstrap {
     for (const row of await this.repo.findProcessing()) {
       if (row.resultBookId && row.targetLibraryId) {
         void this.resumeBookProcessing(row);
-      } else if (row.targetBookId && row.targetLibraryId) {
+      } else if (row.targetBookId) {
         const staging = await stat(row.stagingPath).catch((error: NodeJS.ErrnoException) => {
           if (error.code === 'ENOENT') return null;
           throw error;

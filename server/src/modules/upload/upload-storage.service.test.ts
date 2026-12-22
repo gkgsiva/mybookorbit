@@ -85,6 +85,10 @@ describe('UploadStorageService', () => {
     expect(await readdir(destinationDir)).toEqual([]);
   }
 
+  async function expectNoTemporaryUploads() {
+    expect(await readdir(join(control.tempDir, 'bookorbit-upload-temp', String(process.pid)))).toEqual([]);
+  }
+
   describe('placing a file and leaving the source where it is', () => {
     it('hard links, so the source and the destination share one file', async () => {
       await expect(service.linkToPath(source, destination)).resolves.toBe('linked');
@@ -139,10 +143,26 @@ describe('UploadStorageService', () => {
     expect(await readFile(result.tempPath)).toEqual(payload);
   });
 
+  it('removes temporary upload files left by dead processes at startup', async () => {
+    const processRoot = join(control.tempDir, 'bookorbit-upload-temp');
+    const staleRoot = join(processRoot, String(process.pid + 1_000_000_000));
+    const activeRoot = join(processRoot, String(process.ppid));
+    await mkdir(staleRoot, { recursive: true });
+    await mkdir(activeRoot, { recursive: true });
+    await writeFile(join(staleRoot, 'interrupted-chunk'), payload);
+    await writeFile(join(activeRoot, 'active-chunk'), payload);
+
+    await service.onApplicationBootstrap();
+
+    await expect(readdir(staleRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(join(activeRoot, 'active-chunk'))).toEqual(payload);
+    expect(await readdir(join(processRoot, String(process.pid)))).toEqual([]);
+  });
+
   it('rejects a truncated multipart stream and removes its temporary file', async () => {
     const input = Object.assign(Readable.from(payload), { truncated: true });
     await expect(service.streamToTemp(input)).rejects.toBeInstanceOf(PayloadTooLargeException);
-    expect(await readdir(control.tempDir)).toEqual(['source.epub']);
+    await expectNoTemporaryUploads();
     expect(settings.getMaxUploadSizeMb).toHaveBeenCalledOnce();
   });
 
@@ -155,7 +175,7 @@ describe('UploadStorageService', () => {
       })(),
     );
     await expect(service.streamToTemp(input)).rejects.toBe(failure);
-    expect(await readdir(control.tempDir)).toEqual(['source.epub']);
+    await expectNoTemporaryUploads();
   });
 
   it('gives up a source that sends nothing for the idle timeout and removes its temporary file', async () => {
@@ -163,7 +183,7 @@ describe('UploadStorageService', () => {
     input.write(payload);
 
     await expect(service.streamToTemp(input, undefined, { idleTimeoutMs: 20 })).rejects.toBeInstanceOf(RequestTimeoutException);
-    expect(await readdir(control.tempDir)).toEqual(['source.epub']);
+    await expectNoTemporaryUploads();
   });
 
   it('keeps reading a source that keeps sending, however long it takes in all', async () => {
