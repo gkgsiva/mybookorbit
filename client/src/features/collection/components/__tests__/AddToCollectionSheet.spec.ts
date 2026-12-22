@@ -401,6 +401,50 @@ describe('AddToCollectionSheet', () => {
     expect(wrapper.text()).toContain('Processed 101 of 101')
   })
 
+  it('retries failed discovery batches with the same book IDs', async () => {
+    fetchCollectionsWithMembershipMock.mockResolvedValue([makeCollection()])
+    const bookIds = [51, 52]
+    let addAttempts = 0
+    apiMock.mockImplementation(async (url, options) => {
+      if (url.startsWith('/api/v1/series?')) {
+        return new Response(JSON.stringify({ items: [{ id: 8, name: 'Retry Series', bookCount: 2 }], total: 1 }), { status: 200 })
+      }
+      if (url.startsWith('/api/v1/series/8/books?')) {
+        return new Response(JSON.stringify({ total: 2, items: bookIds.map((id) => makeBook(id)) }), { status: 200 })
+      }
+      if (url === '/api/v1/collections/10/discover-books' && options?.method === 'POST') {
+        addAttempts += 1
+        if (addAttempts === 1) return new Response('temporary failure', { status: 503 })
+        return new Response(JSON.stringify({ selected: 2, added: 0, reused: 2, alreadyInCollection: 0, skipped: 0, ambiguous: 0 }), {
+          status: 201,
+        })
+      }
+      throw new Error(`Unexpected API request: ${url}`)
+    })
+
+    const wrapper = mountSheet({ selectionPayload: { query: { libraryId: 5 } } })
+    await flushPromises()
+    await findButtonByText(wrapper, 'Series').trigger('click')
+    await wrapper.find('input[placeholder="Search metadata"]').setValue('Retry Series')
+    await findButtonByText(wrapper, 'Search').trigger('click')
+    await flushPromises()
+    await findButtonByText(wrapper, 'Retry Series').trigger('click')
+    await flushPromises()
+    await findButtonByText(wrapper, 'Select All 2 Discovered').trigger('click')
+    await findButtonByText(wrapper, 'Add 2 Selected Books').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Failed: 2')
+    await findButtonByText(wrapper, 'Retry 2 Failed').trigger('click')
+    await flushPromises()
+
+    const addCalls = apiMock.mock.calls.filter(([url, options]) => url === '/api/v1/collections/10/discover-books' && options?.method === 'POST')
+    expect(addCalls).toHaveLength(2)
+    expect(addCalls.map(([, options]) => JSON.parse(String(options?.body)).bookIds)).toEqual([bookIds, bookIds])
+    expect(wrapper.text()).toContain('Processed 2 of 2')
+    expect(wrapper.emitted('done')).toHaveLength(1)
+  })
+
   it('shows a clear discovery failure instead of claiming provider results are complete', async () => {
     fetchCollectionsWithMembershipMock.mockResolvedValue([makeCollection()])
     apiMock.mockResolvedValue(new Response('unavailable', { status: 503 }))
