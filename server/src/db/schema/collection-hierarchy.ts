@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
 
 import { authors } from './metadata';
 import { libraries } from './libraries';
@@ -23,6 +23,9 @@ export const collectionHierarchy = pgTable(
     followingEnabled: boolean('following_enabled').notNull().default(false),
     autoAddEnabled: boolean('auto_add_enabled').notNull().default(false),
     lastDiscoveryAt: timestamp('last_discovery_at', { withTimezone: true }),
+    nextDiscoveryAt: timestamp('next_discovery_at', { withTimezone: true }),
+    lastDiscoveryStatus: varchar('last_discovery_status', { length: 20 }).$type<'complete' | 'partial' | 'failed'>(),
+    lastDiscoveryError: text('last_discovery_error'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()

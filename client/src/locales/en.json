@@ -9106,6 +9106,9 @@
               "generated": "Made by BookOrbit",
               "imported": "Imported"
             },
+            "chooseExistingBook": "Confirm existing book",
+            "chooseMatch": "Choose a matching book first",
+            "bookId": "Book #{id}",
             "audio": "Audiobook",
             "audioSummary": "{count, plural, one {# track} other {# tracks}}, {order, select, book {in book order} other {in your order}}",
             "audioSummaryWithDuration": "{count, plural, one {# track} other {# tracks}}, {duration}, {order, select, book {in book order} other {in your order}}",
@@ -13280,6 +13283,56 @@
   "collection": {
     "visibleToAll": "Visible to all users",
     "visibleToAllHint": "Every user can see this collection, but only you can change its books",
+    "following": {
+      "title": "Author and series following",
+      "explanation": "Following checks available metadata sources periodically. Without auto-add, discoveries wait for your review. Provider results can be incomplete.",
+      "follow": "Follow",
+      "unfollow": "Unfollow",
+      "enableAutoAdd": "Enable automatic addition",
+      "disableAutoAdd": "Disable automatic addition",
+      "checkNow": "Check for new books",
+      "lastChecked": "Last checked: {date}",
+      "neverChecked": "Never",
+      "status": "Discovery status: {status}",
+      "statuses": {
+        "never": "Not checked",
+        "complete": "Complete",
+        "partial": "Partial results",
+        "failed": "Check failed"
+      },
+      "discoveryStates": {
+        "pending": "Requires review",
+        "added": "Added",
+        "dismissed": "Dismissed",
+        "failed": "Failed"
+      },
+      "autoAddHint": "Automatic addition creates or reuses metadata-only books. It never downloads book files.",
+      "reviewTitle": "Review discoveries ({count} pending)",
+      "addSelected": "Add selected",
+      "selectBook": "Select {title}",
+      "chooseMatch": "Choose a matching book first",
+      "chooseExistingBook": "Choose an existing book",
+      "bookId": "Book #{id}",
+      "unknown": "Unknown",
+      "publication": "Publication: {date}",
+      "discovered": "Discovered: {date}",
+      "existing": {
+        "new": "No matching book in this library",
+        "existing": "A matching book exists in this library",
+        "ambiguous": "Multiple possible matches; review required"
+      },
+      "filesAvailable": "Book files available",
+      "noFiles": "No book files attached",
+      "add": "Add",
+      "dismiss": "Dismiss",
+      "added": "Added to collection",
+      "addedAutomatically": "Added automatically",
+      "empty": "No discoveries waiting for review.",
+      "loadFailed": "Could not load discoveries",
+      "updateFailed": "Could not update following settings",
+      "checkFailed": "Could not check for new books",
+      "actionFailed": "Could not process discoveries"
+    },
     "dialog": {
       "name": "Name",
       "icon": "Icon",

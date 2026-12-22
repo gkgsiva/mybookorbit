@@ -2,7 +2,15 @@ import { ref } from 'vue'
 import { createEventHook } from '@vueuse/core'
 import { api } from '@/lib/api'
 import { createCoalescedFetch, createRequestGeneration } from '@/lib/async'
-import type { BookSelectionPayload, Collection, CollectionType, CoverAspectRatio, CreateCollectionPayload } from '@bookorbit/types'
+import type {
+  BookSelectionPayload,
+  Collection,
+  CollectionDiscovery,
+  CollectionDiscoveryPage,
+  CollectionType,
+  CoverAspectRatio,
+  CreateCollectionPayload,
+} from '@bookorbit/types'
 
 const collections = ref<Collection[]>([])
 const loaded = ref(false)
@@ -116,6 +124,53 @@ export function useCollections() {
     return updated
   }
 
+  async function updateCollectionFollowing(id: number, settings: { followingEnabled?: boolean; autoAddEnabled?: boolean }): Promise<Collection> {
+    const res = await api(`/api/v1/collections/${id}/following`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    })
+    if (!res.ok) throw new Error('Failed to update collection following')
+    const updated: Collection = await res.json()
+    collections.value = collections.value.map((collection) => (collection.id === id ? updated : collection))
+    return updated
+  }
+
+  async function checkCollectionDiscoveries(id: number): Promise<{ outcome: string; discovered: number; autoAdded: number }> {
+    const res = await api(`/api/v1/collections/${id}/discoveries/check`, { method: 'POST' })
+    if (!res.ok) throw new Error('Failed to check for new books')
+    return res.json()
+  }
+
+  async function fetchCollectionDiscoveries(
+    id: number,
+    status: CollectionDiscovery['status'] = 'pending',
+    limit = 50,
+    offset = 0,
+  ): Promise<CollectionDiscoveryPage> {
+    const query = new URLSearchParams({ status, limit: String(limit), offset: String(offset) })
+    const res = await api(`/api/v1/collections/${id}/discoveries?${query}`)
+    if (!res.ok) throw new Error('Failed to load discovered books')
+    return res.json()
+  }
+
+  async function processCollectionDiscoveries(
+    id: number,
+    action: 'approve' | 'dismiss' | 'retry',
+    discoveryIds: number[],
+    confirmations?: Array<{ discoveryId: number; bookId: number }>,
+  ): Promise<{ added?: number; pending?: number; failed?: number; dismissed?: number }> {
+    const res = await api(`/api/v1/collections/${id}/discoveries/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ discoveryIds, ...(confirmations?.length ? { confirmations } : {}) }),
+    })
+    if (!res.ok) throw new Error(`Failed to ${action} discoveries`)
+    const result = await res.json()
+    if (action !== 'dismiss' && result.added > 0) void bookMembershipChanged.trigger(id)
+    return result
+  }
+
   async function addBooksToCollection(collectionId: number, selectionPayload: BookSelectionPayload): Promise<Collection> {
     const res = await api(`/api/v1/collections/${collectionId}/books`, {
       method: 'POST',
@@ -197,6 +252,10 @@ export function useCollections() {
     fetchCollectionsWithMembership,
     createCollection,
     updateCollection,
+    updateCollectionFollowing,
+    checkCollectionDiscoveries,
+    fetchCollectionDiscoveries,
+    processCollectionDiscoveries,
     addBooksToCollection,
     removeBooksFromCollection,
     onBookMembershipChanged: bookMembershipChanged.on,

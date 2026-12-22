@@ -18,6 +18,7 @@ import BookListToolbar from '@/features/book/components/list-page/BookListToolba
 import { useBookListPage } from '@/features/book/composables/useBookListPage'
 import { COLLECTION_DEFAULT_SORT } from '@/features/book/lib/sort-defaults'
 import EditCollectionDialog from '@/features/collection/components/EditCollectionDialog.vue'
+import CollectionFollowingPanel from '@/features/collection/components/CollectionFollowingPanel.vue'
 import { useCollections } from '@/features/collection/composables/useCollections'
 import { canMutateCollection } from '@/features/collection/lib/collection-access'
 import { usePageTitle } from '@/composables/usePageTitle'
@@ -249,6 +250,8 @@ defineOptions({ name: 'CollectionView' })
           <BookListToolbar :page="page" collection-scoped-sort />
         </template>
       </BrowseHeader>
+
+      <CollectionFollowingPanel v-if="collection && isCollectionOwner && collection.type !== 'custom'" :collection="collection" />
 
       <main
         :ref="page.bindMain"

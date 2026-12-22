@@ -1,24 +1,30 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { SQL, and, count, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { SQL, and, asc, count, desc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { Pool } from 'pg';
 
 import { DB } from '../../db';
 import { workCountSql } from '../../db/book-work-key';
 import * as schema from '../../db/schema';
+import type { MetadataCandidate } from '@bookorbit/types';
 import {
   authors,
   bookAuthors,
+  bookFiles,
   bookLinks,
   bookMetadata,
+  bookProviderIds,
   books,
   collectionBooks,
   collectionHierarchy,
   collections,
   bookSeries,
   bookSeriesMemberships,
+  collectionDiscoveries,
+  users,
 } from '../../db/schema';
 
-type Db = NodePgDatabase<typeof schema>;
+type Db = NodePgDatabase<typeof schema> & { $client: Pool };
 
 class CollectionReorderMismatchError extends Error {}
 
@@ -50,6 +56,9 @@ const collectionHierarchyFields = {
   legacyAssignmentRequired: sql<boolean>`coalesce(${collectionHierarchy.legacyAssignmentRequired}, true)`,
   followingEnabled: sql<boolean>`coalesce(${collectionHierarchy.followingEnabled}, false)`,
   autoAddEnabled: sql<boolean>`coalesce(${collectionHierarchy.autoAddEnabled}, false)`,
+  lastDiscoveryAt: collectionHierarchy.lastDiscoveryAt,
+  nextDiscoveryAt: collectionHierarchy.nextDiscoveryAt,
+  lastDiscoveryStatus: collectionHierarchy.lastDiscoveryStatus,
 };
 
 const collectionFieldsWithHierarchyAndCounts = {
@@ -80,6 +89,9 @@ export class CollectionRepository {
         collectionHierarchy.legacyAssignmentRequired,
         collectionHierarchy.followingEnabled,
         collectionHierarchy.autoAddEnabled,
+        collectionHierarchy.lastDiscoveryAt,
+        collectionHierarchy.nextDiscoveryAt,
+        collectionHierarchy.lastDiscoveryStatus,
       )
       .orderBy(collections.displayOrder, collections.name);
   }
@@ -110,6 +122,9 @@ export class CollectionRepository {
         collectionHierarchy.legacyAssignmentRequired,
         collectionHierarchy.followingEnabled,
         collectionHierarchy.autoAddEnabled,
+        collectionHierarchy.lastDiscoveryAt,
+        collectionHierarchy.nextDiscoveryAt,
+        collectionHierarchy.lastDiscoveryStatus,
       )
       .orderBy(collections.displayOrder, collections.name);
   }
@@ -142,6 +157,9 @@ export class CollectionRepository {
         collectionHierarchy.legacyAssignmentRequired,
         collectionHierarchy.followingEnabled,
         collectionHierarchy.autoAddEnabled,
+        collectionHierarchy.lastDiscoveryAt,
+        collectionHierarchy.nextDiscoveryAt,
+        collectionHierarchy.lastDiscoveryStatus,
       )
       .limit(1);
   }
@@ -161,6 +179,318 @@ export class CollectionRepository {
 
   findHierarchyByCollectionId(collectionId: number) {
     return this.db.select().from(collectionHierarchy).where(eq(collectionHierarchy.collectionId, collectionId)).limit(1);
+  }
+
+  findDiscoveryOwner(userId: number) {
+    return this.db.select({ id: users.id, isSuperuser: users.isSuperuser, active: users.active }).from(users).where(eq(users.id, userId)).limit(1);
+  }
+
+  async findDueFollowingCollections(limit: number) {
+    return this.db
+      .select({ collectionId: collectionHierarchy.collectionId })
+      .from(collectionHierarchy)
+      .where(
+        and(
+          eq(collectionHierarchy.followingEnabled, true),
+          or(isNull(collectionHierarchy.nextDiscoveryAt), lte(collectionHierarchy.nextDiscoveryAt, new Date())),
+        ),
+      )
+      .orderBy(asc(collectionHierarchy.nextDiscoveryAt), asc(collectionHierarchy.collectionId))
+      .limit(limit);
+  }
+
+  async withDiscoveryLock<T>(collectionId: number, work: () => Promise<T>): Promise<{ locked: false } | { locked: true; result: T }> {
+    const client = await this.db.$client.connect();
+    let lockAcquired: boolean;
+    try {
+      const { rows } = await client.query<{ locked: boolean }>('select pg_try_advisory_lock(hashtext($1), $2) as locked', [
+        'bookorbit.collection_discovery',
+        collectionId,
+      ]);
+      lockAcquired = rows[0]?.locked === true;
+    } catch (error) {
+      client.release(error instanceof Error ? error : true);
+      throw error;
+    }
+
+    if (!lockAcquired) {
+      client.release();
+      return { locked: false };
+    }
+
+    let workOutcome: { result: T } | { error: unknown };
+    try {
+      workOutcome = { result: await work() };
+    } catch (error) {
+      workOutcome = { error };
+    }
+
+    let unlockFailed = false;
+    let unlockError: unknown;
+    try {
+      const { rows } = await client.query<{ unlocked: boolean }>('select pg_advisory_unlock(hashtext($1), $2) as unlocked', [
+        'bookorbit.collection_discovery',
+        collectionId,
+      ]);
+      if (rows[0]?.unlocked !== true) {
+        unlockFailed = true;
+        unlockError = new Error('Collection discovery lock was not held during release');
+      }
+    } catch (error) {
+      unlockFailed = true;
+      unlockError = error;
+    }
+    client.release(unlockFailed ? (unlockError instanceof Error ? unlockError : true) : undefined);
+
+    if ('error' in workOutcome && unlockFailed) {
+      throw new AggregateError([workOutcome.error, unlockError], 'Collection discovery work and lock release failed');
+    }
+    if ('error' in workOutcome) throw workOutcome.error;
+    if (unlockFailed) throw unlockError;
+    return { locked: true, result: workOutcome.result };
+  }
+
+  async updateFollowing(collectionId: number, values: { followingEnabled?: boolean; autoAddEnabled?: boolean; nextDiscoveryAt?: Date | null }) {
+    return this.db
+      .update(collectionHierarchy)
+      .set({ ...values, updatedAt: sql`now()` })
+      .where(eq(collectionHierarchy.collectionId, collectionId))
+      .returning();
+  }
+
+  async updateDiscoveryCheck(
+    collectionId: number,
+    values: {
+      lastDiscoveryAt?: Date;
+      nextDiscoveryAt: Date;
+      lastDiscoveryStatus: 'complete' | 'partial' | 'failed';
+      lastDiscoveryError: string | null;
+    },
+  ) {
+    return this.db
+      .update(collectionHierarchy)
+      .set({ ...values, updatedAt: sql`now()` })
+      .where(eq(collectionHierarchy.collectionId, collectionId))
+      .returning();
+  }
+
+  async upsertDiscovery(input: {
+    collectionId: number;
+    authorId: number | null;
+    seriesId: number | null;
+    provider: string;
+    providerId: string;
+    identityKey: string;
+    candidate: MetadataCandidate;
+  }) {
+    const [existing] = await this.db
+      .select()
+      .from(collectionDiscoveries)
+      .where(
+        and(
+          eq(collectionDiscoveries.collectionId, input.collectionId),
+          or(
+            eq(collectionDiscoveries.identityKey, input.identityKey),
+            and(eq(collectionDiscoveries.provider, input.provider), eq(collectionDiscoveries.providerId, input.providerId)),
+          ),
+        ),
+      )
+      .limit(1);
+    if (existing) {
+      if (existing.status === 'dismissed' || existing.status === 'added') return existing;
+      const [updated] = await this.db
+        .update(collectionDiscoveries)
+        .set({
+          authorId: input.authorId,
+          seriesId: input.seriesId,
+          provider: input.provider,
+          providerId: input.providerId,
+          identityKey: input.identityKey,
+          candidate: input.candidate,
+          status: 'pending',
+          error: null,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(collectionDiscoveries.id, existing.id))
+        .returning();
+      return updated ?? existing;
+    }
+    const [inserted] = await this.db
+      .insert(collectionDiscoveries)
+      .values({ ...input, status: 'pending' })
+      .onConflictDoNothing()
+      .returning();
+    if (inserted) return inserted;
+    const [conflict] = await this.db
+      .select()
+      .from(collectionDiscoveries)
+      .where(
+        and(
+          eq(collectionDiscoveries.collectionId, input.collectionId),
+          or(
+            eq(collectionDiscoveries.identityKey, input.identityKey),
+            and(eq(collectionDiscoveries.provider, input.provider), eq(collectionDiscoveries.providerId, input.providerId)),
+          ),
+        ),
+      )
+      .limit(1);
+    if (!conflict) throw new Error('Discovery identity conflict could not be resolved');
+    return conflict;
+  }
+
+  async listDiscoveries(collectionId: number, status: string | undefined, limit: number, offset: number) {
+    const where = and(eq(collectionDiscoveries.collectionId, collectionId), status ? eq(collectionDiscoveries.status, status) : undefined);
+    const [rows, [{ total }]] = await Promise.all([
+      this.db
+        .select()
+        .from(collectionDiscoveries)
+        .where(where)
+        .orderBy(desc(collectionDiscoveries.discoveredAt), desc(collectionDiscoveries.id))
+        .limit(limit)
+        .offset(offset),
+      this.db.select({ total: count() }).from(collectionDiscoveries).where(where),
+    ]);
+    return { items: rows, total: Number(total), limit, offset };
+  }
+
+  async resolveDiscoveryMatches(
+    libraryId: number,
+    discoveries: Array<{ id: number; provider: string; providerId: string; candidate: MetadataCandidate }>,
+  ) {
+    if (discoveries.length === 0) return [];
+    const providerConditions = discoveries.map((item) =>
+      and(eq(bookProviderIds.provider, item.provider), eq(bookProviderIds.externalId, item.providerId)),
+    );
+    const titles = [
+      ...new Set(discoveries.map((item) => (item.candidate.title ?? item.candidate.displayTitle ?? '').trim().toLocaleLowerCase()).filter(Boolean)),
+    ];
+    const isbns = [
+      ...new Set(discoveries.flatMap((item) => [item.candidate.isbn10, item.candidate.isbn13]).filter((value): value is string => !!value)),
+    ];
+    const metadataConditions = [
+      ...(titles.length > 0 ? [inArray(sql<string>`lower(${bookMetadata.title})`, titles)] : []),
+      ...(isbns.length > 0 ? [or(inArray(bookMetadata.isbn10, isbns), inArray(bookMetadata.isbn13, isbns))!] : []),
+    ];
+    const hasFiles = sql<boolean>`exists (select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id})`;
+    const providerMatches =
+      providerConditions.length > 0
+        ? await this.db
+            .select({
+              bookId: bookProviderIds.bookId,
+              provider: bookProviderIds.provider,
+              providerId: bookProviderIds.externalId,
+              title: bookMetadata.title,
+              hasFiles,
+            })
+            .from(bookProviderIds)
+            .innerJoin(books, eq(books.id, bookProviderIds.bookId))
+            .innerJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
+            .where(and(eq(books.libraryId, libraryId), or(...providerConditions)))
+            .limit(500)
+        : [];
+    const metadataMatches =
+      metadataConditions.length > 0
+        ? await this.db
+            .select({
+              bookId: books.id,
+              title: bookMetadata.title,
+              isbn10: bookMetadata.isbn10,
+              isbn13: bookMetadata.isbn13,
+              hasFiles,
+            })
+            .from(books)
+            .innerJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
+            .where(and(eq(books.libraryId, libraryId), or(...metadataConditions)))
+            .limit(500)
+        : [];
+
+    return discoveries.map((discovery) => {
+      const bookIds = new Set<number>();
+      const fileAvailability = new Map<number, boolean>();
+      const titlesByBookId = new Map<number, string>();
+      for (const match of providerMatches) {
+        if (match.provider === discovery.provider && match.providerId === discovery.providerId) {
+          bookIds.add(match.bookId);
+          fileAvailability.set(match.bookId, match.hasFiles);
+          if (match.title) titlesByBookId.set(match.bookId, match.title);
+        }
+      }
+      const title = (discovery.candidate.title ?? discovery.candidate.displayTitle ?? '').trim().toLocaleLowerCase();
+      const isbnValues = new Set([discovery.candidate.isbn10, discovery.candidate.isbn13].filter((value): value is string => !!value));
+      for (const match of metadataMatches) {
+        if (
+          (match.title != null && match.title.toLocaleLowerCase() === title) ||
+          (match.isbn10 && isbnValues.has(match.isbn10)) ||
+          (match.isbn13 && isbnValues.has(match.isbn13))
+        ) {
+          bookIds.add(match.bookId);
+          fileAvailability.set(match.bookId, match.hasFiles);
+          if (match.title) titlesByBookId.set(match.bookId, match.title);
+        }
+      }
+      const matchedBookIds = [...bookIds];
+      return {
+        discoveryId: discovery.id,
+        existingBookStatus: matchedBookIds.length === 0 ? 'new' : matchedBookIds.length === 1 ? 'existing' : 'ambiguous',
+        existingBookId: matchedBookIds.length === 1 ? matchedBookIds[0] : null,
+        existingBookIds: matchedBookIds.slice(0, 20),
+        existingBookMatches: matchedBookIds.slice(0, 20).map((bookId) => ({
+          bookId,
+          title: titlesByBookId.get(bookId) ?? '',
+          hasFiles: fileAvailability.get(bookId) ?? false,
+        })),
+        existingHasFiles: matchedBookIds.length === 1 ? (fileAvailability.get(matchedBookIds[0]!) ?? false) : null,
+      };
+    });
+  }
+
+  findDiscoveryById(collectionId: number, discoveryId: number) {
+    return this.db
+      .select()
+      .from(collectionDiscoveries)
+      .where(and(eq(collectionDiscoveries.collectionId, collectionId), eq(collectionDiscoveries.id, discoveryId)))
+      .limit(1);
+  }
+
+  updateDiscovery(
+    discoveryId: number,
+    values: {
+      status: 'pending' | 'added' | 'dismissed' | 'failed';
+      addedBookId?: number | null;
+      autoAdded?: boolean;
+      error?: string | null;
+    },
+  ) {
+    return this.db
+      .update(collectionDiscoveries)
+      .set({ ...values, updatedAt: sql`now()` })
+      .where(eq(collectionDiscoveries.id, discoveryId))
+      .returning();
+  }
+
+  async findCollectionSourceAndOwner(collectionId: number) {
+    return this.db
+      .select({
+        collectionId: collections.id,
+        userId: collections.userId,
+        type: collectionHierarchy.type,
+        libraryId: collectionHierarchy.libraryId,
+        authorId: collectionHierarchy.authorId,
+        seriesId: collectionHierarchy.seriesId,
+        followingEnabled: collectionHierarchy.followingEnabled,
+        autoAddEnabled: collectionHierarchy.autoAddEnabled,
+        authorName: authors.name,
+        seriesName: bookSeries.name,
+        ownerIsSuperuser: users.isSuperuser,
+        ownerActive: users.active,
+      })
+      .from(collections)
+      .innerJoin(collectionHierarchy, eq(collectionHierarchy.collectionId, collections.id))
+      .innerJoin(users, eq(users.id, collections.userId))
+      .leftJoin(authors, eq(authors.id, collectionHierarchy.authorId))
+      .leftJoin(bookSeries, eq(bookSeries.id, collectionHierarchy.seriesId))
+      .where(eq(collections.id, collectionId))
+      .limit(1);
   }
 
   findAuthorById(authorId: number) {

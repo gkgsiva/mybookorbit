@@ -1345,6 +1345,20 @@
       "when": 1797849243865,
       "tag": "0191_metadata_only_books",
       "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1797927614640,
+      "tag": "0192_collection_following",
+      "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1797930935814,
+      "tag": "0193_collection_discovery_auto_added",
+      "breakpoints": true
     }
   ]
 }

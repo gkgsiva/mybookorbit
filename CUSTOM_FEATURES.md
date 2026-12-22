@@ -132,3 +132,40 @@ Milestone 6 extends collection discovery with bounded bulk metadata-only additio
 The Add to Collection sheet supports Author and Series searches against existing library entities, paginated book retrieval, visible-page and all-discovered selection, deselection, and reviewed bulk submission. Adding discovered existing books by id preserves their file-backed records. Provider complete-bibliography discovery is not claimed: the current provider metadata APIs do not reliably expose complete author bibliographies or series catalogs.
 
 `server/test/discovery-bulk.e2e-spec.ts` validates concurrent metadata-only identity resolution, provider cover storage and resolution, real HTTP collection creation and bulk addition, repeat submissions, series order, cross-library rejection, and preservation of an existing file-backed book against disposable PostgreSQL.
+
+## Author and series following
+
+Milestone 7 adds optional discovery to assigned author and series collections. Custom collections remain manual. New collections keep both `followingEnabled` and `autoAddEnabled` disabled until an owner explicitly changes them.
+
+### Persistence and scheduling
+
+- Migration `0192_collection_following.sql` adds the persisted `collection_discoveries` review history and last/next discovery state to `collection_hierarchy`. Migration `0193_collection_discovery_auto_added.sql` distinguishes automatic additions from user-approved additions.
+- Discovery identities are unique per collection by normalized source/title and provider identifier. Existing `added` and `dismissed` rows are not reopened by later provider results.
+- The Nest scheduler polls once per minute, loads at most 10 due collections per pass, and checks at most two concurrently. The default repeat interval is 24 hours, configured with `COLLECTION_DISCOVERY_INTERVAL_HOURS`; failed checks retry after one hour.
+- Per-collection PostgreSQL session advisory locks coordinate manual checks, scheduled work, and multiple server instances. Each check explicitly releases its lock after work; PostgreSQL releases it when a worker connection closes unexpectedly. Provider calls do not keep a database transaction open.
+- Disabling following clears the next scheduled check but preserves discovery records, books, memberships, metadata, and files.
+
+### Discovery and review
+
+- `PATCH /api/v1/collections/:id/following` changes follow and auto-add settings.
+- `POST /api/v1/collections/:id/discoveries/check` requests a rate-limited manual check.
+- `GET /api/v1/collections/:id/discoveries` returns a bounded, paginated history with existing-library match information.
+- `POST /api/v1/collections/:id/discoveries/approve`, `/dismiss`, and `/retry` process selected discoveries.
+- Owners with editor access can review pending metadata, confirm an existing-book match, approve, dismiss, or retry. Public viewers cannot change settings or process discoveries.
+- Auto-add reuses `MetadataOnlyBookService` and existing library-scoped identity matching. It adds confident matches as metadata-only books and never downloads book files or changes reading status. Ambiguous matches remain pending for explicit review.
+- Discovery history records provider identity, source author or series, provider candidate data, discovery timestamp, status, whether addition was automatic, added book, and failure message.
+
+Provider coverage is intentionally incomplete. Author discovery uses the bounded Audible releases result; series discovery uses bounded metadata-provider search. Provider pagination and completeness are not guaranteed, so absence from a response never removes books or memberships. Publication dates are copied only from provider data; discovery time is stored separately.
+
+### Modified upstream integration points
+
+- `server/src/app.module.ts`, `server/src/modules/collection/collection.module.ts`, `collection.controller.ts`, `collection.service.ts`, and `collection.repository.ts` wire the feature into existing collection access and membership behavior.
+- `server/src/db/schema/collection-hierarchy.ts`, `server/src/db/schema/collection-discoveries.ts`, and `server/src/db/schema/index.ts` define additive following state and review history.
+- `server/src/config/config.ts` and `server/src/config/env.validation.ts` define the discovery interval.
+- `packages/types/src/collection.ts`, `client/src/features/collection/composables/useCollections.ts`, `client/src/views/CollectionView.vue`, `client/src/features/collection/components/CollectionFollowingPanel.vue`, and `client/src/locales/en.json` expose controls and review UI.
+
+### Nullable book-location compatibility
+
+Milestone 7's migration generation exposed a mismatch between migration `0191_metadata_only_books.sql` and the Drizzle book schema. `server/src/db/schema/books.ts` now represents `library_folder_id` and `folder_path` as nullable, matching the existing migration. `hasValidPhysicalLocation()` in `server/src/common/services/book-file-availability.service.ts` centralizes the physical-location guard. Scanner, file-write, delivery, reading, and related file-dependent paths filter or reject locationless books; metadata-only lookup and collection behavior remain available. Migration `0192` does not alter either book-location column.
+
+Regression tests cover scanner folder lookup, read-aloud eligibility, generated file writes, OPDS delivery catalogs, and migration replay. The migration replay test requires `BOOKORBIT_RUN_MIGRATION_E2E=1` and a disposable PostgreSQL `DATABASE_URL`.

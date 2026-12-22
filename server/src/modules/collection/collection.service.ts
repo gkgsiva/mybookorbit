@@ -20,6 +20,8 @@ import { AssignCollectionLibraryDto } from './dto/assign-collection-library.dto'
 import { CollectionRepository } from './collection.repository';
 import { MetadataOnlyBookService } from '../book/metadata-only-book.service';
 import type { DiscoverBooksDto } from './dto/discover-books.dto';
+import type { UpdateCollectionFollowingDto } from './dto/update-collection-following.dto';
+import { CollectionFollowingService } from './collection-following.service';
 
 const COLLECTION_NOT_FOUND_MESSAGE = 'Collection not found';
 const COLLECTION_ACCESS_DENIED_MESSAGE = 'No access to this collection';
@@ -32,6 +34,9 @@ type CollectionWithHierarchy = CollectionRow & {
   legacyAssignmentRequired: boolean;
   followingEnabled: boolean;
   autoAddEnabled: boolean;
+  lastDiscoveryAt: Date | null;
+  nextDiscoveryAt: Date | null;
+  lastDiscoveryStatus: 'complete' | 'partial' | 'failed' | null;
 };
 
 function isUniqueViolation(error: unknown): boolean {
@@ -57,6 +62,7 @@ export class CollectionService {
     private readonly achievementEvents: AchievementEventsService,
     private readonly bookChanges: BookChangesService,
     private readonly metadataOnlyBookService?: MetadataOnlyBookService,
+    private readonly followingService?: CollectionFollowingService,
   ) {}
 
   private async assertReadAccess(collection: CollectionWithHierarchy, user: RequestUser): Promise<void> {
@@ -91,7 +97,76 @@ export class CollectionService {
       legacyAssignmentRequired: collection.legacyAssignmentRequired ?? true,
       followingEnabled: collection.followingEnabled ?? false,
       autoAddEnabled: collection.autoAddEnabled ?? false,
+      lastDiscoveryAt: collection.lastDiscoveryAt ?? null,
+      nextDiscoveryAt: collection.nextDiscoveryAt ?? null,
+      lastDiscoveryStatus: collection.lastDiscoveryStatus ?? null,
     };
+  }
+
+  private assertFollowableCollection(collection: CollectionWithHierarchy): void {
+    if (collection.type === 'custom') {
+      throw new BadRequestException('Custom collections cannot follow authors or series');
+    }
+    if (collection.libraryId == null || (collection.type === 'author' ? collection.authorId == null : collection.seriesId == null)) {
+      throw new BadRequestException('The collection must have a library and a linked source');
+    }
+  }
+
+  private getFollowingService(): CollectionFollowingService {
+    if (!this.followingService) throw new BadRequestException('Collection following is unavailable');
+    return this.followingService;
+  }
+
+  async updateFollowing(id: number, dto: UpdateCollectionFollowingDto, user: RequestUser) {
+    const collection = await this.getWritableCollectionOrThrow(id, user);
+    this.assertFollowableCollection(collection);
+    if (dto.followingEnabled === undefined && dto.autoAddEnabled === undefined) {
+      throw new BadRequestException('At least one following setting is required');
+    }
+    await this.collectionRepo.updateFollowing(id, {
+      ...(dto.followingEnabled !== undefined
+        ? { followingEnabled: dto.followingEnabled, nextDiscoveryAt: dto.followingEnabled ? new Date() : null }
+        : {}),
+      ...(dto.autoAddEnabled !== undefined ? { autoAddEnabled: dto.autoAddEnabled } : {}),
+    });
+    const [updated] = await this.collectionRepo.findById(id);
+    if (!updated) throw new NotFoundException(COLLECTION_NOT_FOUND_MESSAGE);
+    return this.hydrateForViewer(updated, user);
+  }
+
+  async checkForNewBooks(id: number, user: RequestUser) {
+    const collection = await this.getWritableCollectionOrThrow(id, user);
+    this.assertFollowableCollection(collection);
+    return this.getFollowingService().checkNow(id, user);
+  }
+
+  async listDiscoveries(id: number, user: RequestUser, status: string | undefined, limit: number, offset: number) {
+    const collection = await this.getWritableCollectionOrThrow(id, user);
+    this.assertFollowableCollection(collection);
+    return this.getFollowingService().list(id, collection.libraryId!, status, limit, offset);
+  }
+
+  async approveDiscoveries(
+    id: number,
+    discoveryIds: number[],
+    confirmations: Array<{ discoveryId: number; bookId: number }> | undefined,
+    user: RequestUser,
+  ) {
+    const collection = await this.getWritableCollectionOrThrow(id, user);
+    this.assertFollowableCollection(collection);
+    return this.getFollowingService().approve(id, discoveryIds, user, confirmations);
+  }
+
+  async dismissDiscoveries(id: number, discoveryIds: number[], user: RequestUser) {
+    const collection = await this.getWritableCollectionOrThrow(id, user);
+    this.assertFollowableCollection(collection);
+    return this.getFollowingService().dismiss(id, discoveryIds);
+  }
+
+  async retryDiscoveries(id: number, discoveryIds: number[], user: RequestUser) {
+    const collection = await this.getWritableCollectionOrThrow(id, user);
+    this.assertFollowableCollection(collection);
+    return this.getFollowingService().retry(id, discoveryIds, user);
   }
 
   private async getReadableCollectionOrThrow(id: number, user: RequestUser): Promise<CollectionWithHierarchy> {

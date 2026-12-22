@@ -58,6 +58,7 @@ function makeService() {
     insert: vi.fn(),
     insertWithHierarchy: vi.fn(),
     update: vi.fn(),
+    updateFollowing: vi.fn(),
     delete: vi.fn(),
     updateDisplayOrders: vi.fn(),
     addBooks: vi.fn(),
@@ -394,6 +395,50 @@ describe('CollectionService', () => {
         }),
       );
       expect(result).toEqual(expect.objectContaining({ type: 'series', followingEnabled: false }));
+    });
+  });
+
+  describe('following settings', () => {
+    it.each([
+      ['author', { authorId: 41, seriesId: null }],
+      ['series', { authorId: null, seriesId: 73 }],
+    ] as const)('allows following a linked %s collection', async (type, sourceIds) => {
+      const { service, collectionRepo } = makeService();
+      const collection = makeCollection({ type, ...sourceIds });
+      collectionRepo.findById.mockResolvedValue([collection]);
+      collectionRepo.findByIdForViewer.mockResolvedValue([collection]);
+
+      await service.updateFollowing(10, { followingEnabled: true }, makeUser());
+
+      expect(collectionRepo.updateFollowing).toHaveBeenCalledWith(
+        10,
+        expect.objectContaining({ followingEnabled: true, nextDiscoveryAt: expect.any(Date) }),
+      );
+    });
+
+    it('unfollows without deleting memberships or changing the auto-add preference', async () => {
+      const { service, collectionRepo } = makeService();
+      const collection = makeCollection({ type: 'author', authorId: 41, autoAddEnabled: true });
+      collectionRepo.findById.mockResolvedValue([collection]);
+      collectionRepo.findByIdForViewer.mockResolvedValue([collection]);
+
+      await service.updateFollowing(10, { followingEnabled: false }, makeUser());
+
+      expect(collectionRepo.updateFollowing).toHaveBeenCalledWith(10, { followingEnabled: false, nextDiscoveryAt: null });
+      expect(collectionRepo.delete).not.toHaveBeenCalled();
+      expect(collectionRepo.removeBooks).not.toHaveBeenCalled();
+    });
+
+    it('rejects custom collections and public viewers from changing follow settings', async () => {
+      const custom = makeService();
+      custom.collectionRepo.findById.mockResolvedValue([makeCollection()]);
+      await expect(custom.service.updateFollowing(10, { followingEnabled: true }, makeUser())).rejects.toBeInstanceOf(BadRequestException);
+      expect(custom.collectionRepo.updateFollowing).not.toHaveBeenCalled();
+
+      const shared = makeService();
+      shared.collectionRepo.findById.mockResolvedValue([makeCollection({ userId: 2, isPublic: true, type: 'series', seriesId: 73 })]);
+      await expect(shared.service.updateFollowing(10, { followingEnabled: true }, makeUser())).rejects.toBeInstanceOf(ForbiddenException);
+      expect(shared.collectionRepo.updateFollowing).not.toHaveBeenCalled();
     });
   });
 

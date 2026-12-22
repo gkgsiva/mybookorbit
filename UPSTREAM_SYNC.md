@@ -108,6 +108,52 @@ Milestone 6 keeps bulk discovery on existing collection and metadata-only paths:
 
 The discovery endpoint accepts at most 100 metadata items or existing book ids per request; metadata creation is internally processed in chunks of 50. The client paginates results, submits bounded requests, displays progress, and can retry failed batches. Existing book ids preserve file-backed records, while metadata-only identity checks and creation are serialized per library to prevent concurrent duplicates. No background job or new database table is introduced. The collection route reuses metadata-only batch creation and collection membership constraints. A future full provider bibliography implementation should preserve the existing route and add provider pagination, persisted progress, and retry state without changing core book/file schemas.
 
+## Author and series following
+
+Milestone 7 extends the existing collection hierarchy; it does not add a competing subscription model or replace metadata providers, metadata-only creation, or collection membership logic.
+
+### Custom code and schema
+
+- `server/src/modules/collection/collection-following.service.ts` runs manual and scheduled discovery, persists review outcomes through the collection repository, and delegates metadata-only addition to `MetadataOnlyBookService`.
+- `server/src/db/schema/collection-discoveries.ts` adds persistent pending, added, dismissed, and failed discovery history.
+- `server/src/modules/collection/dto/update-collection-following.dto.ts` and `collection-discovery-selection.dto.ts` validate follow settings and review actions.
+- Migration `0192_collection_following.sql` adds discovery history and additive scheduler status fields to `collection_hierarchy`; `0193_collection_discovery_auto_added.sql` records whether a successful addition was automatic. Both are additive and leave existing migration files and book-location columns unchanged.
+- `COLLECTION_DISCOVERY_INTERVAL_HOURS` controls the default 24-hour schedule. The Nest interval polls bounded due work and applies per-collection PostgreSQL session advisory locks. Locks coordinate server instances, do not hold open transactions during provider requests, are explicitly released after checks, and are released by PostgreSQL when the session connection closes unexpectedly.
+
+### Modified upstream integration points
+
+- `server/src/app.module.ts` and `server/src/modules/collection/collection.module.ts` register the scheduler service.
+- `server/src/modules/collection/collection.controller.ts`, `collection.service.ts`, and `collection.repository.ts` add authenticated settings, check, status, approval, dismissal, retry, and persistence paths.
+- `server/src/db/schema/collection-hierarchy.ts`, `server/src/db/schema/index.ts`, `server/src/config/config.ts`, and `server/src/config/env.validation.ts` extend hierarchy and configuration.
+- `packages/types/src/collection.ts`, `client/src/features/collection/composables/useCollections.ts`, `client/src/features/collection/components/CollectionFollowingPanel.vue`, `client/src/views/CollectionView.vue`, and `client/src/locales/en.json` update the shared API shape and UI.
+- Existing collection creation continues to initialize follow and auto-add to false. Unfollowing does not change collection memberships, book files, or reading state.
+
+Discovery outcomes are idempotent by collection identity and provider identifier. Dismissed and added discoveries remain terminal; ambiguous matches remain pending and require user confirmation. The history distinguishes automatic additions from user-approved additions. Auto-add reuses existing library matching and metadata-only book creation, and never downloads files or overwrites user metadata. Provider coverage is incomplete: author discovery uses a bounded Audible result and series discovery uses bounded provider search. No provider response is treated as a complete bibliography, and publication fields are not inferred.
+
+### Nullable book-location integration
+
+The generated Milestone 7 schema diff also corrected an existing mismatch: `0191_metadata_only_books.sql` had made both book-location columns nullable, while `server/src/db/schema/books.ts` still declared them non-null. The Drizzle schema now matches the existing migration. `server/src/common/services/book-file-availability.service.ts` centralizes physical-location validation. Modified file-dependent paths include:
+
+- `server/src/modules/scanner/scanner.repository.ts`
+- `server/src/modules/audiobook/audiobook.service.ts` and `audiobook-up-next.repository.ts`
+- `server/src/modules/book-consolidation/book-consolidation.repository.ts`, `book-merge/book-merge.repository.ts`, and `book-move/book-move.repository.ts`
+- `server/src/modules/book-dock/book-dock-join.service.ts` and `book-dock.repository.ts`
+- `server/src/modules/book-request/book-request.repository.ts`
+- `server/src/modules/book/book.repository.ts`, `book/metadata-only-book.service.ts`, and `book/utils/assemble-book-cards.ts`
+- `server/src/modules/file-write/bulk-rename.repository.ts` and `file-rename.repository.ts`
+- `server/src/modules/koreader/koreader-catalog.service.ts`
+- `server/src/modules/maintenance/missing-resources.repository.ts`
+- `server/src/modules/opds/opds-book.service.ts`
+- `server/src/modules/read-aloud/read-aloud-job.repository.ts`
+- `server/src/modules/upload/generated-book-file.repository.ts`
+- `server/src/modules/book/dto/book-detail.dto.ts`, `packages/types/src/book.ts`, and client book-detail/player consumers of nullable locations.
+
+This correction preserves metadata-only records while requiring a valid physical location for scanner reconciliation, file writes, reading-from-file, and delivery operations. The migration replay regression test in `server/test/collection-following-migration.test.ts` is opt-in with `BOOKORBIT_RUN_MIGRATION_E2E=1`; use only a disposable PostgreSQL URL with permission to create and drop a temporary database.
+
+### Compatibility validation
+
+After synchronization, run the focused collection and file-availability suites, server and client type checks, and migration replay. Review provider interfaces and session advisory-lock behavior when upstream updates the collection repository, Drizzle driver, or metadata provider executor.
+
 ## Recovery
 
 Stop deployment if migration replay or compatibility tests fail.

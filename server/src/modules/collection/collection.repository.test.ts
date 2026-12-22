@@ -102,6 +102,47 @@ describe('CollectionRepository', () => {
     expect(result).toEqual({ bookIds: [7, 9], total: 2, page: 1, size: 2 });
   });
 
+  it('holds a session advisory lock without keeping a database transaction open', async () => {
+    const client = {
+      query: vi
+        .fn()
+        .mockResolvedValueOnce({ rows: [{ locked: true }] })
+        .mockResolvedValueOnce({ rows: [{ unlocked: true }] }),
+      release: vi.fn(),
+    };
+    const database = { ...db, $client: { connect: vi.fn().mockResolvedValue(client) } };
+    const repository = new CollectionRepository(database as never);
+    const work = vi.fn().mockResolvedValue('complete');
+
+    await expect(repository.withDiscoveryLock(44, work)).resolves.toEqual({ locked: true, result: 'complete' });
+
+    expect(database.$client.connect).toHaveBeenCalledOnce();
+    expect(client.query).toHaveBeenNthCalledWith(1, 'select pg_try_advisory_lock(hashtext($1), $2) as locked', [
+      'bookorbit.collection_discovery',
+      44,
+    ]);
+    expect(client.query).toHaveBeenNthCalledWith(2, 'select pg_advisory_unlock(hashtext($1), $2) as unlocked', [
+      'bookorbit.collection_discovery',
+      44,
+    ]);
+    expect(work).toHaveBeenCalledOnce();
+    expect(client.release).toHaveBeenCalledOnce();
+    expect(database.transaction).not.toHaveBeenCalled();
+  });
+
+  it('releases the connection without running work when another worker owns the advisory lock', async () => {
+    const client = { query: vi.fn().mockResolvedValueOnce({ rows: [{ locked: false }] }), release: vi.fn() };
+    const database = { ...db, $client: { connect: vi.fn().mockResolvedValue(client) } };
+    const repository = new CollectionRepository(database as never);
+    const work = vi.fn();
+
+    await expect(repository.withDiscoveryLock(44, work)).resolves.toEqual({ locked: false });
+
+    expect(work).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledOnce();
+    expect(client.release).toHaveBeenCalledOnce();
+  });
+
   it('findAllOwnedForUserWithMembership builds a viewer-filtered membership projection for provided book ids', async () => {
     const orderBy = vi.fn().mockResolvedValue([{ id: 1, memberCount: 2 }]);
     const groupBy = vi.fn().mockReturnValue({ orderBy });

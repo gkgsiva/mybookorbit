@@ -1,0 +1,1 @@
+ALTER TABLE "collection_discoveries" ADD COLUMN "auto_added" boolean DEFAULT false NOT NULL;

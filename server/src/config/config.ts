@@ -118,6 +118,10 @@ export const bulkRunsConfig = registerAs('bulkRuns', () => ({
   maxConcurrent: Number(process.env.BULK_RUNS_MAX_CONCURRENT ?? 3),
 }));
 
+export const collectionDiscoveryConfig = registerAs('collectionDiscovery', () => ({
+  intervalHours: parsePositiveInteger(process.env.COLLECTION_DISCOVERY_INTERVAL_HOURS, 24),
+}));
+
 export const oidcRuntimeConfig = registerAs('oidcRuntime', () => ({
   stateTtlMs: parsePositiveInteger(process.env.OIDC_STATE_TTL_SECS, 300) * 1000,
   discoveryCacheTtlMs: parsePositiveInteger(process.env.OIDC_DISCOVERY_CACHE_TTL_SECS, 3600) * 1000,

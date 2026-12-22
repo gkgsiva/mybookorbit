@@ -1,4 +1,5 @@
 import type { CoverAspectRatio } from "./library";
+import type { MetadataCandidate } from "./metadata-fetch";
 
 export type CollectionType = "custom" | "author" | "series";
 
@@ -27,6 +28,37 @@ export type Collection = {
   legacyAssignmentRequired: boolean;
   followingEnabled: boolean;
   autoAddEnabled: boolean;
+  lastDiscoveryAt?: string | null;
+  lastDiscoveryStatus?: "complete" | "partial" | "failed" | null;
+};
+
+export type CollectionDiscoveryStatus = "pending" | "added" | "dismissed" | "failed";
+
+export type CollectionDiscovery = {
+  id: number;
+  collectionId: number;
+  authorId: number | null;
+  seriesId: number | null;
+  provider: string;
+  providerId: string;
+  candidate: MetadataCandidate;
+  status: CollectionDiscoveryStatus;
+  autoAdded: boolean;
+  discoveredAt: string;
+  addedBookId: number | null;
+  error: string | null;
+  existingBookStatus: "new" | "existing" | "ambiguous";
+  existingBookId: number | null;
+  existingBookIds: number[];
+  existingBookMatches: Array<{ bookId: number; title: string; hasFiles: boolean }>;
+  existingHasFiles: boolean | null;
+};
+
+export type CollectionDiscoveryPage = {
+  items: CollectionDiscovery[];
+  total: number;
+  limit: number;
+  offset: number;
 };
 
 export type CreateCollectionPayload = {

@@ -13,6 +13,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 
 import { AuditAction, AuditResource } from '@bookorbit/types';
 import type { BookQuery, JumpBucketsQuery } from '@bookorbit/types';
@@ -30,6 +31,8 @@ import { UpdateCollectionDto } from './dto/update-collection.dto';
 import { AssignCollectionLibraryDto } from './dto/assign-collection-library.dto';
 import { CollectionService } from './collection.service';
 import { DiscoverBooksDto } from './dto/discover-books.dto';
+import { UpdateCollectionFollowingDto } from './dto/update-collection-following.dto';
+import { CollectionDiscoverySelectionDto } from './dto/collection-discovery-selection.dto';
 
 const BOOK_IDS_QUERY_INVALID_MESSAGE = 'bookIds must be a comma-separated list of positive integers';
 const PAGE_QUERY_INVALID_MESSAGE = 'page must be greater than or equal to 0';
@@ -151,6 +154,43 @@ export class CollectionController {
   @Post(':id/discover-books')
   discoverBooks(@Param('id', ParseIntPipe) id: number, @Body() dto: DiscoverBooksDto, @CurrentUser() user: RequestUser) {
     return this.collectionService.addDiscoveredBooks(id, dto, user);
+  }
+
+  @Patch(':id/following')
+  updateFollowing(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCollectionFollowingDto, @CurrentUser() user: RequestUser) {
+    return this.collectionService.updateFollowing(id, dto, user);
+  }
+
+  @Post(':id/discoveries/check')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  checkForNewBooks(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    return this.collectionService.checkForNewBooks(id, user);
+  }
+
+  @Get(':id/discoveries')
+  listDiscoveries(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: RequestUser,
+    @Query('status') status?: string,
+    @Query('limit', new OptionalIntQueryPipe(50)) limit = 50,
+    @Query('offset', new OptionalIntQueryPipe(0)) offset = 0,
+  ) {
+    return this.collectionService.listDiscoveries(id, user, status, limit, offset);
+  }
+
+  @Post(':id/discoveries/approve')
+  approveDiscoveries(@Param('id', ParseIntPipe) id: number, @Body() dto: CollectionDiscoverySelectionDto, @CurrentUser() user: RequestUser) {
+    return this.collectionService.approveDiscoveries(id, dto.discoveryIds, dto.confirmations, user);
+  }
+
+  @Post(':id/discoveries/dismiss')
+  dismissDiscoveries(@Param('id', ParseIntPipe) id: number, @Body() dto: CollectionDiscoverySelectionDto, @CurrentUser() user: RequestUser) {
+    return this.collectionService.dismissDiscoveries(id, dto.discoveryIds, user);
+  }
+
+  @Post(':id/discoveries/retry')
+  retryDiscoveries(@Param('id', ParseIntPipe) id: number, @Body() dto: CollectionDiscoverySelectionDto, @CurrentUser() user: RequestUser) {
+    return this.collectionService.retryDiscoveries(id, dto.discoveryIds, user);
   }
 
   @Post(':id/books')

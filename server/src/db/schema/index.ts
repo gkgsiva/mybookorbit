@@ -16,6 +16,7 @@ export * from './book-merges';
 export * from './book-move';
 export * from './collections';
 export * from './collection-hierarchy';
+export * from './collection-discoveries';
 export * from './smart-scopes';
 export * from './series';
 export * from './metadata';
