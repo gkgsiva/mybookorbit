@@ -19,6 +19,7 @@ import { UploadValidatorService } from './upload-validator.service';
 import { UploadSessionController } from './upload-session.controller';
 import { UploadSessionRepository } from './upload-session.repository';
 import { UploadSessionService } from './upload-session.service';
+import { MetadataOnlyAdoptionService } from './metadata-only-adoption.service';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { UploadSessionService } from './upload-session.service';
     UploadProcessorService,
     UploadSessionRepository,
     UploadSessionService,
+    MetadataOnlyAdoptionService,
   ],
   exports: [UploadValidatorService, UploadStorageService, UploadProcessorService, UploadService, UploadSessionService, GeneratedBookFileService],
 })

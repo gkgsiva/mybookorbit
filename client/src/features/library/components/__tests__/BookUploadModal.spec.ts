@@ -16,6 +16,23 @@ const startUpload = vi.fn<(...args: unknown[]) => Promise<void>>()
 const startDockUpload = vi.fn<(libraryId: number) => Promise<void>>()
 const applyAllowedFormats = vi.fn<(formats: readonly string[]) => void>()
 const files = ref<FileUploadItem[]>([])
+const adoptionPrompt = ref<{
+  id: string
+  filename: string
+  preview: {
+    file: { title: string | null; authors: string[]; seriesName: string | null; publishedYear: number | null }
+    candidates: Array<{
+      bookId: number
+      title: string | null
+      authors: string[]
+      seriesName: string | null
+      publishedYear: number | null
+      confidence: 'high' | 'possible'
+      reasons: string[]
+    }>
+  }
+} | null>(null)
+const chooseAdoption = vi.fn<(bookId: number | null) => void>()
 const { dockTargetsMock, permissions } = vi.hoisted(() => ({
   dockTargetsMock: vi.fn<() => Promise<{ dockId: number; libraryId: number; libraryName: string; allowedFormats: string[] }[]>>(),
   permissions: { dockAccess: false },
@@ -39,6 +56,8 @@ vi.mock('../../composables/useBookUpload', () => ({
     doneCount: ref(0),
     errorCount: ref(0),
     uploadedBookIds: ref([]),
+    adoptionPrompt,
+    chooseAdoption,
     addFiles: vi.fn<(files: File[]) => void>(),
     removeFile: vi.fn<(id: string) => void>(),
     retryFile: vi.fn<(id: string) => void>(),
@@ -66,6 +85,8 @@ beforeEach(() => {
   fetchLibraries.mockReset().mockResolvedValue(undefined)
   startUpload.mockReset().mockResolvedValue(undefined)
   startDockUpload.mockReset().mockResolvedValue(undefined)
+  chooseAdoption.mockReset()
+  adoptionPrompt.value = null
   dockTargetsMock.mockReset().mockResolvedValue([{ dockId: 7, libraryId: 3, libraryName: 'Main Library', allowedFormats: [] }])
   permissions.dockAccess = false
   localStorage.clear()
@@ -74,6 +95,36 @@ beforeEach(() => {
 afterEach(() => wrapper?.unmount())
 
 describe('BookUploadModal destination', () => {
+  it('requires an explicit choice between a match and creating a new book', async () => {
+    adoptionPrompt.value = {
+      id: 'prompt-1',
+      filename: 'book.epub',
+      preview: {
+        file: { title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020 },
+        candidates: [
+          {
+            bookId: 10,
+            title: 'Book',
+            authors: ['Author'],
+            seriesName: null,
+            publishedYear: 2020,
+            confidence: 'high',
+            reasons: ['title'],
+          },
+        ],
+      },
+    }
+    mountUpload()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="upload-adoption-prompt"]').exists()).toBe(true)
+    await wrapper.get('[data-book-id="10"]').trigger('click')
+    expect(chooseAdoption).toHaveBeenLastCalledWith(10)
+
+    await wrapper.get('[data-testid="upload-adoption-new-book"]').trigger('click')
+    expect(chooseAdoption).toHaveBeenLastCalledWith(null)
+  })
+
   it('enables upload to the sole library without any selection and sends its folder', async () => {
     mountUpload()
     await flushPromises()

@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { getValidToken } from '@/lib/api'
 import { cancelUploadSession, needsUploadSession, uploadWithSession, type UploadFailure } from '@/lib/upload-session'
 import { createUuid } from '@/lib/uuid'
-import { UPLOAD_SUPPORTED_FORMATS, type BookDockFile, type UploadResult, type UploadTarget } from '@bookorbit/types'
+import { UPLOAD_SUPPORTED_FORMATS, type BookDockFile, type UploadAdoptionPreview, type UploadResult, type UploadTarget } from '@bookorbit/types'
 import { useAppInfo } from '@/features/settings/composables/useAppInfo'
 
 export const SUPPORTED_FORMATS: readonly string[] = UPLOAD_SUPPORTED_FORMATS
@@ -29,6 +29,16 @@ export interface FileUploadItem {
   uploadSessionId?: string
 }
 
+interface AdoptionPrompt {
+  id: string
+  filename: string
+  preview: UploadAdoptionPreview
+}
+
+interface PendingAdoptionPrompt extends AdoptionPrompt {
+  resolve: (bookId: number | null) => void
+}
+
 function fileFormat(name: string): string {
   return name.split('.').pop()?.toLowerCase() ?? ''
 }
@@ -53,13 +63,18 @@ function failureMessage(failure: UploadFailure): string {
   return failure.message ?? `Upload failed (${failure.status})`
 }
 
-async function uploadInSession(item: FileUploadItem, target: UploadTarget): Promise<void> {
+async function uploadInSession(
+  item: FileUploadItem,
+  target: UploadTarget,
+  onAdoption?: (preview: UploadAdoptionPreview) => Promise<number | null>,
+): Promise<void> {
   item.status = 'uploading'
   item.progress = 0
   const outcome = await uploadWithSession({
     file: item.file,
     target,
     resumeKey: item.resumeKey,
+    onAdoption,
     onProgress: (fraction) => {
       item.progress = Math.round(fraction * 100)
     },
@@ -83,8 +98,15 @@ function releaseSessions(items: FileUploadItem[]) {
   }
 }
 
-async function uploadSingle(item: FileUploadItem, url: string, target: UploadTarget): Promise<void> {
-  if (needsUploadSession(item.file)) return uploadInSession(item, target)
+async function uploadSingle(
+  item: FileUploadItem,
+  url: string,
+  target: UploadTarget,
+  onAdoption?: (item: FileUploadItem, preview: UploadAdoptionPreview) => Promise<number | null>,
+): Promise<void> {
+  if (target.kind === 'library' || needsUploadSession(item.file)) {
+    return uploadInSession(item, target, target.kind === 'library' ? (preview) => onAdoption?.(item, preview) ?? Promise.resolve(null) : undefined)
+  }
   const token = await getValidToken()
   return new Promise((resolve) => {
     const formData = new FormData()
@@ -133,12 +155,32 @@ async function uploadSingle(item: FileUploadItem, url: string, target: UploadTar
 
 export function useBookUpload() {
   const files = ref<FileUploadItem[]>([])
+  const adoptionPrompts = ref<AdoptionPrompt[]>([])
+  const pendingAdoptionPrompts: PendingAdoptionPrompt[] = []
 
   const pendingCount = computed(() => files.value.filter((f) => f.status === 'pending').length)
   const isUploading = computed(() => files.value.some((f) => f.status === 'uploading'))
   const doneCount = computed(() => files.value.filter((f) => f.status === 'done').length)
   const errorCount = computed(() => files.value.filter((f) => f.status === 'error').length)
   const uploadedBookIds = computed(() => files.value.filter((f) => f.bookId !== undefined).map((f) => f.bookId!))
+  const adoptionPrompt = computed(() => adoptionPrompts.value[0] ?? null)
+
+  function requestAdoption(item: FileUploadItem, preview: UploadAdoptionPreview): Promise<number | null> {
+    return new Promise((resolve) => {
+      const prompt = { id: createUuid(), filename: item.file.name, preview, resolve }
+      pendingAdoptionPrompts.push(prompt)
+      adoptionPrompts.value = pendingAdoptionPrompts.map(({ id, filename, preview: promptPreview }) => ({
+        id,
+        filename,
+        preview: promptPreview,
+      }))
+    })
+  }
+
+  function chooseAdoption(bookId: number | null) {
+    pendingAdoptionPrompts.shift()?.resolve(bookId)
+    adoptionPrompts.value = pendingAdoptionPrompts.map(({ id, filename, preview }) => ({ id, filename, preview }))
+  }
 
   function addFiles(incoming: File[]) {
     for (const file of incoming) {
@@ -195,6 +237,7 @@ export function useBookUpload() {
     await uploadPending(
       folderId !== undefined ? `${baseUrl}?folderId=${folderId}` : baseUrl,
       folderId !== undefined ? { kind: 'library', libraryId, folderId } : { kind: 'library', libraryId },
+      requestAdoption,
     )
   }
 
@@ -203,7 +246,11 @@ export function useBookUpload() {
     await uploadPending(`/api/v1/book-dock/upload?libraryId=${libraryId}`, { kind: 'book_dock', libraryId })
   }
 
-  async function uploadPending(url: string, target: UploadTarget) {
+  async function uploadPending(
+    url: string,
+    target: UploadTarget,
+    onAdoption?: (item: FileUploadItem, preview: UploadAdoptionPreview) => Promise<number | null>,
+  ) {
     const pending = files.value.filter((f) => f.status === 'pending')
     if (pending.length === 0) return
 
@@ -212,7 +259,7 @@ export function useBookUpload() {
     async function runNext(): Promise<void> {
       const item = pending[index++]
       if (!item) return
-      await uploadSingle(item, url, target)
+      await uploadSingle(item, url, target, onAdoption)
       await runNext()
     }
 
@@ -227,6 +274,8 @@ export function useBookUpload() {
     doneCount,
     errorCount,
     uploadedBookIds,
+    adoptionPrompt,
+    chooseAdoption,
     addFiles,
     removeFile,
     retryFile,

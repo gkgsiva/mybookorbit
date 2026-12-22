@@ -2,6 +2,7 @@ import {
   UPLOAD_CHUNK_SIZE_BYTES,
   UploadErrorCode,
   type CreateUploadSessionRequest,
+  type UploadAdoptionPreview,
   type UploadSessionResponse,
   type UploadTarget,
 } from '@bookorbit/types'
@@ -34,6 +35,11 @@ class FakeServer {
   statusReads = 0
   completes = 0
   cancels: string[] = []
+  adoptionPreview: UploadAdoptionPreview = {
+    file: { title: null, authors: [], seriesName: null, publishedYear: null },
+    candidates: [],
+  }
+  adoptionSelections: Array<{ bookId: number | null }> = []
 
   constructor(overrides: Partial<UploadSessionResponse> = {}) {
     this.state = session(overrides)
@@ -128,6 +134,11 @@ function routeApi(input: RequestInfo | URL, init?: RequestInit): Promise<Respons
     server.state = { ...server.state, ...server.onComplete }
     return Promise.resolve(response(202, server.state))
   }
+  if (url.endsWith('/adoption-candidates')) return Promise.resolve(response(200, server.adoptionPreview))
+  if (url.endsWith('/adoption') && method === 'POST') {
+    server.adoptionSelections.push(JSON.parse(String(init?.body)) as { bookId: number | null })
+    return Promise.resolve(response(200, server.state))
+  }
   if (method === 'DELETE') {
     server.cancels.push(url)
     return Promise.resolve(response(200, { ...server.state, status: 'cancelled' }))
@@ -138,12 +149,17 @@ function routeApi(input: RequestInfo | URL, init?: RequestInit): Promise<Respons
   return Promise.resolve(response(200, server.state))
 }
 
-function upload(target: UploadTarget = { kind: 'library', libraryId: 3 }, content = '0123456789') {
+function upload(
+  target: UploadTarget = { kind: 'library', libraryId: 3 },
+  content = '0123456789',
+  onAdoption?: (preview: UploadAdoptionPreview) => Promise<number | null>,
+) {
   const progress: number[] = []
   const pending = uploadWithSession({
     file: new File([content], 'big.m4b', { type: 'audio/mp4' }),
     target,
     resumeKey: 'item-key-1',
+    onAdoption,
     onProgress: (fraction) => progress.push(fraction),
   })
   return { pending, progress }
@@ -201,7 +217,34 @@ describe('uploadWithSession', () => {
       { offset: 8, size: 2, authorization: 'Bearer token-1' },
     ])
     expect(server.completes).toBe(1)
+    expect(server.adoptionSelections).toEqual([])
     expect(progress).toEqual([0.4, 0.8, 1])
+  })
+
+  it('requires an explicit user choice when metadata-only matches are found', async () => {
+    server.adoptionPreview = {
+      file: { title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020 },
+      candidates: [{ bookId: 10, title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020, confidence: 'high', reasons: ['title'] }],
+    }
+    const chooseMatch = vi.fn(async () => 10)
+
+    const outcome = await settled(upload({ kind: 'library', libraryId: 3 }, '0123456789', chooseMatch).pending)
+
+    expect(outcome.ok).toBe(true)
+    expect(chooseMatch).toHaveBeenCalledWith(server.adoptionPreview)
+    expect(server.adoptionSelections).toEqual([{ bookId: 10 }])
+    expect(server.completes).toBe(1)
+  })
+
+  it('allows the user to create a new book instead of adopting a candidate', async () => {
+    server.adoptionPreview.candidates = [
+      { bookId: 10, title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020, confidence: 'possible', reasons: ['title'] },
+    ]
+
+    const outcome = await settled(upload({ kind: 'library', libraryId: 3 }, '0123456789', async () => null).pending)
+
+    expect(outcome.ok).toBe(true)
+    expect(server.adoptionSelections).toEqual([{ bookId: null }])
   })
 
   it('gives each target its own key, so a retry to another target never meets the old session', async () => {

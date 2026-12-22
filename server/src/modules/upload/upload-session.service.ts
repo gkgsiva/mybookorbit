@@ -17,6 +17,7 @@ import type { UploadSessionRow } from '../../db/schema';
 import type { RequestUser } from '../../common/types/request-user';
 import { storageConfig } from '../../config/config';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
+import { computeFileHash } from '../scanner/lib/hash';
 import {
   HARD_MAX_UPLOAD_BYTES,
   UPLOAD_CHUNK_SIZE_BYTES,
@@ -35,6 +36,7 @@ import { UploadSessionRepository } from './upload-session.repository';
 import { UploadStorageService } from './upload-storage.service';
 import { CONTENT_SIGNATURE_BYTES, UploadValidatorService } from './upload-validator.service';
 import { uploadError } from './upload-errors';
+import { MetadataOnlyAdoptionService } from './metadata-only-adoption.service';
 
 const IMPORT_FAILED_MESSAGE = 'The file could not be added';
 const CHUNK_IDLE_TIMEOUT_MS = 120_000;
@@ -55,6 +57,7 @@ export class UploadSessionService implements OnApplicationBootstrap {
     private readonly uploadService: UploadService,
     private readonly processor: UploadProcessorService,
     private readonly moduleRef: ModuleRef,
+    private readonly adoption: MetadataOnlyAdoptionService,
   ) {
     this.stagingDirectory = join(storage.appDataPath, 'upload-sessions');
   }
@@ -65,6 +68,31 @@ export class UploadSessionService implements OnApplicationBootstrap {
     for (const row of await this.repo.findProcessing()) {
       if (row.resultBookId && row.targetLibraryId) {
         void this.resumeBookProcessing(row);
+      } else if (row.targetBookId && row.targetLibraryId) {
+        const staging = await stat(row.stagingPath).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') return null;
+          throw error;
+        });
+        if (!staging) {
+          await this.fail(row.id, UploadErrorCode.ImportFailed, IMPORT_FAILED_MESSAGE);
+          continue;
+        }
+        const fileHash = await computeFileHash(row.stagingPath);
+        if (await this.repo.hasBookFileHash(row.targetBookId, fileHash)) {
+          await this.repo.update(row.id, {
+            status: 'completed',
+            resultBookId: row.targetBookId,
+            completedAt: new Date(),
+          });
+          await this.storageService.cleanup(row.stagingPath);
+        } else {
+          await this.repo.update(row.id, {
+            status: 'receiving',
+            errorCode: null,
+            errorMessage: null,
+            expiresAt: new Date(Date.now() + UPLOAD_SESSION_TTL_MS),
+          });
+        }
       } else {
         await this.fail(row.id, UploadErrorCode.ImportFailed, 'Upload processing was interrupted before the file was committed');
       }
@@ -150,6 +178,52 @@ export class UploadSessionService implements OnApplicationBootstrap {
     return this.toResponse(await this.reconcileSize(row));
   }
 
+  async adoptionCandidates(id: string, user: RequestUser) {
+    const row = await this.withLock(id, async () => {
+      const current = await this.reconcileSize(await this.owned(id, user));
+      this.assertReceiving(current);
+      if (current.targetKind !== 'library' || current.targetLibraryId === null) {
+        throw uploadError.invalidTarget('Adoption is only available for library uploads');
+      }
+      if (current.receivedBytes !== current.sizeBytes) {
+        throw uploadError.invalidSessionState('Upload the complete file before checking for matches');
+      }
+      return current;
+    });
+    const format = this.validator.validateFormat(row.filename, await this.allowedFormats(row));
+    await this.refuseUnreadable(row, () => this.validator.validateContent(row.stagingPath, format));
+    return this.adoption.findCandidates(row.targetLibraryId!, row.stagingPath, format, user);
+  }
+
+  async selectAdoption(id: string, bookId: number | null, user: RequestUser): Promise<UploadSessionResponse> {
+    return this.withLock(id, async () => {
+      const row = await this.reconcileSize(await this.owned(id, user));
+      this.assertReceiving(row);
+      if (row.targetKind !== 'library' || row.targetLibraryId === null) {
+        throw uploadError.invalidTarget('Adoption is only available for library uploads');
+      }
+      if (row.receivedBytes !== row.sizeBytes) {
+        throw uploadError.invalidSessionState('Upload the complete file before selecting a match');
+      }
+      if (bookId !== null) {
+        const format = this.validator.validateFormat(row.filename, await this.allowedFormats(row));
+        await this.refuseUnreadable(row, () => this.validator.validateContent(row.stagingPath, format));
+        const { candidates } = await this.adoption.findCandidates(row.targetLibraryId, row.stagingPath, format, user);
+        if (!candidates.some((candidate) => candidate.bookId === bookId)) {
+          throw uploadError.invalidTarget('Selected book does not match the uploaded file');
+        }
+        const target = await this.repo.findMetadataOnlyBookTarget(bookId);
+        if (!target || target.libraryId !== row.targetLibraryId) {
+          throw uploadError.invalidTarget('Selected book is not a metadata-only book in this library');
+        }
+        await this.libraryService.verifyAccess(user, target.libraryId);
+      }
+      const updated = await this.repo.update(row.id, { targetBookId: bookId });
+      if (!updated) throw uploadError.invalidTarget('Upload session no longer exists');
+      return this.toResponse(updated);
+    });
+  }
+
   async appendChunk(
     id: string,
     offset: number,
@@ -220,9 +294,22 @@ export class UploadSessionService implements OnApplicationBootstrap {
       await this.refuseUnreadable(row, () => this.validator.validateContent(row.stagingPath, format));
       row = (await this.repo.update(row.id, { status: 'processing', errorCode: null, errorMessage: null }))!;
 
+      let existingBookFileCommitted = false;
       try {
         if (row.targetKind === 'library') {
           if (!row.targetLibraryId) throw uploadError.invalidTarget('Target library no longer exists');
+          if (row.targetBookId !== null) {
+            await this.validateTarget({ kind: 'existing_book', bookId: row.targetBookId }, row.filename, user);
+            await this.uploadService.addFileToBook(row.targetBookId, row.filename, createReadStream(row.stagingPath), user);
+            existingBookFileCommitted = true;
+            row = (await this.repo.update(row.id, {
+              status: 'completed',
+              resultBookId: row.targetBookId,
+              completedAt: new Date(),
+            }))!;
+            await this.storageService.cleanup(row.stagingPath);
+            return this.toResponse(row);
+          }
           const stored = await this.uploadService.uploadForSession(
             row.targetLibraryId,
             row.targetFolderId ?? undefined,
@@ -257,6 +344,7 @@ export class UploadSessionService implements OnApplicationBootstrap {
         }
         return this.toResponse(row);
       } catch (error) {
+        if (existingBookFileCommitted) throw error;
         await this.failImport(row.id, error);
         throw error;
       }
@@ -384,7 +472,10 @@ export class UploadSessionService implements OnApplicationBootstrap {
     if (!book) throw uploadError.invalidTarget('Book not found');
     await this.libraryService.verifyAccess(user, book.libraryId);
     libraryFilePolicy.assertWritable(book.libraryId, book.readOnly);
-    if (book.organizationMode === 'book_per_file') throw uploadError.invalidTarget('This library does not allow multiple files per book');
+    const metadataOnly = book.libraryFolderId === null && book.folderPath === null;
+    if (book.organizationMode === 'book_per_file' && !metadataOnly) {
+      throw uploadError.invalidTarget('This library does not allow multiple files per book');
+    }
     await this.assertBookFolderIsADirectory(book.folderPath);
     this.validator.validateFormat(filename, book.allowedFormats);
   }
@@ -442,7 +533,7 @@ export class UploadSessionService implements OnApplicationBootstrap {
       row.targetKind === target.kind &&
       row.targetLibraryId === targetLibraryId(target) &&
       row.targetFolderId === (target.kind === 'library' ? (target.folderId ?? null) : null) &&
-      row.targetBookId === (target.kind === 'existing_book' ? target.bookId : null) &&
+      (target.kind === 'library' || row.targetBookId === (target.kind === 'existing_book' ? target.bookId : null)) &&
       row.targetRequestFileId === (target.kind === 'book_request' ? target.requestFileId : null);
     if (!matches) throw uploadError.invalidSessionState('Idempotency key is already used by a different upload');
   }

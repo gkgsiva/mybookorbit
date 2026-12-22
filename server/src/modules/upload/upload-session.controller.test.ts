@@ -9,6 +9,8 @@ describe('UploadSessionController', () => {
     capabilities: vi.fn(),
     create: vi.fn(),
     get: vi.fn(),
+    adoptionCandidates: vi.fn(),
+    selectAdoption: vi.fn(),
     appendChunk: vi.fn(),
     complete: vi.fn(),
     cancel: vi.fn(),
@@ -21,12 +23,17 @@ describe('UploadSessionController', () => {
     await controller.capabilities(user);
     await controller.create(dto, user);
     await controller.get('095806d1-29a4-442c-a6ea-0d19252bf405', user);
+    await controller.adoptionCandidates('095806d1-29a4-442c-a6ea-0d19252bf405', user);
+    const adoptionDto = { bookId: 10 } as any;
+    await controller.selectAdoption('095806d1-29a4-442c-a6ea-0d19252bf405', adoptionDto, user);
     await controller.complete('095806d1-29a4-442c-a6ea-0d19252bf405', user);
     await controller.cancel('095806d1-29a4-442c-a6ea-0d19252bf405', user);
 
     expect(sessions.capabilities).toHaveBeenCalledWith(user);
     expect(sessions.create).toHaveBeenCalledWith(dto, user);
     expect(sessions.get).toHaveBeenCalledOnce();
+    expect(sessions.adoptionCandidates).toHaveBeenCalledOnce();
+    expect(sessions.selectAdoption).toHaveBeenCalledWith('095806d1-29a4-442c-a6ea-0d19252bf405', 10, user);
     expect(sessions.complete).toHaveBeenCalledOnce();
     expect(sessions.cancel).toHaveBeenCalledOnce();
   });

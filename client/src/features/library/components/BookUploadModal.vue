@@ -39,11 +39,13 @@ const {
   doneCount,
   errorCount,
   uploadedBookIds,
+  adoptionPrompt,
   addFiles,
   removeFile,
   retryFile,
   reset,
   applyAllowedFormats,
+  chooseAdoption,
   startUpload,
   startDockUpload,
 } = useBookUpload()
@@ -159,6 +161,16 @@ function onFileInputChange(e: Event) {
   input.value = ''
 }
 
+function chooseBookMatch(event: MouseEvent) {
+  const button = event.currentTarget as HTMLButtonElement
+  const bookId = Number(button.dataset.bookId)
+  if (Number.isSafeInteger(bookId) && bookId > 0) chooseAdoption(bookId)
+}
+
+function chooseNewBook() {
+  chooseAdoption(null)
+}
+
 async function handleUpload() {
   const libraryId = selectedLibraryId.value
   if (!hasDestination.value || libraryId === null) return
@@ -253,6 +265,40 @@ function formatPillClass(filename: string): string {
             :folder-label="t('library.upload.targetFolder')"
             :scoped="libraryId !== undefined"
           />
+
+          <section
+            v-if="adoptionPrompt"
+            class="rounded-lg border border-primary/30 bg-primary/5 p-4"
+            role="dialog"
+            aria-modal="true"
+            data-testid="upload-adoption-prompt"
+          >
+            <h2 class="text-sm font-semibold text-foreground">{{ t('library.upload.adoption.title') }}</h2>
+            <p class="mt-1 text-xs text-muted-foreground">
+              {{ t('library.upload.adoption.description', { filename: adoptionPrompt.filename }) }}
+            </p>
+            <div class="mt-3 flex flex-col gap-2">
+              <button
+                v-for="candidate in adoptionPrompt.preview.candidates"
+                :key="candidate.bookId"
+                class="rounded-md border border-border bg-card px-3 py-2 text-left hover:border-primary"
+                :data-book-id="candidate.bookId"
+                @click="chooseBookMatch"
+              >
+                <span class="block text-xs font-medium text-foreground">{{ candidate.title ?? t('library.upload.adoption.untitled') }}</span>
+                <span class="mt-0.5 block text-[11px] text-muted-foreground">
+                  {{ candidate.authors.join(', ') }}<template v-if="candidate.seriesName"> · {{ candidate.seriesName }}</template>
+                </span>
+              </button>
+              <button
+                class="rounded-md border border-border px-3 py-2 text-left text-xs font-medium text-foreground hover:bg-muted"
+                data-testid="upload-adoption-new-book"
+                @click="chooseNewBook"
+              >
+                {{ t('library.upload.adoption.createNew') }}
+              </button>
+            </div>
+          </section>
 
           <fieldset v-if="dockTarget" class="min-w-0" data-testid="library-upload-mode">
             <legend class="mb-2 flex w-full items-baseline justify-between gap-3 text-xs font-medium text-muted-foreground">

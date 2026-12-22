@@ -336,15 +336,17 @@ export class UploadService {
         await this.pathPolicy.assertWithinRoot(destination, bookFolderPath);
 
         if (await this.destinationExists(destination)) {
-          throw uploadError.destinationConflict(`A file named "${filename}" already exists in this book's folder`);
+          if ((await computeFileHash(destination)) !== fileHash) {
+            throw uploadError.destinationConflict(`A file named "${filename}" already exists in this book's folder`);
+          }
+        } else {
+          shouldCleanupDestination = true;
+          await this.storage.moveToPath(tempPath, destination);
+          // File is on disk. Do not delete it on any subsequent failure; the scanner
+          // will reconcile any orphan. This also prevents the catch block from deleting
+          // a file that a concurrent upload may have written to the same path.
+          shouldCleanupDestination = false;
         }
-
-        shouldCleanupDestination = true;
-        await this.storage.moveToPath(tempPath, destination);
-        // File is on disk. Do not delete it on any subsequent failure; the scanner
-        // will reconcile any orphan. This also prevents the catch block from deleting
-        // a file that a concurrent upload may have written to the same path.
-        shouldCleanupDestination = false;
 
         return this.registerBookFile({
           bookId,

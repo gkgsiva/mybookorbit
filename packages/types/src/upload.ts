@@ -87,6 +87,26 @@ export interface UploadSessionResponse {
   completedAt?: string | null;
 }
 
+export interface MetadataOnlyAdoptionCandidate {
+  bookId: number;
+  title: string | null;
+  authors: string[];
+  seriesName: string | null;
+  publishedYear: number | null;
+  confidence: "high" | "possible";
+  reasons: string[];
+}
+
+export interface UploadAdoptionPreview {
+  file: {
+    title: string | null;
+    authors: string[];
+    seriesName: string | null;
+    publishedYear: number | null;
+  };
+  candidates: MetadataOnlyAdoptionCandidate[];
+}
+
 export interface UploadCapabilitiesLibrary {
   id: number;
   name: string;

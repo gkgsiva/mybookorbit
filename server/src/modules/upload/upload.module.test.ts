@@ -20,6 +20,7 @@ import { UploadSessionService } from './upload-session.service';
 import { FileWriteModule } from '../file-write/file-write.module';
 import { GeneratedBookFileRepository } from './generated-book-file.repository';
 import { GeneratedBookFileService } from './generated-book-file.service';
+import { MetadataOnlyAdoptionService } from './metadata-only-adoption.service';
 
 describe('UploadModule', () => {
   it('registers expected controller/providers/exports', () => {
@@ -33,6 +34,7 @@ describe('UploadModule', () => {
       UploadProcessorService,
       UploadSessionRepository,
       UploadSessionService,
+      MetadataOnlyAdoptionService,
     ]);
     expect(Reflect.getMetadata('exports', UploadModule)).toEqual([
       UploadValidatorService,

@@ -5,6 +5,7 @@ import type { MultipartRequest } from '../../common/types/multipart-request';
 import type { RequestUser } from '../../common/types/request-user';
 import { UPLOAD_CHUNK_SIZE_BYTES } from '../../common/constants/upload.constants';
 import { CreateUploadSessionDto } from './dto/create-upload-session.dto';
+import { SelectUploadAdoptionDto } from './dto/select-upload-adoption.dto';
 import { UploadSessionService } from './upload-session.service';
 
 @Controller('uploads')
@@ -25,6 +26,16 @@ export class UploadSessionController {
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: RequestUser) {
     return this.sessions.get(id, user);
+  }
+
+  @Get(':id/adoption-candidates')
+  adoptionCandidates(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: RequestUser) {
+    return this.sessions.adoptionCandidates(id, user);
+  }
+
+  @Post(':id/adoption')
+  selectAdoption(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SelectUploadAdoptionDto, @CurrentUser() user: RequestUser) {
+    return this.sessions.selectAdoption(id, dto.bookId, user);
   }
 
   @Post(':id/chunks')

@@ -2,6 +2,7 @@ import {
   UPLOAD_CHUNK_SIZE_BYTES,
   UploadErrorCode,
   type CreateUploadSessionRequest,
+  type UploadAdoptionPreview,
   type UploadSessionResponse,
   type UploadTarget,
 } from '@bookorbit/types'
@@ -40,6 +41,8 @@ export interface SessionUploadOptions {
   filename?: string
   /** Stops the transfer between requests and aborts the chunk in flight. */
   signal?: AbortSignal
+  /** Called when the completed file has possible metadata-only book matches. */
+  onAdoption?: (preview: UploadAdoptionPreview) => Promise<number | null>
 }
 
 class UploadStepError extends Error {
@@ -87,6 +90,19 @@ export async function uploadWithSession(options: SessionUploadOptions): Promise<
     let session = await retrying(() => createSession(options))
     sessionId = session.id
     session = await sendChunks(session, options)
+    if (options.target.kind === 'library' && session.status === 'receiving') {
+      const preview = await retrying(() => requestJson<UploadAdoptionPreview>(`${SESSIONS_URL}/${session.id}/adoption-candidates`))
+      if (preview.candidates.length > 0 && options.onAdoption) {
+        const bookId = await options.onAdoption(preview)
+        await retrying(() =>
+          requestJson<UploadSessionResponse>(`${SESSIONS_URL}/${session.id}/adoption`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ bookId }),
+          }),
+        )
+      }
+    }
     const completed = await retrying(() => requestSession(`${SESSIONS_URL}/${session.id}/complete`, { method: 'POST' }))
     return { ok: true, session: await settle(completed) }
   } catch (error) {
@@ -207,6 +223,10 @@ async function settle(session: UploadSessionResponse): Promise<UploadSessionResp
 }
 
 async function requestSession(url: string, init?: RequestInit): Promise<UploadSessionResponse> {
+  return requestJson<UploadSessionResponse>(url, init)
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
     response = await api(url, init)
@@ -219,7 +239,7 @@ async function requestSession(url: string, init?: RequestInit): Promise<UploadSe
   const text = await response.text().catch(() => '')
   if (!response.ok) throw new UploadStepError(parseUploadFailure(response.status, text))
   try {
-    return JSON.parse(text) as UploadSessionResponse
+    return JSON.parse(text) as T
   } catch {
     throw new UploadStepError(parseUploadFailure(response.status, text))
   }

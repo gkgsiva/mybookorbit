@@ -1608,10 +1608,30 @@ describe('UploadService', () => {
         .mockReturnValueOnce(selectJoinChain([makeBookRow()]))
         .mockReturnValueOnce(noHashConflict());
       mockFsAccess.mockResolvedValue(undefined);
+      mockComputeFileHash.mockResolvedValueOnce('hash-abc').mockResolvedValueOnce('different-hash');
 
       await expect(service.addFileToBook(10, 'book.epub', {} as any, user)).rejects.toBeInstanceOf(ConflictException);
       expect(storage.cleanup).toHaveBeenCalledWith('/tmp/upload.bin');
       expect(storage.moveToPath).not.toHaveBeenCalled();
+    });
+
+    it('registers an identical destination file after a prior move succeeded but its database write failed', async () => {
+      db.select
+        .mockReturnValueOnce(selectJoinChain([makeBookRow()]))
+        .mockReturnValueOnce(selectJoinChain([makeBookRow()]))
+        .mockReturnValueOnce(noHashConflict());
+      mockFsAccess.mockResolvedValue(undefined);
+      mockComputeFileHash.mockResolvedValueOnce('hash-abc').mockResolvedValueOnce('hash-abc');
+      mockElection({ primaryFileId: 99, status: 'present', formatPriority: ['epub', 'm4b'] }, [
+        { id: 55, format: 'epub', sizeBytes: 456 },
+        { id: 99, format: 'epub', sizeBytes: 1000 },
+      ]);
+
+      const result = await service.addFileToBook(10, 'book.epub', {} as any, user);
+
+      expect(result.filename).toBe('book.epub');
+      expect(storage.moveToPath).not.toHaveBeenCalled();
+      expect(tx.insert).toHaveBeenCalled();
     });
 
     it('cleans up only temp when DB insert fails after move (file remains for scanner)', async () => {

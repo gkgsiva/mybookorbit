@@ -22,6 +22,7 @@ describe('UploadSessionService', () => {
   let bookDockIngest: Record<string, any>;
   let libraryDocks: Record<string, any>;
   let receiver: Record<string, any>;
+  let adoption: Record<string, any>;
   const validator = new UploadValidatorService();
   const user = { id: 7, isSuperuser: false, permissions: [Permission.LibraryUpload, Permission.BookDockAccess] } as any;
 
@@ -71,9 +72,20 @@ describe('UploadSessionService', () => {
           return {
             id: 9,
             libraryId: 1,
+            libraryFolderId: 2,
             allowedFormats: ['epub', 'pdf'],
             organizationMode: 'book_per_folder',
             folderPath: root,
+          };
+        }
+        if (id === 10) {
+          return {
+            id: 10,
+            libraryId: 1,
+            libraryFolderId: null,
+            allowedFormats: ['epub', 'pdf'],
+            organizationMode: 'book_per_folder',
+            folderPath: null,
           };
         }
         if (id === 8) {
@@ -88,6 +100,8 @@ describe('UploadSessionService', () => {
         return null;
       }),
       findBookLibraryId: vi.fn(() => 1),
+      findMetadataOnlyBookTarget: vi.fn((id: number) => (id === 10 ? { id, libraryId: 1 } : null)),
+      hasBookFileHash: vi.fn(() => false),
       findLibraryAllowedFormats: vi.fn(() => ['epub', 'pdf']),
       findPrimaryBookFile: vi.fn(() => null),
     };
@@ -113,6 +127,9 @@ describe('UploadSessionService', () => {
     libraryDocks = {
       resolveUploadDock: vi.fn((_user: unknown, libraryId: number) => ({ dockId: 5, libraryId, folderId: 2, folderName: 'Main' })),
     };
+    adoption = {
+      findCandidates: vi.fn(() => ({ file: { title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020 }, candidates: [] })),
+    };
     service = new UploadSessionService(
       { appDataPath: root } as any,
       repo as any,
@@ -127,6 +144,7 @@ describe('UploadSessionService', () => {
           token.name === 'LibraryDockService' ? libraryDocks : token.name === 'RequestUploadReceiver' ? receiver : bookDockIngest,
         ),
       } as any,
+      adoption as any,
     );
   });
 
@@ -344,6 +362,68 @@ describe('UploadSessionService', () => {
     expect(upload.addFileToBook).toHaveBeenCalledWith(9, 'book.pdf', expect.anything(), user);
     expect(result.status).toBe('completed');
     expect(result.bookId).toBe(9);
+  });
+
+  it('lets a library upload adopt an explicitly selected metadata-only book', async () => {
+    const response = await service.create({ ...createDto(), sizeBytes: 9 }, user);
+    const row = rows.get(response.id);
+    await writeFile(row.stagingPath, '%PDF-1234');
+    rows.set(response.id, { ...row, receivedBytes: 9 });
+    adoption.findCandidates.mockReturnValue({
+      file: { title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020 },
+      candidates: [{ bookId: 10, title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020, confidence: 'high', reasons: ['title'] }],
+    });
+
+    await expect(service.adoptionCandidates(response.id, user)).resolves.toMatchObject({
+      candidates: [{ bookId: 10 }],
+    });
+    await service.selectAdoption(response.id, 10, user);
+    const result = await service.complete(response.id, user);
+
+    expect(upload.addFileToBook).toHaveBeenCalledWith(10, 'book.pdf', expect.anything(), user);
+    expect(upload.uploadForSession).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: 'completed', bookId: 10 });
+  });
+
+  it('requires an explicit choice from the same library before adopting', async () => {
+    const response = await service.create({ ...createDto(), sizeBytes: 9 }, user);
+    const row = rows.get(response.id);
+    await writeFile(row.stagingPath, '%PDF-1234');
+    rows.set(response.id, { ...row, receivedBytes: 9 });
+
+    await expect(service.selectAdoption(response.id, 11, user)).rejects.toMatchObject({
+      response: { errorCode: UploadErrorCode.InvalidTarget },
+    });
+    await expect(service.selectAdoption(response.id, 10, { ...user, id: 8 })).rejects.toBeInstanceOf(NotFoundException);
+    expect(upload.addFileToBook).not.toHaveBeenCalled();
+  });
+
+  it('recovers a selected-book session whose file transaction already committed', async () => {
+    const response = await service.create({ ...createDto(), sizeBytes: 9 }, user);
+    const row = rows.get(response.id);
+    await writeFile(row.stagingPath, '%PDF-1234');
+    rows.set(response.id, { ...row, status: 'processing', receivedBytes: 9, targetBookId: 10 });
+    repo.findProcessing.mockReturnValueOnce([rows.get(response.id)]);
+    repo.hasBookFileHash.mockResolvedValueOnce(true);
+
+    await service.onApplicationBootstrap();
+
+    expect(rows.get(response.id)).toMatchObject({ status: 'completed', resultBookId: 10 });
+    expect(storage.cleanup).toHaveBeenCalledWith(row.stagingPath);
+  });
+
+  it('returns a selected-book session to receiving when no database file row committed', async () => {
+    const response = await service.create({ ...createDto(), sizeBytes: 9 }, user);
+    const row = rows.get(response.id);
+    await writeFile(row.stagingPath, '%PDF-1234');
+    rows.set(response.id, { ...row, status: 'processing', receivedBytes: 9, targetBookId: 10 });
+    repo.findProcessing.mockReturnValueOnce([rows.get(response.id)]);
+    repo.hasBookFileHash.mockResolvedValueOnce(false);
+
+    await service.onApplicationBootstrap();
+
+    expect(rows.get(response.id)).toMatchObject({ status: 'receiving', receivedBytes: 9, targetBookId: 10 });
+    expect(storage.cleanup).not.toHaveBeenCalledWith(row.stagingPath);
   });
 
   describe('book request targets', () => {

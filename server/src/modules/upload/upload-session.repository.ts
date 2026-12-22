@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, lt } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
@@ -117,7 +117,9 @@ export class UploadSessionRepository {
   async findBookTarget(bookId: number) {
     const [row] = await this.db
       .select({
+        id: books.id,
         libraryId: books.libraryId,
+        libraryFolderId: books.libraryFolderId,
         allowedFormats: libraries.allowedFormats,
         readOnly: libraries.readOnly,
         organizationMode: libraries.organizationMode,
@@ -128,6 +130,15 @@ export class UploadSessionRepository {
       .from(books)
       .innerJoin(libraries, eq(libraries.id, books.libraryId))
       .where(eq(books.id, bookId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async findMetadataOnlyBookTarget(bookId: number) {
+    const [row] = await this.db
+      .select({ id: books.id, libraryId: books.libraryId })
+      .from(books)
+      .where(and(eq(books.id, bookId), isNull(books.libraryFolderId), isNull(books.folderPath)))
       .limit(1);
     return row ?? null;
   }
@@ -150,5 +161,14 @@ export class UploadSessionRepository {
       .where(eq(books.id, bookId))
       .limit(1);
     return row ?? null;
+  }
+
+  async hasBookFileHash(bookId: number, fileHash: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: bookFiles.id })
+      .from(bookFiles)
+      .where(and(eq(bookFiles.bookId, bookId), eq(bookFiles.fileHash, fileHash)))
+      .limit(1);
+    return row !== undefined;
   }
 }

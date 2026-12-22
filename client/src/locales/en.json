@@ -15714,6 +15714,12 @@
       "upload": "Upload",
       "uploadWithCount": "Upload ({count})",
       "viewInLibrary": "View in Library",
+      "adoption": {
+        "title": "Possible matches found",
+        "description": "Choose an existing metadata-only book for {filename}, or create a new book. No match is selected automatically.",
+        "untitled": "Untitled book",
+        "createNew": "Create a new book"
+      },
       "fileCount": "{count, plural, =0 {no files} one {# file} other {# files}}",
       "booksAdded": "{count, plural, =0 {no books added} one {# book added} other {# books added}}",
       "uploadedFailed": "{done} uploaded, {failed} failed",

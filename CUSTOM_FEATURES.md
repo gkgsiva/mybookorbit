@@ -107,3 +107,14 @@ Milestone 5 extends the existing book file upload workflow so a metadata-only bo
 - The existing Files tab and Add File modal provide the frontend attachment workflow.
 
 The custom logic remains isolated in `UploadService.addFileToBook` and uses the existing upload session, storage, file repository, primary-file, and lock infrastructure. No new database migration is required.
+
+Normal library uploads also check for metadata-only matches after staging the complete file:
+
+- `GET /api/v1/uploads/:id/adoption-candidates` extracts embedded metadata and returns bounded candidates from the destination library.
+- `POST /api/v1/uploads/:id/adoption` records an explicit existing-book choice or an explicit `null` choice to create a new book.
+- Provider identifiers, ISBN, title, author, series, and publication year contribute to candidate discovery and confidence. Candidate discovery is limited to metadata-only books in the authorized destination library.
+- The client uses upload sessions for normal library uploads, including files that fit in one request. It displays each possible match and never selects or merges a candidate automatically. With no candidate, upload completion follows the existing new-book path without prompting.
+
+Selected-book completion uses the existing `addFileToBook` hash checks and file lock. If the file move succeeds but final session bookkeeping does not, startup recovery compares the staged file hash with the committed `book_files` row; it either completes the session or returns it to a retryable receiving state. An identical file already at its destination can be registered after a prior move/database-write failure without moving or overwriting it again. A different file at that path remains a conflict.
+
+The disposable-PostgreSQL HTTP scenario in `server/test/upload-adoption.e2e-spec.ts` exercises metadata-only creation, candidate preview and selection, EPUB/PDF/audiobook attachment, EPUB/PDF reading, all three downloads, audiobook range streaming, metadata and collection preservation, duplicate rejection, and repeated scans. Unit coverage exercises the startup recovery hook, interrupted-session recovery, idempotent retries, move/transaction failures, and temporary-file cleanup. A full process-kill/restart test remains unimplemented.

@@ -79,11 +79,20 @@ After upstream updates, rerun collection migration replay, metadata-only creatio
 Milestone 5 reuses the existing upload-session and book-file paths. Custom integration points:
 
 - `server/src/modules/upload/upload.service.ts` adds metadata-only adoption to `addFileToBook`.
-- `server/src/modules/upload/upload-session.service.ts` continues to own staged upload lifecycle and idempotency.
+- `server/src/modules/upload/metadata-only-adoption.service.ts` extracts file metadata and finds bounded, same-library candidates.
+- `server/src/modules/upload/upload-session.service.ts` owns staged upload lifecycle, idempotency, candidate preview/selection, and restart recovery.
+- `server/src/modules/upload/upload-session.controller.ts` exposes candidate preview and explicit selection on upload sessions.
+- `server/src/modules/upload/upload-session.repository.ts` reads metadata-only targets and checks committed file hashes during recovery.
+- `server/src/modules/upload/dto/select-upload-adoption.dto.ts` validates explicit candidate selection or `null` for a new book.
 - `server/src/modules/upload/book-file-upload.controller.ts` exposes attachment on the existing book route.
+- `client/src/lib/upload-session.ts` includes candidate preview and selection before completing a normal library upload.
+- `client/src/features/library/composables/useBookUpload.ts` routes normal library uploads through upload sessions, including small files.
+- `client/src/features/library/components/BookUploadModal.vue` requires an explicit candidate or new-book choice when matches are found.
 - `client/src/features/book/components/detail/tabs/FilesTab.vue` and `AddBookFileModal.vue` expose attachment to authorized users.
 
-No custom migration or upload table is added. Recovery still relies on existing staged uploads, file locking, hash duplicate checks, orphan-safe cleanup, and scanner reconciliation. Risks are concentrated in upstream changes to upload-session status, book location fields, `book_files`, primary-file selection, or the Files tab integration.
+No custom migration or upload table is added. Adoption reuses existing staged uploads, file locking, hash duplicate checks, primary-file selection, and book identity. Candidate matching is bounded to metadata-only records in the authorized destination library; it never merges automatically. Recovery checks whether a selected-book file hash committed before restoring or completing a session, and an identical file already moved to its destination can be registered on retry without moving it again.
+
+The disposable-PostgreSQL HTTP scenario in `server/test/upload-adoption.e2e-spec.ts` covers candidate lookup/selection, EPUB/PDF/audiobook attachment and delivery, collection and metadata preservation, duplicate rejection, and repeated scans. Unit tests cover the startup recovery hook, recovery hash checks, retry after a retained moved file, upload idempotency, and move/transaction failures. A full process-kill/restart scenario has not been simulated. Remaining integration risks are upstream changes to upload-session status, book location fields, `book_files`, primary-file selection, metadata extraction, or the Files tab integration.
 
 ## Recovery
 

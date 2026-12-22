@@ -112,6 +112,19 @@ describe('library upload of a large file', () => {
     expect(upload.uploadedBookIds.value).toEqual([41])
   })
 
+  it('uses the adoption-capable session workflow for a small normal library upload', async () => {
+    sessionMocks.uploadWithSession.mockResolvedValue({ ok: true, session: { bookId: 41, bookDockFileId: null } })
+    const upload = useBookUpload()
+    upload.addFiles([new File(['a'], 'small.epub')])
+
+    await upload.startUpload(3)
+
+    expect(sessionMocks.uploadWithSession).toHaveBeenCalledWith(
+      expect.objectContaining({ file: expect.any(File), target: { kind: 'library', libraryId: 3 }, onAdoption: expect.any(Function) }),
+    )
+    expect(upload.files.value[0]).toMatchObject({ status: 'done', bookId: 41 })
+  })
+
   it("sends a review upload to the library's dock", async () => {
     sessionMocks.uploadWithSession.mockResolvedValue({ ok: true, session: { bookId: null, bookDockFileId: 12 } })
     const upload = useBookUpload()
