@@ -20,6 +20,7 @@ import BrowseSortControl from '@/components/browse-header/BrowseSortControl.vue'
 import BrowseFilterControl from '@/components/browse-header/BrowseFilterControl.vue'
 import BrowseInlineGroup from '@/components/browse-header/BrowseInlineGroup.vue'
 import FormatFacetChips from '@/components/browse-header/FormatFacetChips.vue'
+import AttachedFileFilterChips from '@/features/book/components/AttachedFileFilterChips.vue'
 import BrowseViewControls from '@/components/browse-header/BrowseViewControls.vue'
 import BrowsePageMenu from '@/components/browse-header/BrowsePageMenu.vue'
 import BrowseScanButton from '@/components/browse-header/BrowseScanButton.vue'
@@ -62,6 +63,7 @@ import { useLibraryFacets } from '@/features/library/composables/useLibraryFacet
 import { useLibraryHeaderFacts } from '@/features/library/composables/useLibraryHeaderFacts'
 import { useLibraryContentRefresh } from '@/features/library/composables/useLibraryContentRefresh'
 import { formatFilterValueLabel, sortFieldLabel } from '@/features/book/lib/filter-labels'
+import { getFileAvailabilitySelection, setFileAvailabilitySelection, type FileAvailabilitySelection } from '@/features/book/lib/attached-file-filter'
 import { formatBytes } from '@/lib/formatting'
 import { formatRelativeTimeFromNow } from '@/i18n/formatters'
 import { useEffectiveViewMode } from '@/composables/useEffectiveViewMode'
@@ -257,6 +259,12 @@ function handleQuickFilter(rule: Rule) {
         join: 'AND',
         rules: [rule],
       }
+}
+
+const fileAvailabilitySelection = computed(() => getFileAvailabilitySelection(filter.value))
+
+function handleFileAvailabilitySelect(selection: FileAvailabilitySelection) {
+  filter.value = setFileAvailabilitySelection(filter.value, selection)
 }
 
 function handleTableDensityChange(value: 'compact' | 'comfortable' | 'roomy') {
@@ -925,6 +933,8 @@ defineOptions({ name: 'HomeView' })
               <FormatFacetChips :facets="chipFormatFacets" :selected="selectedFormats" @toggle="toggleFormat" />
             </BrowseInlineGroup>
           </template>
+          <span :class="barDivider" aria-hidden="true" />
+          <AttachedFileFilterChips :selection="fileAvailabilitySelection" @select="handleFileAvailabilitySelect" />
           <span :class="barDivider" aria-hidden="true" />
           <BrowseViewControls
             v-model:view-mode="viewMode"

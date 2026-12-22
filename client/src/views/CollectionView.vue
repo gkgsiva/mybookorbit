@@ -15,7 +15,9 @@ import { outlineButton, type BrowseHeaderFact } from '@/components/browse-header
 import BookListContent from '@/features/book/components/list-page/BookListContent.vue'
 import BookListDialogs from '@/features/book/components/list-page/BookListDialogs.vue'
 import BookListToolbar from '@/features/book/components/list-page/BookListToolbar.vue'
+import AttachedFileFilterChips from '@/features/book/components/AttachedFileFilterChips.vue'
 import { useBookListPage } from '@/features/book/composables/useBookListPage'
+import { getFileAvailabilitySelection, setFileAvailabilitySelection, type FileAvailabilitySelection } from '@/features/book/lib/attached-file-filter'
 import { COLLECTION_DEFAULT_SORT } from '@/features/book/lib/sort-defaults'
 import EditCollectionDialog from '@/features/collection/components/EditCollectionDialog.vue'
 import CollectionFollowingPanel from '@/features/collection/components/CollectionFollowingPanel.vue'
@@ -56,6 +58,11 @@ const page = useBookListPage({
   coverAspectRatio,
   backupFilePrefix: 'collection',
 })
+const fileAvailabilitySelection = computed(() => getFileAvailabilitySelection(page.filter))
+
+function handleFileAvailabilitySelect(selection: FileAvailabilitySelection) {
+  page.setFilter(setFileAvailabilitySelection(page.filter, selection))
+}
 
 let active = true
 let booksNeedReload = false
@@ -247,7 +254,11 @@ defineOptions({ name: 'CollectionView' })
         </template>
 
         <template #bar>
-          <BookListToolbar :page="page" collection-scoped-sort />
+          <BookListToolbar :page="page" collection-scoped-sort>
+            <template #extras>
+              <AttachedFileFilterChips :selection="fileAvailabilitySelection" @select="handleFileAvailabilitySelect" />
+            </template>
+          </BookListToolbar>
         </template>
       </BrowseHeader>
 

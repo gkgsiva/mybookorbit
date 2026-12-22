@@ -19468,6 +19468,12 @@
       "filterSaved": "Filter saved",
       "saveFilterTooltip": "Save filter for this library",
       "removeSavedFilter": "Remove saved filter",
+      "fileAvailability": {
+        "label": "File availability",
+        "all": "All Books",
+        "withFiles": "With Files",
+        "withoutFiles": "Without Files"
+      },
       "empty": {
         "noFilterMatch": "No books match your filters",
         "noFilterMatchHint": "Try adjusting or clearing your filters to see more books.",
