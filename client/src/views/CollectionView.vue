@@ -18,7 +18,7 @@ import BookListToolbar from '@/features/book/components/list-page/BookListToolba
 import AttachedFileFilterChips from '@/features/book/components/AttachedFileFilterChips.vue'
 import { useBookListPage } from '@/features/book/composables/useBookListPage'
 import { getFileAvailabilitySelection, setFileAvailabilitySelection, type FileAvailabilitySelection } from '@/features/book/lib/attached-file-filter'
-import { COLLECTION_DEFAULT_SORT } from '@/features/book/lib/sort-defaults'
+import { COLLECTION_DEFAULT_SORT, getCollectionDefaultSort } from '@/features/book/lib/sort-defaults'
 import EditCollectionDialog from '@/features/collection/components/EditCollectionDialog.vue'
 import CollectionFollowingPanel from '@/features/collection/components/CollectionFollowingPanel.vue'
 import { useCollections } from '@/features/collection/composables/useCollections'
@@ -46,14 +46,16 @@ const collectionNotFound = ref(false)
 const collection = computed(() => collections.value.find((c) => c.id === collectionId.value))
 const coverAspectRatio = computed<CoverAspectRatio>(() => normalizeCoverAspectRatio(collection.value?.coverAspectRatio))
 const isCollectionOwner = computed(() => canMutateCollection(collection.value))
+const collectionDefaultSort = computed(() => getCollectionDefaultSort(collection.value?.type))
 
 const page = useBookListPage({
   viewType: 'collection',
   scopeId: collectionId,
   listEndpoint: (id) => `/api/v1/collections/${id}/books/query`,
   bucketsEndpoint: (id) => `/api/v1/collections/${id}/books/jump-buckets`,
-  defaultSort: COLLECTION_DEFAULT_SORT,
+  defaultSort: collectionDefaultSort,
   initialSort: COLLECTION_DEFAULT_SORT,
+  enabled: computed(() => collection.value !== undefined),
   collapseScope: (id) => ({ collectionId: id }),
   coverAspectRatio,
   backupFilePrefix: 'collection',
@@ -130,6 +132,9 @@ const headerFacts = computed<BrowseHeaderFact[]>(() => {
   if (description) facts.push({ key: 'description', text: description })
   return facts
 })
+const collectionEyebrow = computed(() =>
+  collection.value ? t(`collection.dialog.typeLabels.${collection.value.type}`) : t('components.browseHeader.eyebrow.collection'),
+)
 
 const foldedCount = computed(() => {
   const count = collection.value ? entityCount(collection.value) : null
@@ -175,8 +180,9 @@ async function retryCollectionLoad() {
     collectionNotFound.value = true
     return
   }
-  if (collection.value && page.booksError) {
-    page.resetBooks()
+  if (collection.value) {
+    page.loadSort()
+    if (page.booksError) page.resetBooks()
   }
 }
 
@@ -212,7 +218,7 @@ defineOptions({ name: 'CollectionView' })
 
     <section class="flex flex-1 flex-col min-h-0">
       <BrowseHeader
-        :eyebrow="t('components.browseHeader.eyebrow.collection')"
+        :eyebrow="collectionEyebrow"
         :title="collection?.name ?? t('views.collection.title')"
         :icon="collection?.icon || 'FolderOpen'"
         fallback-icon="FolderOpen"
@@ -299,7 +305,7 @@ defineOptions({ name: 'CollectionView' })
           </p>
         </div>
 
-        <BookListContent :page="page" :default-sort="COLLECTION_DEFAULT_SORT" />
+        <BookListContent :page="page" :default-sort="collectionDefaultSort" />
       </main>
     </section>
   </div>
