@@ -383,8 +383,8 @@ const {
   resetReadingState,
 } = useResetReadingState(resetReadingStateBookId)
 
-const coverSeed = computed(() => props.book.title ?? props.book.folderPath.split('/').pop() ?? String(props.book.id))
-const coverPlaceholderTitle = computed(() => props.book.title ?? props.book.folderPath.split('/').pop() ?? null)
+const coverSeed = computed(() => props.book.title ?? props.book.folderPath?.split('/').pop() ?? String(props.book.id))
+const coverPlaceholderTitle = computed(() => props.book.title ?? props.book.folderPath?.split('/').pop() ?? null)
 const coverAuthors = computed(() => props.book.authors.map((a) => a.name))
 const hasCover = computed(() => props.book.coverSource !== null)
 // Both slots hold art, so the cover slot shows them as a stack instead of the face alone, at every width.

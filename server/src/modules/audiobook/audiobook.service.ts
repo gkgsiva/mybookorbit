@@ -304,7 +304,7 @@ export class AudiobookService {
         revision,
         book: {
           id: bookId,
-          title: detail.title ?? basename(detail.folderPath),
+          title: detail.title ?? (detail.folderPath ? basename(detail.folderPath) : `Book ${bookId}`),
           authors: detail.authors.map((author) => author.name),
           narrators: detail.audioMetadata?.narrators.map((narrator) => narrator.name) ?? [],
           hasCover: detail.coverSource !== null,

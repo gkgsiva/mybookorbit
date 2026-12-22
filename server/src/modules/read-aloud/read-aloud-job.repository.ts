@@ -16,6 +16,7 @@ import type {
 import { READ_ALOUD_ACTIVE_JOB_STATUSES, READ_ALOUD_TERMINAL_JOB_STATUSES } from '@bookorbit/types';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import * as schema from '../../db/schema';
 import {
   bookFiles,
@@ -239,12 +240,12 @@ export class ReadAloudJobRepository {
   /** The book's folder and its library's allowed formats, for eligibility checks the detail DTO doesn't carry. */
   async findBookPlacement(bookId: number): Promise<{ folderPath: string; allowedFormats: string[] } | null> {
     const [row] = await this.db
-      .select({ folderPath: books.folderPath, allowedFormats: libraries.allowedFormats })
+      .select({ libraryFolderId: books.libraryFolderId, folderPath: books.folderPath, allowedFormats: libraries.allowedFormats })
       .from(books)
       .innerJoin(libraries, eq(books.libraryId, libraries.id))
-      .where(eq(books.id, bookId))
+      .where(and(eq(books.id, bookId), isNotNull(books.libraryFolderId), isNotNull(books.folderPath)))
       .limit(1);
-    return row ?? null;
+    return row && hasValidPhysicalLocation(row) ? { folderPath: row.folderPath, allowedFormats: row.allowedFormats } : null;
   }
 
   /**

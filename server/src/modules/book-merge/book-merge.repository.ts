@@ -13,6 +13,7 @@ import type {
 } from '@bookorbit/types';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import * as schema from '../../db/schema';
 import type { BookMergeJobMove } from '../../db/schema';
 import { afterPosition, keysetOrder, microseconds, type JobKey, type JobPosition, type KeysetColumns } from '../jobs/job-keyset';
@@ -174,7 +175,7 @@ export class BookMergeRepository {
       .innerJoin(schema.libraries, eq(schema.libraries.id, schema.books.libraryId))
       .leftJoin(schema.bookMetadata, eq(schema.bookMetadata.bookId, schema.books.id))
       .where(inArray(schema.books.id, bookIds));
-    return rows.map((row) => ({
+    return rows.filter(hasValidPhysicalLocation).map((row) => ({
       ...row,
       formatPriority: (row.formatPriority as string[] | null) ?? null,
       allowedFormats: row.allowedFormats ?? [],

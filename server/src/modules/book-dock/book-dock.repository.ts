@@ -6,6 +6,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { BookDockHoldFilter, BookDockHoldReason, ContentFilterRules } from '@bookorbit/types';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import { accentInsensitiveIlike } from '../../common/utils/accent-insensitive-search.utils';
 import { buildContentFilterClauses } from '../../common/utils/content-filter-sql.utils';
 import * as schema from '../../db/schema';
@@ -133,8 +134,8 @@ export interface SelectionBatchOptions {
 export interface BookDockJoinTargetRow {
   bookId: number;
   libraryId: number;
-  libraryFolderId: number;
-  folderPath: string;
+  libraryFolderId: number | null;
+  folderPath: string | null;
   /** The book is its own file: `folderPath` is the path of one of its files, not a folder. */
   storedAsFile: boolean;
   status: string;
@@ -589,7 +590,7 @@ export class BookDockRepository {
   private async findJoinCandidates(libraryIds: number[], match: SQL, contentFilters?: ContentFilterRules): Promise<BookDockJoinCandidateRow[]> {
     if (libraryIds.length === 0) return [];
     const visible = contentFilters ? buildContentFilterClauses(contentFilters, this.db) : [];
-    return this.db
+    const rows = await this.db
       .select({
         bookId: books.id,
         libraryId: books.libraryId,
@@ -614,6 +615,7 @@ export class BookDockRepository {
       .where(and(match, inArray(books.libraryId, libraryIds), eq(books.status, 'present'), ...visible))
       .orderBy(asc(books.id))
       .limit(JOIN_CANDIDATE_LIMIT);
+    return rows.filter(hasValidPhysicalLocation);
   }
 
   async findSelectionBatch(options: SelectionBatchOptions): Promise<BookDockFileRow[]> {

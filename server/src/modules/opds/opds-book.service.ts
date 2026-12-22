@@ -1,10 +1,11 @@
 import { patternSeriesMemberships } from '../../db/book-pattern-series';
 import { LibraryScopeService } from '../../common/library-scope/library-scope.service';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { SQL, type SQLWrapper, type Subquery, and, count, eq, exists, gt, inArray, not, notExists, or, sql } from 'drizzle-orm';
+import { SQL, type SQLWrapper, type Subquery, and, count, eq, exists, gt, inArray, isNotNull, not, notExists, or, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import { accentInsensitiveIlike, buildSearchPattern } from '../../common/utils/accent-insensitive-search.utils';
 import * as schema from '../../db/schema';
 import {
@@ -431,13 +432,24 @@ export class OpdsBookService {
     if (filters?.smartScopeId) {
       const where = await this.buildSmartScopeWhere(userId, filters.smartScopeId, accessibleIds, contentFilters, filters.q);
       if (!where) return null;
-      const narrowed = [where];
+      const narrowed = [
+        where,
+        isNotNull(books.libraryFolderId),
+        isNotNull(books.folderPath),
+        sql`exists (select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id} and ${bookFiles.role} = 'content')`,
+      ];
       if (filters.excludeIds?.length) narrowed.push(this.excludeBookIdsClause(filters.excludeIds));
       if (filters.excludeAudioOnly) narrowed.push(excludeAudioOnlyBooks());
       return { where: and(...narrowed)! };
     }
 
-    const clauses: SQL[] = [inArray(books.libraryId, accessibleIds), eq(books.status, 'present')];
+    const clauses: SQL[] = [
+      inArray(books.libraryId, accessibleIds),
+      eq(books.status, 'present'),
+      isNotNull(books.libraryFolderId),
+      isNotNull(books.folderPath),
+      sql`exists (select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id} and ${bookFiles.role} = 'content')`,
+    ];
 
     if (filters?.libraryId) clauses.push(eq(books.libraryId, filters.libraryId));
 
@@ -538,6 +550,7 @@ export class OpdsBookService {
       this.db
         .select({
           id: books.id,
+          libraryFolderId: books.libraryFolderId,
           folderPath: books.folderPath,
           libraryName: libraries.name,
           title: bookMetadata.title,
@@ -604,6 +617,7 @@ export class OpdsBookService {
 
     const idOrder = new Map(bookIds.map((id, index) => [id, index]));
     return metaRows
+      .filter(hasValidPhysicalLocation)
       .map((row) => ({
         id: row.id,
         libraryName: row.libraryName,
@@ -1583,6 +1597,7 @@ export class OpdsBookService {
       this.db
         .select({
           id: books.id,
+          libraryFolderId: books.libraryFolderId,
           folderPath: books.folderPath,
           addedAt: books.addedAt,
           bookUpdatedAt: books.updatedAt,
@@ -1659,6 +1674,7 @@ export class OpdsBookService {
     const contextSeriesByBook = new Map(contextSeriesRows.map((row) => [row.bookId, row]));
 
     return metaRows
+      .filter(hasValidPhysicalLocation)
       .map((row) => {
         const contextSeries = contextSeriesByBook.get(row.id);
         return {
@@ -1748,7 +1764,7 @@ export class OpdsBookService {
 function mapPreviewRow(row: {
   id: number;
   title: string | null;
-  folderPath: string;
+  folderPath: string | null;
   coverSource: string | null;
   seriesIndex: string | null;
   addedAt: Date;
@@ -1756,7 +1772,7 @@ function mapPreviewRow(row: {
 }): OpdsPreviewBookRow {
   return {
     id: row.id,
-    title: row.title ?? row.folderPath.split('/').pop() ?? 'Untitled',
+    title: row.title ?? row.folderPath?.split('/').pop() ?? 'Untitled',
     hasCover: row.coverSource !== null,
     seriesIndex: row.seriesIndex,
     addedAt: row.addedAt,

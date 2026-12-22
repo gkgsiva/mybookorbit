@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, notInArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { AUDIO_FORMAT_LIST, AUDIOBOOK_UP_NEXT_MAX } from '@bookorbit/types';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import * as schema from '../../db/schema';
 import { audiobookUpNextItems, authors, bookAuthors, bookFiles, bookMetadata, books } from '../../db/schema';
 
@@ -85,12 +86,13 @@ export class AudiobookUpNextRepository {
    * The account's queue in play order, with what each row shows. Only books `scope` admits and
    * that still have an audio file are returned.
    */
-  findItems(userId: number, scope: SQL | undefined): Promise<UpNextRow[]> {
-    return this.db
+  async findItems(userId: number, scope: SQL | undefined): Promise<UpNextRow[]> {
+    const rows = await this.db
       .select({
         bookId: audiobookUpNextItems.bookId,
         addedAt: audiobookUpNextItems.addedAt,
         title: bookMetadata.title,
+        libraryFolderId: books.libraryFolderId,
         folderPath: books.folderPath,
         author: authorNames(),
         coverSource: bookMetadata.coverSource,
@@ -103,9 +105,13 @@ export class AudiobookUpNextRepository {
       .from(audiobookUpNextItems)
       .innerJoin(books, eq(books.id, audiobookUpNextItems.bookId))
       .leftJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
-      .where(and(eq(audiobookUpNextItems.userId, userId), scope, hasAudioFile()))
+      .where(and(eq(audiobookUpNextItems.userId, userId), scope, hasAudioFile(), isNotNull(books.libraryFolderId), isNotNull(books.folderPath)))
       .orderBy(asc(audiobookUpNextItems.position), asc(audiobookUpNextItems.addedAt), asc(audiobookUpNextItems.bookId))
       .limit(AUDIOBOOK_UP_NEXT_MAX);
+    return rows.filter(hasValidPhysicalLocation).map(({ libraryFolderId, ...row }) => {
+      void libraryFolderId;
+      return row;
+    });
   }
 
   /** Which of these books exist, `scope` admits, and have an audio file. */

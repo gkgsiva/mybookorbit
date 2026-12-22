@@ -11,6 +11,7 @@ import { LibraryScopeService } from '../../../common/library-scope/library-scope
 type BookPageResult = { entries: unknown[]; total: number };
 
 type TestableOpdsBookService = {
+  buildCatalogScope(userId: number, filters: undefined, isSuperuser: boolean, contentFilters?: unknown): Promise<{ where: SQL } | null>;
   buildCatalogSearchClause(q: string): unknown;
   buildReadStatusClause(userId: number, status: 'unread' | 'reading' | 'finished'): unknown;
   fetchBookEntries(bookIds: number[], options?: unknown): Promise<unknown[]>;
@@ -109,6 +110,19 @@ function collectValues(value: unknown, seen = new WeakSet<object>()): unknown[] 
 }
 
 describe('OpdsBookService', () => {
+  it('excludes books without physical locations and content files from delivery catalogs', async () => {
+    const { service } = makeService();
+    vi.spyOn(service, 'getAccessibleLibraryIds').mockResolvedValue([1]);
+
+    const scope = await testable(service).buildCatalogScope(7, undefined, true);
+
+    expect(scope).not.toBeNull();
+    const query = renderSql(scope!.where);
+    expect(query.sql).toContain('"books"."library_folder_id" is not null');
+    expect(query.sql).toContain('"books"."folder_path" is not null');
+    expect(query.sql).toContain('exists (select 1 from "book_files"');
+  });
+
   it('returns accessible library ids for superusers and regular users', async () => {
     const { service } = makeService();
     await expect(service.getAccessibleLibraryIds(7, true)).resolves.toEqual([1, 2, 3, 4]);
@@ -1122,6 +1136,7 @@ describe('OpdsBookService', () => {
       [
         {
           id: 2,
+          libraryFolderId: 1,
           folderPath: '/library/second',
           addedAt: now,
           bookUpdatedAt: now,
@@ -1137,6 +1152,7 @@ describe('OpdsBookService', () => {
         },
         {
           id: 1,
+          libraryFolderId: 1,
           folderPath: '/library/first',
           addedAt: now,
           bookUpdatedAt: now,
@@ -1190,6 +1206,7 @@ describe('OpdsBookService', () => {
       [
         {
           id: 1,
+          libraryFolderId: 1,
           folderPath: '/library/first',
           addedAt: now,
           bookUpdatedAt: now,

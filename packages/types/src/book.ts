@@ -360,7 +360,7 @@ export type BookDetail = {
   libraryId: number;
   libraryName: string;
   status: string;
-  folderPath: string;
+  folderPath: string | null;
   addedAt: string;
   updatedAt: string | null;
   title: string | null;

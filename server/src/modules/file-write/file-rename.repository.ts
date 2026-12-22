@@ -5,6 +5,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import * as schema from '../../db/schema';
 import { authors, bookAuthors, bookFiles, bookMetadata, bookNarrators, books, libraries, libraryFolders, narrators } from '../../db/schema';
 
@@ -60,7 +61,7 @@ export class FileRenameRepository {
         format: bookFiles.format,
         role: bookFiles.role,
         mediaOverlayAvailable: bookFiles.mediaOverlayAvailable,
-        libraryFolderId: bookFiles.libraryFolderId,
+        libraryFolderId: books.libraryFolderId,
         libraryFolderPath: libraryFolders.path,
         libraryId: books.libraryId,
         libraryName: libraries.name,
@@ -68,7 +69,7 @@ export class FileRenameRepository {
         readOnly: libraries.readOnly,
         fileRenameEnabled: libraries.fileRenameEnabled,
         fileNamingPattern: libraries.fileNamingPattern,
-        bookFolderPath: books.folderPath,
+        folderPath: books.folderPath,
         title: bookMetadata.title,
         subtitle: bookMetadata.subtitle,
         publisher: bookMetadata.publisher,
@@ -88,7 +89,7 @@ export class FileRenameRepository {
       .innerJoin(libraries, eq(libraries.id, books.libraryId))
       .where(eq(books.id, bookId));
 
-    if (!row) return null;
+    if (!row || !hasValidPhysicalLocation(row)) return null;
 
     const [authorRows, narratorRows] = await Promise.all([
       this.db
@@ -122,7 +123,7 @@ export class FileRenameRepository {
       readOnly: row.readOnly,
       fileRenameEnabled: row.fileRenameEnabled,
       fileNamingPattern: row.fileNamingPattern,
-      bookFolderPath: row.bookFolderPath,
+      bookFolderPath: row.folderPath,
       metadata: {
         title: row.title,
         subtitle: row.subtitle,
@@ -182,13 +183,14 @@ export class FileRenameRepository {
     for (let i = 0; i < uniquePaths.length; i += FOLDER_OWNER_BATCH_SIZE) {
       const batch = uniquePaths.slice(i, i + FOLDER_OWNER_BATCH_SIZE);
       const rows = await this.db
-        .select({ bookId: books.id, folderPath: books.folderPath, title: bookMetadata.title })
+        .select({ bookId: books.id, libraryFolderId: books.libraryFolderId, folderPath: books.folderPath, title: bookMetadata.title })
         .from(books)
         .leftJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
         .where(and(eq(books.libraryId, libraryId), inArray(books.folderPath, batch)));
-      if (rows.length === 0) continue;
+      const locatedRows = rows.filter(hasValidPhysicalLocation);
+      if (locatedRows.length === 0) continue;
 
-      const ownerIds = rows.map((row) => row.bookId);
+      const ownerIds = locatedRows.map((row) => row.bookId);
       const authorRows = await this.db
         .select({ bookId: bookAuthors.bookId, name: authors.name })
         .from(bookAuthors)
@@ -200,7 +202,7 @@ export class FileRenameRepository {
         if (!primaryAuthorByBookId.has(author.bookId)) primaryAuthorByBookId.set(author.bookId, author.name);
       }
 
-      for (const row of rows) {
+      for (const row of locatedRows) {
         owners.set(row.folderPath, {
           bookId: row.bookId,
           title: row.title ?? null,

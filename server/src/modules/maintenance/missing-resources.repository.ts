@@ -3,6 +3,7 @@ import { and, asc, count, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import * as schema from '../../db/schema';
 import { bookFiles, bookMetadata, books, libraries } from '../../db/schema';
 import { formatKeyRank, normalizeFormatPriority } from '@bookorbit/types';
@@ -31,7 +32,7 @@ export class MissingResourcesRepository {
     const [row] = await this.db
       .select({ value: count() })
       .from(books)
-      .where(and(eq(books.status, 'missing'), inArray(books.libraryId, libraryIds)));
+      .where(and(eq(books.status, 'missing'), inArray(books.libraryId, libraryIds), isNotNull(books.libraryFolderId), isNotNull(books.folderPath)));
     return row?.value ?? 0;
   }
 
@@ -41,6 +42,7 @@ export class MissingResourcesRepository {
     const rows = await this.db
       .select({
         id: books.id,
+        libraryFolderId: books.libraryFolderId,
         title: bookMetadata.title,
         authors: authorsSubquery,
         libraryId: books.libraryId,
@@ -53,11 +55,13 @@ export class MissingResourcesRepository {
       .from(books)
       .innerJoin(libraries, eq(libraries.id, books.libraryId))
       .leftJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
-      .where(and(eq(books.status, 'missing'), inArray(books.libraryId, libraryIds)))
+      .where(and(eq(books.status, 'missing'), inArray(books.libraryId, libraryIds), isNotNull(books.libraryFolderId), isNotNull(books.folderPath)))
       .orderBy(asc(books.libraryId), asc(books.id))
       .offset(offset)
       .limit(limit);
-    return rows.map(({ formatPriority, ...row }) => {
+    return rows.filter(hasValidPhysicalLocation).map((entry) => {
+      const { formatPriority, libraryFolderId, ...row } = entry;
+      void libraryFolderId;
       const priority = normalizeFormatPriority(formatPriority as string[] | null);
       return {
         ...row,
@@ -71,7 +75,15 @@ export class MissingResourcesRepository {
     const rows = await this.db
       .select({ id: books.id })
       .from(books)
-      .where(and(eq(books.status, 'missing'), inArray(books.libraryId, libraryIds), gt(books.id, afterId)))
+      .where(
+        and(
+          eq(books.status, 'missing'),
+          inArray(books.libraryId, libraryIds),
+          gt(books.id, afterId),
+          isNotNull(books.libraryFolderId),
+          isNotNull(books.folderPath),
+        ),
+      )
       .orderBy(asc(books.id))
       .limit(limit);
     return rows.map((row) => row.id);
@@ -83,7 +95,15 @@ export class MissingResourcesRepository {
     const rows = await this.db
       .select({ id: books.id })
       .from(books)
-      .where(and(eq(books.status, 'missing'), inArray(books.libraryId, libraryIds), inArray(books.id, bookIds)));
+      .where(
+        and(
+          eq(books.status, 'missing'),
+          inArray(books.libraryId, libraryIds),
+          inArray(books.id, bookIds),
+          isNotNull(books.libraryFolderId),
+          isNotNull(books.folderPath),
+        ),
+      );
     return rows.map((row) => row.id);
   }
 

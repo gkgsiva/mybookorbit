@@ -5,6 +5,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import type { TargetBookFile } from './book-file-targets';
 import * as schema from '../../db/schema';
 import { authors, bookAuthors, bookFiles, bookMetadata, bookNarrators, books, libraries, libraryFolders, narrators } from '../../db/schema';
@@ -42,6 +43,7 @@ export class BulkRenameRepository {
     const rows = await this.db
       .select({
         bookId: books.id,
+        libraryFolderId: books.libraryFolderId,
         primaryFileId: bookFiles.id,
         absolutePath: bookFiles.absolutePath,
         relPath: bookFiles.relPath,
@@ -50,7 +52,7 @@ export class BulkRenameRepository {
         libraryName: libraries.name,
         organizationMode: libraries.organizationMode,
         fileNamingPattern: libraries.fileNamingPattern,
-        bookFolderPath: books.folderPath,
+        folderPath: books.folderPath,
         title: bookMetadata.title,
         subtitle: bookMetadata.subtitle,
         publisher: bookMetadata.publisher,
@@ -140,35 +142,39 @@ export class BulkRenameRepository {
     const authorsByBook = groupByBook(authorRows);
     const narratorsByBook = groupByBook(narratorRows);
 
-    return rows.map((row) => ({
-      bookId: row.bookId,
-      title: row.title,
-      primaryFileId: row.primaryFileId,
-      absolutePath: row.absolutePath,
-      relPath: row.relPath,
-      format: row.format,
-      libraryFolderPath: row.libraryFolderPath,
-      libraryName: row.libraryName,
-      organizationMode: row.organizationMode,
-      fileNamingPattern: row.fileNamingPattern,
-      bookFolderPath: row.bookFolderPath,
-      metadata: {
+    return rows.filter(hasValidPhysicalLocation).map((entry) => {
+      const { libraryFolderId, folderPath, ...row } = entry;
+      void libraryFolderId;
+      return {
+        bookId: row.bookId,
         title: row.title,
-        subtitle: row.subtitle,
-        publisher: row.publisher,
-        language: row.language,
-        isbn10: row.isbn10,
-        isbn13: row.isbn13,
-        publishedYear: row.publishedYear,
-        originalPublishedYear: row.originalPublishedYear,
-        seriesMemberships: row.seriesMemberships,
-        seriesName: row.seriesName,
-        seriesIndex: row.seriesIndex,
-      },
-      authors: authorsByBook.get(row.bookId) ?? [],
-      narrators: narratorsByBook.get(row.bookId) ?? [],
-      files: filesByBook.get(row.bookId) ?? [],
-    }));
+        primaryFileId: row.primaryFileId,
+        absolutePath: row.absolutePath,
+        relPath: row.relPath,
+        format: row.format,
+        libraryFolderPath: row.libraryFolderPath,
+        libraryName: row.libraryName,
+        organizationMode: row.organizationMode,
+        fileNamingPattern: row.fileNamingPattern,
+        bookFolderPath: folderPath,
+        metadata: {
+          title: row.title,
+          subtitle: row.subtitle,
+          publisher: row.publisher,
+          language: row.language,
+          isbn10: row.isbn10,
+          isbn13: row.isbn13,
+          publishedYear: row.publishedYear,
+          originalPublishedYear: row.originalPublishedYear,
+          seriesMemberships: row.seriesMemberships,
+          seriesName: row.seriesName,
+          seriesIndex: row.seriesIndex,
+        },
+        authors: authorsByBook.get(row.bookId) ?? [],
+        narrators: narratorsByBook.get(row.bookId) ?? [],
+        files: filesByBook.get(row.bookId) ?? [],
+      };
+    });
   }
 
   async findLibrarySettings(libraryId: number): Promise<{

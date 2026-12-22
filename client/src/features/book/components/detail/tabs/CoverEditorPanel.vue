@@ -72,7 +72,7 @@ watch(
   },
 )
 
-const coverSeed = computed(() => props.book.title ?? props.book.folderPath.split('/').pop() ?? String(props.book.id))
+const coverSeed = computed(() => props.book.title ?? props.book.folderPath?.split('/').pop() ?? String(props.book.id))
 const authorLine = computed(() => props.book.authors.map((a) => a.name).join(', ') || null)
 
 const tiles = computed(() =>

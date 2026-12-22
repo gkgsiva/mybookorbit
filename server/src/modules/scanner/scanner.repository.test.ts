@@ -130,9 +130,19 @@ describe('ScannerRepository', () => {
     await expect(repo.findLibraryAccessibleUserIds(9)).resolves.toEqual([2, 3, 1]);
   });
 
+  it('excludes metadata-only books from scanner folder lookups', async () => {
+    const { repo, queues } = makeRepo();
+    queues.select.push([
+      { id: 21, libraryFolderId: null, folderPath: null, status: 'present', primaryFileId: null },
+      { id: 22, libraryFolderId: 3, folderPath: '/books/located', status: 'present', primaryFileId: 91 },
+    ]);
+
+    await expect(repo.findBooksByLibraryFolder(3)).resolves.toEqual([{ id: 22, status: 'present', folderPath: '/books/located', primaryFileId: 91 }]);
+  });
+
   it('creates and updates books, including primary file reassignment and missing state', async () => {
     const { repo, queues, db, chains } = makeRepo();
-    queues.insert.push([{ id: 11, libraryId: 9, folderPath: '/books/Book', status: 'present' }]);
+    queues.insert.push([{ id: 11, libraryId: 9, libraryFolderId: 3, folderPath: '/books/Book', status: 'present' }]);
     queues.insert.push([]);
 
     const created = await repo.createBook({ libraryId: 9, libraryFolderId: 3, folderPath: '/books/Book', status: 'present' } as any);
@@ -141,7 +151,7 @@ describe('ScannerRepository', () => {
     await repo.updateBookPrimaryFile(11, null);
     await repo.markBooksAsMissing([11, 12]);
 
-    expect(created).toEqual({ id: 11, libraryId: 9, folderPath: '/books/Book', status: 'present' });
+    expect(created).toEqual({ id: 11, libraryId: 9, libraryFolderId: 3, folderPath: '/books/Book', status: 'present' });
     // The book and its metadata row commit together.
     expect(db.transaction).toHaveBeenCalledTimes(1);
     expect(db.insert).toHaveBeenCalledTimes(2);
@@ -161,7 +171,7 @@ describe('ScannerRepository', () => {
 
   it('queries book/file lookups with optional scope variants', async () => {
     const { repo, queues } = makeRepo();
-    queues.select.push([{ id: 1, status: 'present', folderPath: '/books/A', primaryFileId: 90 }]);
+    queues.select.push([{ id: 1, libraryFolderId: 4, status: 'present', folderPath: '/books/A', primaryFileId: 90 }]);
     queues.select.push([{ bookId: 1, absolutePath: '/books/A/book.epub', format: 'epub' }]);
     queues.select.push([{ id: 7, absolutePath: '/books/A/book.epub' }]);
     queues.select.push([
@@ -169,12 +179,12 @@ describe('ScannerRepository', () => {
     ]);
     queues.select.push([{ id: 15, bookId: 1, libraryId: 4, primaryFileId: 90, libraryFolderPath: '/books' }]);
     queues.select.push([{ id: 16, bookId: 2, libraryId: 5, primaryFileId: 91, libraryFolderPath: '/books' }]);
-    queues.select.push([{ id: 3, folderPath: '/books/A' }]);
-    queues.select.push([{ id: 4, folderPath: '/books/B' }]);
-    queues.select.push([{ id: 8, folderPath: '/books/A', status: 'missing' }]);
+    queues.select.push([{ id: 3, libraryFolderId: 4, folderPath: '/books/A' }]);
+    queues.select.push([{ id: 4, libraryFolderId: 5, folderPath: '/books/B' }]);
+    queues.select.push([{ id: 8, libraryFolderId: 4, folderPath: '/books/A', status: 'missing' }]);
     queues.select.push([]);
-    queues.select.push([{ id: 11, folderPath: '/books/A', status: 'missing' }]);
-    queues.select.push([{ id: 12, folderPath: '/books/B', status: 'missing' }]);
+    queues.select.push([{ id: 11, libraryFolderId: 4, folderPath: '/books/A', status: 'missing' }]);
+    queues.select.push([{ id: 12, libraryFolderId: 5, folderPath: '/books/B', status: 'missing' }]);
 
     await expect(repo.findBooksByLibraryFolder(4)).resolves.toEqual([{ id: 1, status: 'present', folderPath: '/books/A', primaryFileId: 90 }]);
     await expect(repo.findPrimaryBookFilesByLibrary(4)).resolves.toEqual([{ bookId: 1, absolutePath: '/books/A/book.epub', format: 'epub' }]);
@@ -205,12 +215,21 @@ describe('ScannerRepository', () => {
       primaryFileId: 91,
       libraryFolderPath: '/books',
     });
-    await expect(repo.findBooksByFolderPath('/books/A')).resolves.toEqual([{ id: 3, folderPath: '/books/A' }]);
-    await expect(repo.findBooksByFolderPath('/books/B', 5)).resolves.toEqual([{ id: 4, folderPath: '/books/B' }]);
-    await expect(repo.findMissingBookByFolderPath('/books/A')).resolves.toEqual({ id: 8, folderPath: '/books/A', status: 'missing' });
+    await expect(repo.findBooksByFolderPath('/books/A')).resolves.toEqual([{ id: 3, libraryFolderId: 4, folderPath: '/books/A' }]);
+    await expect(repo.findBooksByFolderPath('/books/B', 5)).resolves.toEqual([{ id: 4, libraryFolderId: 5, folderPath: '/books/B' }]);
+    await expect(repo.findMissingBookByFolderPath('/books/A')).resolves.toEqual({
+      id: 8,
+      libraryFolderId: 4,
+      folderPath: '/books/A',
+      status: 'missing',
+    });
     await expect(repo.findMissingBookByFolderPath('/books/B', 5)).resolves.toBeNull();
-    await expect(repo.findMissingBooksByFolderPath('/books/A')).resolves.toEqual([{ id: 11, folderPath: '/books/A', status: 'missing' }]);
-    await expect(repo.findMissingBooksByFolderPath('/books/B', 5)).resolves.toEqual([{ id: 12, folderPath: '/books/B', status: 'missing' }]);
+    await expect(repo.findMissingBooksByFolderPath('/books/A')).resolves.toEqual([
+      { id: 11, libraryFolderId: 4, folderPath: '/books/A', status: 'missing' },
+    ]);
+    await expect(repo.findMissingBooksByFolderPath('/books/B', 5)).resolves.toEqual([
+      { id: 12, libraryFolderId: 5, folderPath: '/books/B', status: 'missing' },
+    ]);
   });
 
   it('includes the owning library cover ratio in scanner book-card data', async () => {
@@ -277,8 +296,8 @@ describe('ScannerRepository', () => {
   it('handles missing/present transitions and moving books across libraries', async () => {
     const { repo, queues, db } = makeRepo();
     queues.select.push([
-      { id: 1, status: 'missing' },
-      { id: 2, status: 'missing' },
+      { id: 1, libraryFolderId: 7, folderPath: '/books/A', status: 'missing' },
+      { id: 2, libraryFolderId: 8, folderPath: '/books/B', status: 'missing' },
     ]);
     queues.update.push([]);
     queues.select.push([{ id: 99, libraryId: 5, libraryFolderId: 6, folderPath: '/source/Book', status: 'missing' }]);
@@ -286,8 +305,8 @@ describe('ScannerRepository', () => {
     queues.select.push([]);
 
     await expect(repo.findMissingBooksForLibraries([7, 8])).resolves.toEqual([
-      { id: 1, status: 'missing' },
-      { id: 2, status: 'missing' },
+      { id: 1, libraryFolderId: 7, folderPath: '/books/A', status: 'missing' },
+      { id: 2, libraryFolderId: 8, folderPath: '/books/B', status: 'missing' },
     ]);
     await repo.markBooksAsPresent([1, 2]);
     await expect(repo.moveBookToLibrary(99, 7, 8, '/dest/Book')).resolves.toEqual({

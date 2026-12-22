@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { AUDIO_FORMAT_LIST, BOOK_LINK_MAX_MEMBERS } from '@bookorbit/types';
-import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { refreshPrimaryAuthorSortNamesForBooks } from '../../db/book-author-sort-key';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import { captureSortInputs, refreshSeriesSortNames, refreshSortTitlesForBooks } from '../../db/book-sort-title';
 import { bumpKoreaderHashRevisions, deleteBookFilesWithHashInvalidation, deleteBooksWithHashInvalidation } from '../../db/book-file-hash-history';
 import * as schema from '../../db/schema';
@@ -44,7 +45,7 @@ function rowsOf<T>(result: unknown): T[] {
 @Injectable()
 export class BookConsolidationRepository {
   async lockBooks(tx: ConsolidationTx, bookIds: number[]): Promise<LockedBookRow[]> {
-    return tx
+    const rows = await tx
       .select({
         id: schema.books.id,
         libraryId: schema.books.libraryId,
@@ -55,9 +56,10 @@ export class BookConsolidationRepository {
         primaryFileId: schema.books.primaryFileId,
       })
       .from(schema.books)
-      .where(inArray(schema.books.id, bookIds))
+      .where(and(inArray(schema.books.id, bookIds), isNotNull(schema.books.libraryFolderId), isNotNull(schema.books.folderPath)))
       .orderBy(asc(schema.books.id))
       .for('update');
+    return rows.filter(hasValidPhysicalLocation);
   }
 
   async loadFacts(tx: ConsolidationTx, bookId: number): Promise<BookFacts> {

@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import * as schema from '../../db/schema';
 import { bookFiles, books, libraries, libraryFolders } from '../../db/schema';
 
@@ -29,7 +30,7 @@ export class GeneratedBookFileRepository {
       .innerJoin(libraryFolders, eq(books.libraryFolderId, libraryFolders.id))
       .where(eq(books.id, bookId))
       .limit(1);
-    return book ?? null;
+    return book && hasValidPhysicalLocation(book) ? book : null;
   }
 
   async findFile(bookId: number, fileId: number) {

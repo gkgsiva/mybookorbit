@@ -4,13 +4,13 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
 import * as schema from '../../db/schema';
+import type { LibraryScopeSubject } from '../../common/library-scope/library-scope.service';
 import { authors, bookAuthors, bookMetadata, bookProviderIds, bookSeries, bookSeriesMemberships, books } from '../../db/schema';
 import { refreshSortTitlesForBooks } from '../../db/book-sort-title';
 import { normalizeMetadataText } from '../../common/utils/metadata-text-normalize.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { LibraryService } from '../library/library.service';
 import { BookCoverStore } from '../book-cover-store/book-cover-store.service';
-import type { RequestUser } from '../../common/types/request-user';
 import type { CreateMetadataOnlyBookDto } from './dto/create-metadata-only-book.dto';
 
 type Db = NodePgDatabase<typeof schema>;
@@ -89,7 +89,7 @@ export class MetadataOnlyBookService {
     }
   }
 
-  async create(dto: CreateMetadataOnlyBookDto, user: RequestUser): Promise<MetadataOnlyCreateSummary> {
+  async create(dto: CreateMetadataOnlyBookDto, user: LibraryScopeSubject): Promise<MetadataOnlyCreateSummary> {
     await this.libraryService.verifyAccessLevel(user, dto.libraryId, 'editor');
     const title = dto.title.trim();
     if (!title) throw new BadRequestException('title is required');
@@ -209,7 +209,7 @@ export class MetadataOnlyBookService {
     return result;
   }
 
-  async createBatch(items: CreateMetadataOnlyBookDto[], user: RequestUser): Promise<MetadataOnlyCreateSummary[]> {
+  async createBatch(items: CreateMetadataOnlyBookDto[], user: LibraryScopeSubject): Promise<MetadataOnlyCreateSummary[]> {
     const summaries: MetadataOnlyCreateSummary[] = [];
     for (let index = 0; index < items.length; index += BATCH_SIZE) {
       const batch = items.slice(index, index + BATCH_SIZE);

@@ -26,7 +26,7 @@ type BookRow = {
   status: string;
   coverAspectRatio: string;
   primaryFileId?: number | null;
-  folderPath: string;
+  folderPath: string | null;
   addedAt: Date;
   updatedAt?: Date;
   title: string | null;
@@ -252,7 +252,7 @@ export function assembleBookCards(
       libraryId: row.libraryId,
       status: row.status,
       coverAspectRatio: normalizeCoverAspectRatio(row.coverAspectRatio),
-      title: row.title ?? basename(row.folderPath),
+      title: row.title ?? (row.folderPath ? basename(row.folderPath) : null),
       seriesId: row.seriesId ?? null,
       seriesName: row.seriesName ?? null,
       seriesIndex: row.seriesIndex ?? null,

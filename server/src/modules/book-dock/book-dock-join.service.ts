@@ -11,6 +11,7 @@ import {
 } from '@bookorbit/types';
 
 import type { RequestUser } from '../../common/types/request-user';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import { canonicalIsbn13, isValidIsbn10, normalizeMetadataIsbn } from '../../common/text-match/isbn-normalize';
 import { BookService } from '../book/book.service';
 import { LibraryService } from '../library/library.service';
@@ -222,6 +223,8 @@ export class BookDockJoinService {
     const target = await this.repo.findJoinTarget(bookId);
     if (!target) throw joinError('BOOK_DOCK_JOIN_BOOK_NOT_FOUND', 'The book this file was meant to join was not found');
     if (target.status !== 'present') throw joinError('BOOK_DOCK_JOIN_BOOK_MISSING', 'The book this file was meant to join is missing from disk');
+    if (!hasValidPhysicalLocation(target))
+      throw joinError('BOOK_DOCK_JOIN_BOOK_MISSING', 'The book this file was meant to join has no file location');
 
     if (fileFormats.some((format) => isAudioFormat(format))) {
       const bookFormats = (await this.repo.findContentFormatsByBookIds([bookId])).get(bookId) ?? [];

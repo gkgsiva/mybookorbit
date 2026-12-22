@@ -29,14 +29,12 @@ export const books = pgTable(
     libraryId: integer('library_id')
       .notNull()
       .references(() => libraries.id, { onDelete: 'cascade' }),
-    libraryFolderId: integer('library_folder_id')
-      .notNull()
-      .references(() => libraryFolders.id, { onDelete: 'cascade' }),
+    libraryFolderId: integer('library_folder_id').references(() => libraryFolders.id, { onDelete: 'cascade' }),
     // Annotated because book_files references books back: an inferred return makes the two
     // table types circular, and depending on check order one of them silently becomes any.
     primaryFileId: integer('primary_file_id').references((): AnyPgColumn => bookFiles.id, { onDelete: 'set null' }),
     primaryAuthorSortName: varchar('primary_author_sort_name', { length: 500 }),
-    folderPath: varchar('folder_path', { length: 4096 }).notNull(),
+    folderPath: varchar('folder_path', { length: 4096 }),
     status: varchar('status', { length: 20 }).notNull().default('present'),
     addedAt: timestamptz('added_at')
       .default(sql`now()`)

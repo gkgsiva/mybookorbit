@@ -17,6 +17,12 @@ export type BookFileAvailability = {
   metadataAccessible: boolean;
 };
 
+export function hasValidPhysicalLocation<T extends { libraryFolderId: number | null; folderPath: string | null }>(
+  book: T,
+): book is T & { libraryFolderId: number; folderPath: string } {
+  return book.libraryFolderId != null && typeof book.folderPath === 'string' && book.folderPath.trim().length > 0;
+}
+
 @Injectable()
 export class BookFileAvailabilityService {
   constructor(@Inject(DB) private readonly db: Db) {}
@@ -34,14 +40,14 @@ export class BookFileAvailabilityService {
 
     const [fileCount] = await this.db.select({ value: count() }).from(bookFiles).where(eq(bookFiles.bookId, bookId));
     const hasAttachedFiles = Number(fileCount?.value ?? 0) > 0;
-    const hasValidPhysicalLocation = book.libraryFolderId != null && typeof book.folderPath === 'string' && book.folderPath.trim().length > 0;
+    const hasLocation = hasValidPhysicalLocation(book);
 
     return {
       hasAttachedFiles,
-      hasValidPhysicalLocation,
+      hasValidPhysicalLocation: hasLocation,
       canRead: hasAttachedFiles,
-      canDeliver: hasAttachedFiles && hasValidPhysicalLocation,
-      canModifyFileOperations: hasAttachedFiles && hasValidPhysicalLocation,
+      canDeliver: hasAttachedFiles && hasLocation,
+      canModifyFileOperations: hasAttachedFiles && hasLocation,
       metadataAccessible: true,
     };
   }
@@ -60,13 +66,13 @@ export class BookFileAvailabilityService {
 
   inspectFields(book: { libraryFolderId: number | null; folderPath: string | null }, attachedFileCount: number): BookFileAvailability {
     const hasAttachedFiles = attachedFileCount > 0;
-    const hasValidPhysicalLocation = book.libraryFolderId != null && typeof book.folderPath === 'string' && book.folderPath.trim().length > 0;
+    const hasLocation = hasValidPhysicalLocation(book);
     return {
       hasAttachedFiles,
-      hasValidPhysicalLocation,
+      hasValidPhysicalLocation: hasLocation,
       canRead: hasAttachedFiles,
-      canDeliver: hasAttachedFiles && hasValidPhysicalLocation,
-      canModifyFileOperations: hasAttachedFiles && hasValidPhysicalLocation,
+      canDeliver: hasAttachedFiles && hasLocation,
+      canModifyFileOperations: hasAttachedFiles && hasLocation,
       metadataAccessible: true,
     };
   }

@@ -1035,7 +1035,7 @@ async function open(bookId: number, fileId: number | null, options: OpenOptions 
       bookId,
       fileId: fileId ?? firstFileId,
       format: nextManifest.assets[0]?.format ?? 'm4b',
-      title: nextManifest.book.title || detail.title || detail.folderPath.split('/').pop() || '',
+      title: nextManifest.book.title || detail.title || detail.folderPath?.split('/').pop() || '',
       authors: detail.authors.map((author) => author.name),
       narrators: nextManifest.book.narrators,
       seriesId: detail.seriesId ?? null,

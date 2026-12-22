@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { NotFoundException } from '@nestjs/common';
 import type { RequestUser } from '../../common/types/request-user';
 import {
   fitGeneratedFilename,
@@ -127,6 +128,16 @@ describe('GeneratedBookFileService', () => {
     expect(uploads.registerBookFile).toHaveBeenCalledWith(
       expect.objectContaining({ bookId: 12, destination: join(folder, 'novel.readaloud.epub'), format: 'epub', fileHash: expect.any(String) }),
     );
+  });
+
+  it('does not start a generated file write when the book has no physical location', async () => {
+    const { service, repository, uploads } = makeService(null);
+    repository.findBookPlacement.mockResolvedValue(null);
+
+    await expect(
+      service.addFile({ bookId: 12, sourcePath: source, partialKey: 'abc', maxBytes: 1e12, user: USER, filename: 'output.epub' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(uploads.registerBookFile).not.toHaveBeenCalled();
   });
 
   it('never overwrites: a taken name gets a numbered sibling', async () => {

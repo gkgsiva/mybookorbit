@@ -6,6 +6,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import * as schema from '../../db/schema';
 import {
   authors,
@@ -224,7 +225,7 @@ export class BookMoveRepository {
         else narratorsByBook.set(narrator.bookId, [narrator.name]);
       }
 
-      for (const row of bookRows) {
+      for (const row of bookRows.filter(hasValidPhysicalLocation)) {
         rows.push({
           bookId: row.bookId,
           status: row.status,
@@ -267,11 +268,11 @@ export class BookMoveRepository {
     for (let index = 0; index < folderPaths.length; index += ID_BATCH_SIZE) {
       const batch = folderPaths.slice(index, index + ID_BATCH_SIZE);
       const rows = await this.db
-        .select({ id: books.id, folderPath: books.folderPath })
+        .select({ id: books.id, libraryFolderId: books.libraryFolderId, folderPath: books.folderPath })
         .from(books)
         .where(and(eq(books.libraryId, libraryId), inArray(books.folderPath, batch)));
 
-      for (const row of rows) owners.set(row.folderPath, row.id);
+      for (const row of rows.filter(hasValidPhysicalLocation)) owners.set(row.folderPath, row.id);
     }
 
     return owners;

@@ -1204,7 +1204,7 @@ export class KoreaderCatalogService {
     variant?: ReadAloudDeliveryVariant,
     userId?: number,
   ): KoreaderCatalogBookDetail {
-    const title = detail.title ?? (basename(detail.folderPath) || `Book ${detail.id}`);
+    const title = detail.title ?? (basename(detail.folderPath ?? '') || `Book ${detail.id}`);
     const metadata = { ...detail, title };
     const files = detail.files
       .filter((file) => file.role === 'primary' || file.role === 'content')

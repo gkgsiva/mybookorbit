@@ -5,12 +5,13 @@ import {
   deleteBookFilesWithHashInvalidation,
   deleteBooksWithHashInvalidation,
 } from '../../db/book-file-hash-history';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { JobView } from '@bookorbit/types';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import * as schema from '../../db/schema';
 import {
   audiobookProgress,
@@ -36,7 +37,12 @@ import type { LibraryRoot } from './lib/library-roots';
 
 type Db = NodePgDatabase<typeof schema>;
 type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
-type MoveBookToLibraryResult = Pick<typeof books.$inferSelect, 'id' | 'libraryId' | 'libraryFolderId' | 'folderPath' | 'status' | 'primaryFileId'> & {
+type MoveBookToLibraryResult = Omit<
+  Pick<typeof books.$inferSelect, 'id' | 'libraryId' | 'libraryFolderId' | 'folderPath' | 'status' | 'primaryFileId'>,
+  'libraryFolderId' | 'folderPath'
+> & {
+  libraryFolderId: number;
+  folderPath: string;
   previousLibraryId: number;
   libraryChanged: boolean;
 };
@@ -304,16 +310,23 @@ export class ScannerRepository {
     for (let index = 0; index < folderPaths.length; index += CLAIM_LOOKUP_BATCH_SIZE) {
       const batch = folderPaths.slice(index, index + CLAIM_LOOKUP_BATCH_SIZE);
       const rows = await this.db
-        .select({ id: books.id, libraryId: books.libraryId, folderPath: books.folderPath })
+        .select({ id: books.id, libraryId: books.libraryId, libraryFolderId: books.libraryFolderId, folderPath: books.folderPath })
         .from(books)
         .where(
           and(
             inArray(books.libraryFolderId, [...fromFolderIds]),
             inArray(books.folderPath, batch),
+            isNotNull(books.libraryFolderId),
+            isNotNull(books.folderPath),
             sql`not exists (select 1 from ${books} mine where mine.library_id = ${libraryId} and mine.folder_path = ${books.folderPath} and mine.id <> ${books.id})`,
           ),
         );
-      found.push(...rows);
+      found.push(
+        ...rows.filter(hasValidPhysicalLocation).map(({ libraryFolderId, ...row }) => {
+          void libraryFolderId;
+          return row;
+        }),
+      );
     }
     return found;
   }
@@ -359,15 +372,20 @@ export class ScannerRepository {
   // ── Books ──────────────────────────────────────────────────────────────────
 
   async findBooksByLibraryFolder(libraryFolderId: number) {
-    return this.db
+    const rows = await this.db
       .select({
         id: books.id,
+        libraryFolderId: books.libraryFolderId,
         status: books.status,
         folderPath: books.folderPath,
         primaryFileId: books.primaryFileId,
       })
       .from(books)
       .where(eq(books.libraryFolderId, libraryFolderId));
+    return rows.filter(hasValidPhysicalLocation).map(({ libraryFolderId, ...row }) => {
+      void libraryFolderId;
+      return row;
+    });
   }
 
   /** Books filed under a library folder but located at `folderPath`, with their content files. */
@@ -434,7 +452,7 @@ export class ScannerRepository {
   }
 
   /** One commit for the book and its metadata row: a full scan creates its books one after another. */
-  async createBook(data: typeof books.$inferInsert) {
+  async createBook(data: Omit<typeof books.$inferInsert, 'libraryFolderId' | 'folderPath'> & { libraryFolderId: number; folderPath: string }) {
     return this.db.transaction(async (tx) => {
       const rows = await tx
         .insert(books)
@@ -450,6 +468,9 @@ export class ScannerRepository {
         })
         .returning();
       const book = rows[0]!;
+      if (!hasValidPhysicalLocation(book)) {
+        throw new InternalServerErrorException('Scanner-created book has no physical location');
+      }
       // Always create an empty metadata row so joins never return null.
       await tx.insert(bookMetadata).values({ bookId: book.id }).onConflictDoNothing();
       return book;
@@ -460,7 +481,7 @@ export class ScannerRepository {
     await this.db
       .update(books)
       .set({ status, updatedAt: new Date() })
-      .where(status === 'missing' ? and(eq(books.id, id), isNotNull(books.folderPath))! : eq(books.id, id));
+      .where(status === 'missing' ? and(eq(books.id, id), isNotNull(books.libraryFolderId), isNotNull(books.folderPath))! : eq(books.id, id));
   }
 
   async promoteProcessingBookToPresent(bookId: number): Promise<boolean> {
@@ -489,7 +510,7 @@ export class ScannerRepository {
     await this.db
       .update(books)
       .set({ status: 'missing', updatedAt: new Date() })
-      .where(and(inArray(books.id, ids), isNotNull(books.folderPath)));
+      .where(and(inArray(books.id, ids), isNotNull(books.libraryFolderId), isNotNull(books.folderPath)));
   }
 
   // ── Book Files ─────────────────────────────────────────────────────────────
@@ -680,25 +701,27 @@ export class ScannerRepository {
   async findBooksByFolderPath(folderPath: string, libraryId?: number) {
     const folderScope = or(eq(books.folderPath, folderPath), and(gte(books.folderPath, folderPath + '/'), lt(books.folderPath, folderPath + '0')));
     const whereClause = libraryId == null ? folderScope : and(eq(books.libraryId, libraryId), folderScope);
-    return this.db.select().from(books).where(whereClause);
+    const rows = await this.db.select().from(books).where(whereClause);
+    return rows.filter(hasValidPhysicalLocation);
   }
 
   async findMissingBookByFolderPath(folderPath: string, libraryId?: number) {
     const whereClause =
       libraryId == null
-        ? and(eq(books.folderPath, folderPath), eq(books.status, 'missing'))
-        : and(eq(books.libraryId, libraryId), eq(books.folderPath, folderPath), eq(books.status, 'missing'));
+        ? and(eq(books.folderPath, folderPath), eq(books.status, 'missing'), isNotNull(books.libraryFolderId))
+        : and(eq(books.libraryId, libraryId), eq(books.folderPath, folderPath), eq(books.status, 'missing'), isNotNull(books.libraryFolderId));
     const [row] = await this.db.select().from(books).where(whereClause).limit(1);
-    return row ?? null;
+    return row && hasValidPhysicalLocation(row) ? row : null;
   }
 
   async findMissingBooksByFolderPath(folderPath: string, libraryId?: number) {
     const folderScope = or(eq(books.folderPath, folderPath), and(gte(books.folderPath, folderPath + '/'), lt(books.folderPath, folderPath + '0')));
     const whereClause =
       libraryId == null
-        ? and(folderScope, eq(books.status, 'missing'))
-        : and(eq(books.libraryId, libraryId), folderScope, eq(books.status, 'missing'));
-    return this.db.select().from(books).where(whereClause);
+        ? and(folderScope, eq(books.status, 'missing'), isNotNull(books.libraryFolderId))
+        : and(eq(books.libraryId, libraryId), folderScope, eq(books.status, 'missing'), isNotNull(books.libraryFolderId));
+    const rows = await this.db.select().from(books).where(whereClause);
+    return rows.filter(hasValidPhysicalLocation);
   }
 
   async findMissingBooksForLibraries(libraryIds: number[]) {
@@ -706,7 +729,8 @@ export class ScannerRepository {
     return this.db
       .select()
       .from(books)
-      .where(and(inArray(books.libraryId, libraryIds), eq(books.status, 'missing')));
+      .where(and(inArray(books.libraryId, libraryIds), eq(books.status, 'missing'), isNotNull(books.libraryFolderId), isNotNull(books.folderPath)))
+      .then((rows) => rows.filter(hasValidPhysicalLocation));
   }
 
   async markBooksAsPresent(bookIds: number[]) {
@@ -729,7 +753,7 @@ export class ScannerRepository {
         .where(eq(books.id, bookId))
         .for('update')
         .limit(1);
-      if (!current) return null;
+      if (!current || !hasValidPhysicalLocation(current)) return null;
 
       const libraryChanged = current.libraryId !== libraryId;
       if (!libraryChanged && current.libraryFolderId === libraryFolderId && current.folderPath === folderPath && current.status === 'present') {
@@ -754,8 +778,9 @@ export class ScannerRepository {
           status: books.status,
           primaryFileId: books.primaryFileId,
         });
-      if (book && libraryChanged) await bumpKoreaderHashRevisions(tx, [current.libraryId, libraryId]);
-      return book ? { ...book, previousLibraryId: current.libraryId, libraryChanged } : null;
+      if (!book || !hasValidPhysicalLocation(book)) return null;
+      if (libraryChanged) await bumpKoreaderHashRevisions(tx, [current.libraryId, libraryId]);
+      return { ...book, previousLibraryId: current.libraryId, libraryChanged };
     });
   }
 
@@ -912,7 +937,7 @@ export class ScannerRepository {
   }
 
   async findPresentDuplicateBookFilesByHash(fileHash: string, sourceBookId: number) {
-    return this.db
+    const rows = await this.db
       .select({
         file: bookFiles,
         bookId: books.id,
@@ -924,6 +949,7 @@ export class ScannerRepository {
       .from(bookFiles)
       .innerJoin(books, eq(books.id, bookFiles.bookId))
       .where(and(eq(bookFiles.fileHash, fileHash), eq(bookFiles.role, 'content'), eq(books.status, 'present'), ne(books.id, sourceBookId)));
+    return rows.filter(hasValidPhysicalLocation);
   }
 
   async replaceDuplicateBookWithMovedBook(input: {
@@ -958,7 +984,7 @@ export class ScannerRepository {
         .innerJoin(books, eq(books.id, bookFiles.bookId))
         .where(and(eq(books.id, input.duplicateBookId), eq(bookFiles.id, input.duplicateFileId), eq(books.status, 'present')))
         .limit(1);
-      if (!duplicate || duplicate.bookId === input.sourceBookId) return null;
+      if (!duplicate || duplicate.bookId === input.sourceBookId || !hasValidPhysicalLocation(duplicate)) return null;
 
       const absorbed = input.absorbDuplicate ? await input.absorbDuplicate(tx) : false;
       if (!absorbed) await deleteBooksWithHashInvalidation(tx, eq(books.id, input.duplicateBookId));

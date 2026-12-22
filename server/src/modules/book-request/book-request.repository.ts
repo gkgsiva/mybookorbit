@@ -37,6 +37,7 @@ import type {
 } from '@bookorbit/types';
 
 import { isUniqueViolation } from '../../common/utils/db-error.utils';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import { DB } from '../../db';
 import * as schema from '../../db/schema';
 import {
@@ -668,9 +669,9 @@ export class BookRequestRepository {
       })
       .from(books)
       .innerJoin(libraries, eq(libraries.id, books.libraryId))
-      .where(eq(books.id, bookId))
+      .where(and(eq(books.id, bookId), isNotNull(books.libraryFolderId), isNotNull(books.folderPath)))
       .limit(1);
-    return row;
+    return row && hasValidPhysicalLocation(row) ? row : undefined;
   }
 
   /** Which media a book already holds, judged by its content files the way ownership is. */

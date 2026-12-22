@@ -16,7 +16,14 @@ import { ReadAloudService } from './read-aloud.service';
 import { ADMIN, bookDetail, COVERAGE, DELETER, JOB_ID, jobRow, okHealth, OTHER, OWNER, REPORT_TOTALS, sourceFiles } from './test-helpers';
 
 function makeService(
-  options: { book?: ReturnType<typeof bookDetail>; health?: unknown; organizationMode?: string; allowedFormats?: string[]; folderPath?: string } = {},
+  options: {
+    book?: ReturnType<typeof bookDetail>;
+    health?: unknown;
+    organizationMode?: string;
+    allowedFormats?: string[];
+    folderPath?: string;
+    placement?: { folderPath: string; allowedFormats: string[] } | null;
+  } = {},
 ) {
   const jobs = {
     findActiveForBook: vi.fn().mockResolvedValue(null),
@@ -24,7 +31,11 @@ function makeService(
     findReadAlongFiles: vi.fn().mockResolvedValue([]),
     findBookPlacement: vi
       .fn()
-      .mockResolvedValue({ folderPath: options.folderPath ?? '/library/novel', allowedFormats: options.allowedFormats ?? ['epub', 'mp3'] }),
+      .mockResolvedValue(
+        options.placement === undefined
+          ? { folderPath: options.folderPath ?? '/library/novel', allowedFormats: options.allowedFormats ?? ['epub', 'mp3'] }
+          : options.placement,
+      ),
     findSourceFiles: vi.fn().mockResolvedValue(sourceFiles()),
     findById: vi.fn().mockResolvedValue(jobRow()),
     findRequesterName: vi.fn().mockResolvedValue('Owner'),
@@ -194,6 +205,12 @@ describe('ReadAloudService.capability', () => {
   it('treats an empty format list as allowing EPUB', async () => {
     const { service } = makeService({ allowedFormats: [] });
     await expect(service.capability(12, OWNER)).resolves.toMatchObject({ eligible: true });
+  });
+
+  it('does not make a locationless metadata-only book eligible for read-aloud generation', async () => {
+    const { service } = makeService({ placement: null });
+
+    await expect(service.capability(12, OWNER)).resolves.toMatchObject({ eligible: false });
   });
 
   it('marks existing read-alongs and shows the active job to anyone with access', async () => {

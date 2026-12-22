@@ -29,6 +29,7 @@ import {
   normalizeCoverAspectRatio,
 } from '@bookorbit/types';
 import { buildContentFilterClauses } from '../../common/utils/content-filter-sql.utils';
+import { hasValidPhysicalLocation } from '../../common/services/book-file-availability.service';
 import { chunk } from '../../common/utils/batch.utils';
 import { ratingColumns } from '../../common/utils/rating.utils';
 import { cawpileColumns, cawpileFromColumns, cawpileSelection, cawpileSetSql, type CawpileInput } from '../../common/utils/cawpile.utils';
@@ -2728,9 +2729,10 @@ export class BookRepository {
         .where(options.onlyMissing ? and(inArray(books.id, uniqueBookIds), eq(books.status, 'missing')) : inArray(books.id, uniqueBookIds))
         .orderBy(asc(books.id))
         .for('update');
-      if (rows.length === 0) return [];
+      const locatedRows = rows.filter(hasValidPhysicalLocation);
+      if (locatedRows.length === 0) return [];
 
-      const libraryFolderIds = [...new Set(rows.map((row) => row.libraryFolderId))].sort((a, b) => a - b);
+      const libraryFolderIds = [...new Set(locatedRows.map((row) => row.libraryFolderId))].sort((a, b) => a - b);
       await tx
         .select({ id: libraryFolders.id })
         .from(libraryFolders)
@@ -2744,7 +2746,7 @@ export class BookRepository {
         .where(inArray(libraryFolders.id, libraryFolderIds));
 
       const pathsByLibraryFolder = new Map<number, Set<string>>();
-      for (const row of rows) {
+      for (const row of locatedRows) {
         let paths = pathsByLibraryFolder.get(row.libraryFolderId);
         if (!paths) {
           paths = new Set<string>();
