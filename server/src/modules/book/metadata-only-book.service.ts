@@ -5,6 +5,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DB } from '../../db';
 import * as schema from '../../db/schema';
 import { authors, bookAuthors, bookMetadata, bookProviderIds, bookSeries, bookSeriesMemberships, books } from '../../db/schema';
+import { refreshSortTitlesForBooks } from '../../db/book-sort-title';
 import { normalizeMetadataText } from '../../common/utils/metadata-text-normalize.utils';
 import { LibraryService } from '../library/library.service';
 import { BookCoverStore } from '../book-cover-store/book-cover-store.service';
@@ -160,6 +161,7 @@ export class MetadataOnlyBookService {
         seriesIndex: dto.series?.position ?? null,
         coverSource: dto.coverUrl ? 'provider' : null,
       });
+      await refreshSortTitlesForBooks(tx, [book.id]);
 
       for (const [index, authorName] of dto.authors.entries()) {
         const name = authorName.trim();

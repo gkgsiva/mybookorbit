@@ -39,6 +39,8 @@ import { DeliveryArtifactRepository } from './delivery-artifact.repository';
 import { DeliveryHashRegistrationService } from './delivery-hash-registration.service';
 import { DeliverySelectionService } from './delivery-selection.service';
 import { AudiolessEpubService } from './audioless-epub.service';
+import { MetadataOnlyBookService } from './metadata-only-book.service';
+import { BookFileAvailabilityService } from '../../common/services/book-file-availability.service';
 
 describe('BookModule', () => {
   it('imports the shared registry used by the file watcher', () => {
@@ -73,6 +75,8 @@ describe('BookModule', () => {
       DeliverySelectionService,
       DeliveryHashRegistrationService,
       ReadingProgressService,
+      MetadataOnlyBookService,
+      BookFileAvailabilityService,
     ]);
     // AudiolessEpubService is exported so the Kobo download path can strip narration itself,
     // without routing through BookService and its RequestUser-based access checks.
@@ -84,6 +88,8 @@ describe('BookModule', () => {
       AudiolessEpubService,
       DeliveryArtifactService,
       DeliverySelectionService,
+      MetadataOnlyBookService,
+      BookFileAvailabilityService,
     ]);
   });
 
