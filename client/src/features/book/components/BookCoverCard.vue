@@ -259,6 +259,7 @@ const coverImageRatio = ref<number | null>(null)
 const coverHovered = ref(false)
 const coverFocused = ref(false)
 const isMissing = computed(() => props.book.status === 'missing')
+const hasNoAttachedFile = computed(() => !isMissing.value && props.book.files.length === 0)
 const showMobileOverlay = ref(false)
 /** An open dock menu blocks the pointer from the page, so without this the card would lose its hover and slide the menu with it. */
 const dockMenuOpen = ref(false)
@@ -777,13 +778,13 @@ const secondaryLabelLocation = computed(() => (props.selectionMode ? null : reso
             </span>
           </button>
 
-          <!-- Missing badge -->
-          <div v-if="isMissing" class="absolute top-1.5 right-1.5 z-20">
+          <div v-if="isMissing || hasNoAttachedFile" class="absolute top-1.5 right-1.5 z-20">
             <span
-              class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-widest px-1.5 py-0.5 rounded-xs bg-amber-600/95 text-white"
+              class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-xs"
+              :class="isMissing ? 'bg-amber-600/95 text-white' : 'bg-muted/95 text-foreground'"
             >
-              <TriangleAlert class="size-2.5 shrink-0" />
-              {{ t('book.card.missing') }}
+              <TriangleAlert v-if="isMissing" class="size-2.5 shrink-0" aria-hidden="true" />
+              {{ isMissing ? t('book.card.missing') : t('book.card.noFileAttached') }}
             </span>
           </div>
 

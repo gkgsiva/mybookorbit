@@ -32,6 +32,7 @@ import BookUploadModal from '@/features/library/components/BookUploadModal.vue'
 import { useBookGenerationSelection } from '@/features/book-generation/composables/useBookGeneration'
 import SelectionActionBar from '@/components/SelectionActionBar.vue'
 import AddToCollectionSheet from '@/features/collection/components/AddToCollectionSheet.vue'
+import LibraryCollectionsPanel from '@/features/collection/components/LibraryCollectionsPanel.vue'
 import MoveToLibrarySheet from '@/features/book/components/MoveToLibrarySheet.vue'
 import { useMoveToLibraryTarget } from '@/features/book/composables/useMoveToLibraryTarget'
 import BulkEditMetadataDialog from '@/features/book/components/BulkEditMetadataDialog.vue'
@@ -983,6 +984,11 @@ defineOptions({ name: 'HomeView' })
         <EntityNotFound v-if="libraryNotFound" :entity="t('views.entity.library')" />
 
         <template v-else>
+          <LibraryCollectionsPanel
+            v-if="libraryId !== null && currentLibrary"
+            :library-id="libraryId"
+            :can-create="canManageLibraries || currentLibrary.accessLevel === 'owner' || currentLibrary.accessLevel === 'editor'"
+          />
           <div v-if="error" class="text-sm text-destructive mb-4">{{ error }}</div>
 
           <!-- Empty state: no matches with filters -->

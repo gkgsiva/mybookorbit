@@ -136,6 +136,7 @@ const seriesLine = computed(() => {
 })
 
 const isMissing = computed(() => props.book.status === 'missing')
+const hasNoAttachedFile = computed(() => !isMissing.value && props.book.files.length === 0)
 const primaryFile = computed(() => getPrimaryBookFile(props.book.files))
 const mediaProfile = computed(() => getBookMediaProfile(props.book.files))
 const isAudiobook = computed(() => mediaProfile.value.primaryMediaKind === 'audiobook')
@@ -495,6 +496,12 @@ function handleRowAuxClick(event: MouseEvent) {
         >
           <TriangleAlert class="size-3 shrink-0" />
           <span class="hidden sm:inline">{{ t('book.card.missing') }}</span>
+        </span>
+        <span
+          v-else-if="hasNoAttachedFile"
+          class="flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-xs bg-muted text-muted-foreground"
+        >
+          {{ t('book.card.noFileAttached') }}
         </span>
         <template v-if="!isMissing">
           <Tooltip v-for="entry in formatEntries" :key="entry.key">

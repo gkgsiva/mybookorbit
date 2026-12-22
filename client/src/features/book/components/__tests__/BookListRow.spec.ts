@@ -176,6 +176,13 @@ describe('BookListRow - missing state', () => {
 })
 
 describe('BookListRow - present state', () => {
+  it('labels a metadata-only book without the missing-file warning', () => {
+    const wrapper = mount(BookListRow, { props: { book: { ...presentBook, files: [] } }, global: globalStubs })
+
+    expect(wrapper.text()).toContain('No File Attached')
+    expect(wrapper.find('[class*="bg-amber-500"]').exists()).toBe(false)
+  })
+
   it('opens book details on row click', async () => {
     const wrapper = mount(BookListRow, { props: { book: presentBook }, global: globalStubs })
 

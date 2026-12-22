@@ -6,6 +6,7 @@ import type { CommunityRatingProviderKey } from "./metadata-fetch";
  *
  * Most fields map directly to a DB column. The exceptions:
  * - `fileAvailability` - derived from `books.status` ('present' | 'missing')
+ * - `attachedFile` - whether a `book_files` row is attached to the book
  * - `communityRating` - from `book_community_ratings.rating` (optionally provider-specific)
  * - `communityRatingCount` - from `book_community_ratings.rating_count` (optionally provider-specific)
  * - `readProgress` - per-user file progress, with audiobook playback progress also considered for audio-only books
@@ -60,6 +61,7 @@ export type StaticRuleField =
   | "startedAt"
   | "finishedAt"
   | "fileAvailability"
+  | "attachedFile"
   | "rating"
   | "cawpileScore"
   | "cawpileKind"
@@ -153,6 +155,7 @@ export const FIELD_OPERATORS: Record<StaticRuleField, RuleOperator[]> = {
   startedAt: ["before", "after", "between", "withinLast", "moreThanAgo", "isEmpty", "isNotEmpty"],
   finishedAt: ["before", "after", "between", "withinLast", "moreThanAgo", "isEmpty", "isNotEmpty"],
   fileAvailability: ["isMissing", "isPresent"],
+  attachedFile: ["isMissing", "isPresent"],
   rating: ["eq", "gt", "gte", "lt", "lte", "isEmpty", "isNotEmpty"],
   cawpileScore: ["eq", "notEq", "gt", "gte", "lt", "lte", "between", "isEmpty", "isNotEmpty"],
   cawpileKind: ["eq", "notEq"],

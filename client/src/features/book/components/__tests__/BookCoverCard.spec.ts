@@ -191,6 +191,13 @@ describe('BookCoverCard — missing state', () => {
     expect(badge.text().toLowerCase()).toContain('missing')
   })
 
+  it('labels a metadata-only book without marking it as missing', () => {
+    const wrapper = mountCard({ ...presentBook, files: [] })
+
+    expect(wrapper.text()).toContain('No File Attached')
+    expect(wrapper.find('[class*="bg-amber-600"]').exists()).toBe(false)
+  })
+
   it('keeps a pointer cursor on a missing book, whose details still open on click', () => {
     const wrapper = mountCard(missingBook)
     const root = wrapper.find('div')

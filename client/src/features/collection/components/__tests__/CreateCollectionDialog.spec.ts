@@ -1,12 +1,27 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
+import { ref } from 'vue'
 import type { Collection } from '@bookorbit/types'
 import CreateCollectionDialog from '../CreateCollectionDialog.vue'
 
 const mockState = vi.hoisted(() => ({
-  createCollection: vi.fn<(name: string, icon: string, description?: string, isPublic?: boolean) => Promise<Collection>>(),
+  createCollection:
+    vi.fn<
+      (
+        name: string,
+        icon: string,
+        description?: string,
+        isPublic?: boolean,
+        libraryId?: number,
+        type?: string,
+        authorId?: number,
+        seriesId?: number,
+      ) => Promise<Collection>
+    >(),
   push: vi.fn<() => void>(),
+  fetchLibraries: vi.fn<() => Promise<void>>(),
+  libraryId: null as { value: number | null } | null,
 }))
 
 vi.mock('../../composables/useCollections', () => ({
@@ -15,6 +30,17 @@ vi.mock('../../composables/useCollections', () => ({
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mockState.push }),
+}))
+
+vi.mock('@/features/library/composables/useLibraries', () => ({
+  useLibraries: () => ({
+    libraries: [{ id: 1, name: 'Fiction' }],
+    fetchLibraries: mockState.fetchLibraries,
+  }),
+}))
+
+vi.mock('@/composables/useLibraryQueryParam', () => ({
+  useLibraryQueryParam: () => mockState.libraryId,
 }))
 
 function makeCollection(overrides: Partial<Collection> = {}): Collection {
@@ -71,18 +97,57 @@ async function fillRequiredFields(wrapper: ReturnType<typeof mountDialog>, name:
 describe('CreateCollectionDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockState.libraryId = ref<number | null>(null)
     mockState.createCollection.mockResolvedValue(makeCollection())
   })
 
   it('creates a private collection and routes to it', async () => {
     const wrapper = mountDialog()
 
+    await wrapper.find('select').setValue('1')
     await fillRequiredFields(wrapper, 'Favorites')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(mockState.createCollection).toHaveBeenCalledWith('Favorites', 'FolderOpen', undefined, undefined)
+    expect(mockState.createCollection).toHaveBeenCalledWith('Favorites', 'FolderOpen', undefined, undefined, 1, 'custom', undefined, undefined)
     expect(mockState.push).toHaveBeenCalledWith({ name: 'collection', params: { id: 4 } })
+  })
+
+  it('preselects the library when opened from its library page', async () => {
+    const wrapper = mountDialog({ initialLibraryId: 1 })
+
+    await fillRequiredFields(wrapper, 'Favorites')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockState.createCollection).toHaveBeenCalledWith('Favorites', 'FolderOpen', undefined, undefined, 1, 'custom', undefined, undefined)
+  })
+
+  it('moves focus into the dialog and wraps keyboard focus', async () => {
+    const wrapper = mount(CreateCollectionDialog, {
+      props: { open: true },
+      attachTo: document.body,
+      global: { stubs: { IconPicker: IconPickerStub } },
+    })
+    await flushPromises()
+
+    const nameInput = document.body.querySelector('#create-collection-name')
+    const dialog = document.body.querySelector('[role="dialog"]')
+    const focusable = dialog?.querySelectorAll<HTMLElement>(
+      'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+    )
+    const firstFocusable = focusable?.item(0)
+    const lastFocusable = focusable?.item((focusable?.length ?? 0) - 1)
+    expect(document.activeElement).toBe(nameInput)
+
+    firstFocusable?.focus()
+    firstFocusable?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
+    await flushPromises()
+
+    expect(document.activeElement).toBe(lastFocusable)
+    firstFocusable?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    wrapper.unmount()
   })
 
   it('does not submit without a name', async () => {

@@ -1,5 +1,25 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { AnyColumn, SQL, and, arrayContains, arrayOverlaps, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql } from 'drizzle-orm';
+import {
+  AnyColumn,
+  SQL,
+  and,
+  arrayContains,
+  arrayOverlaps,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  not,
+  notExists,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { alias } from 'drizzle-orm/pg-core';
 
@@ -327,6 +347,8 @@ export class BookQueryBuilder {
         return this.readStatusDateRuleToSql(field, operator, value as string | number, valueTo as string | number | undefined, userId, timeZone);
       case 'fileAvailability':
         return this.statusRuleToSql(operator);
+      case 'attachedFile':
+        return this.attachedFileRuleToSql(operator);
       case 'readProgress':
         return this.readProgressRuleToSql(operator, userId);
       case 'readStatus':
@@ -1146,6 +1168,18 @@ export class BookQueryBuilder {
         return eq(books.status, 'present');
       default:
         throw new BadRequestException(`Invalid operator '${operator}' for status field`);
+    }
+  }
+
+  private attachedFileRuleToSql(operator: string): SQL {
+    const attachedFile = this.db.select({ id: bookFiles.id }).from(bookFiles).where(eq(bookFiles.bookId, books.id));
+    switch (operator) {
+      case 'isMissing':
+        return notExists(attachedFile);
+      case 'isPresent':
+        return exists(attachedFile);
+      default:
+        throw new BadRequestException(`Invalid operator '${operator}' for attached-file field`);
     }
   }
 

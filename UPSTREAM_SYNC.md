@@ -159,3 +159,11 @@ After synchronization, run the focused collection and file-availability suites, 
 Stop deployment if migration replay or compatibility tests fail.
 
 Restore the database snapshot before rerunning migrations. Do not run destructive migrations against production.
+
+## Milestone 8 library-first UI
+
+`client/src/features/collection/components/LibraryCollectionsPanel.vue` adds library-scoped collection navigation using the existing `GET /api/v1/collections` response and collection route. `CreateCollectionDialog.vue` accepts an optional initial library id and description; the global sidebar flow remains compatible because both props are optional. `HomeView.vue` adds the panel only when a specific library is open and gates collection creation using existing library access information.
+
+`client/src/features/book/components/BookCoverCard.vue` and `BookListRow.vue` distinguish metadata-only records with a **No File Attached** label while retaining the existing scanner-missing badge. `packages/types/src/query.ts` and `client/src/features/book/lib/filter-fields.ts` add the `attachedFile` filter field; `server/src/modules/book/book-query-builder.service.ts` evaluates it with an `exists` check on `book_files`. The older `fileAvailability` rule remains tied to `books.status`, so previously saved scanner-status filters retain their meaning.
+
+No migration or endpoint change accompanies this slice; the shared query field is an additive API contract. Watch for upstream changes to static filter-field unions, `FIELD_OPERATORS`, filter-field catalogs, and query-builder rule dispatch. The library panel uses existing collection `bookCount` values and does not provide aggregate file-availability or pending-discovery counts.

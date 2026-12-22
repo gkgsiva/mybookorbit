@@ -104,6 +104,7 @@ export const FILTER_FIELD_KINDS: Record<StaticRuleField, FilterKind> = {
   pageCount: 'number',
   addedAt: 'date',
   fileAvailability: 'choice',
+  attachedFile: 'choice',
   cover: 'choice',
   audioCover: 'choice',
   publishedDate: 'date',
@@ -152,6 +153,7 @@ export const FILTER_FIELD_ICONS: Record<StaticRuleField, Component> = {
   pageCount: FileText,
   addedAt: CalendarPlus,
   fileAvailability: FileCheck,
+  attachedFile: FileCheck,
   cover: Image,
   audioCover: Headphones,
   publishedDate: Calendar,
@@ -186,7 +188,7 @@ export const FILTER_FIELD_GROUPS: { key: Exclude<FilterGroupKey, 'custom'>; fiel
   { key: 'cawpile', fields: [...CAWPILE_RULE_FIELDS] },
   {
     key: 'library',
-    fields: ['library', 'collection', 'format', 'fileSize', 'pageCount', 'addedAt', 'fileAvailability', 'cover', 'audioCover'],
+    fields: ['library', 'collection', 'format', 'fileSize', 'pageCount', 'addedAt', 'fileAvailability', 'attachedFile', 'cover', 'audioCover'],
   },
   {
     key: 'metadata',

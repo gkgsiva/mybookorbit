@@ -60,6 +60,7 @@ import {
   authors,
   bookCustomMetadataValues,
   bookFileTexts,
+  bookFiles,
   bookMetadata,
   bookSeries,
   books,
@@ -1975,6 +1976,23 @@ describe('statusRuleToSql (fileAvailability)', () => {
     const { builder } = makeBuilder();
     const where = builder.buildWhere(wrapRule({ type: 'rule', field: 'fileAvailability', operator: 'isPresent' }) as never, BASE_CTX) as any;
     expect(getRuleSql(where)).toMatchObject({ type: 'eq', right: 'present' });
+  });
+});
+
+describe('attachedFileRuleToSql', () => {
+  it('checks for a book_files row when filtering books with files', () => {
+    const { builder, db } = makeBuilder();
+    const where = builder.buildWhere(wrapRule({ type: 'rule', field: 'attachedFile', operator: 'isPresent' }) as never, BASE_CTX) as any;
+
+    expect(db.select).toHaveBeenCalledWith({ id: bookFiles.id });
+    expect(getRuleSql(where)).toMatchObject({ type: 'exists' });
+  });
+
+  it('excludes books with attached files when filtering books without files', () => {
+    const { builder } = makeBuilder();
+    const where = builder.buildWhere(wrapRule({ type: 'rule', field: 'attachedFile', operator: 'isMissing' }) as never, BASE_CTX) as any;
+
+    expect(getRuleSql(where)).toMatchObject({ type: 'notExists' });
   });
 });
 

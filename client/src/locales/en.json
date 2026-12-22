@@ -7541,6 +7541,7 @@
     },
     "card": {
       "missing": "Missing",
+      "noFileAttached": "No File Attached",
       "selectBook": "Select {title}",
       "moreActions": "More actions for {title}",
       "storyGuide": "Story guide ready in the apps",
@@ -7884,6 +7885,7 @@
         "startedAt": "Date Started",
         "finishedAt": "Date Finished",
         "fileAvailability": "File Availability",
+        "attachedFile": "Attached File",
         "rating": "Rating",
         "communityRating": "Community Rating",
         "communityRatingCount": "Community Review Count",
@@ -13281,6 +13283,15 @@
     }
   },
   "collection": {
+    "libraryPanel": {
+      "title": "Collections in this library",
+      "count": "{count, plural, one {# collection} other {# collections}}",
+      "bookCount": "{count, plural, one {# book} other {# books}}",
+      "create": "Create collection",
+      "empty": "No collections in this library yet.",
+      "following": "Following",
+      "loadFailed": "Could not load this library's collections."
+    },
     "visibleToAll": "Visible to all users",
     "visibleToAllHint": "Every user can see this collection, but only you can change its books",
     "following": {
@@ -13335,6 +13346,7 @@
     },
     "dialog": {
       "name": "Name",
+      "description": "Description (optional)",
       "icon": "Icon",
       "iconPlaceholder": "Choose an icon...",
       "library": "Library",
@@ -13349,11 +13361,17 @@
       "typeCustom": "Custom collection",
       "typeAuthor": "Author collection",
       "typeSeries": "Series collection",
+      "typeLabels": {
+        "custom": "Custom",
+        "author": "Author",
+        "series": "Series"
+      },
       "author": "Author",
       "series": "Series",
       "search": "Search",
       "sourceRequired": "Select an author or series",
-      "sourceSearchFailed": "Failed to search existing metadata"
+      "sourceSearchFailed": "Failed to search existing metadata",
+      "selectedSource": "Selected: {name}"
     },
     "createDialog": {
       "title": "New Collection",

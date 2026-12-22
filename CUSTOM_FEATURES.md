@@ -169,3 +169,15 @@ Provider coverage is intentionally incomplete. Author discovery uses the bounded
 Milestone 7's migration generation exposed a mismatch between migration `0191_metadata_only_books.sql` and the Drizzle book schema. `server/src/db/schema/books.ts` now represents `library_folder_id` and `folder_path` as nullable, matching the existing migration. `hasValidPhysicalLocation()` in `server/src/common/services/book-file-availability.service.ts` centralizes the physical-location guard. Scanner, file-write, delivery, reading, and related file-dependent paths filter or reject locationless books; metadata-only lookup and collection behavior remain available. Migration `0192` does not alter either book-location column.
 
 Regression tests cover scanner folder lookup, read-aloud eligibility, generated file writes, OPDS delivery catalogs, and migration replay. The migration replay test requires `BOOKORBIT_RUN_MIGRATION_E2E=1` and a disposable PostgreSQL `DATABASE_URL`.
+
+## Milestone 8 library-first UI
+
+The library view now includes `client/src/features/collection/components/LibraryCollectionsPanel.vue`, which lists collections already assigned to the selected library and links to the existing collection route. Collection creation opened from this panel preselects that library. The existing create dialog accepts an optional description and suggests the selected author or series name when no collection name has been entered.
+
+Grid and list book entries label a present book with no attached file as **No File Attached**. Books marked missing by the scanner retain the distinct missing-file state and warning. This does not change file storage, upload adoption, collection membership, or the existing collection-following and discovery review flows.
+
+The shared query API has an additive `attachedFile` filter field. It checks for a `book_files` row and supports the existing `isPresent` and `isMissing` operators, so filtering remains server-side and works with search, sorting, and pagination on library and collection queries. The existing `fileAvailability` field remains based on scanner status to preserve saved filters.
+
+No endpoint or database migration was added for these UI changes. Modified integration points include `client/src/views/HomeView.vue`, `client/src/features/collection/components/CreateCollectionDialog.vue`, the book grid/list cards, `client/src/features/book/lib/filter-fields.ts`, `packages/types/src/query.ts`, and `server/src/modules/book/book-query-builder.service.ts`.
+
+The library panel reports its assigned collection list and each collection's existing book count. Aggregate per-library/per-collection file counts and pending-discovery totals are not currently exposed there. Dedicated author grouping and series-statistics layouts are also not part of this incremental UI slice; author/series collections continue using the shared collection browse view and following panel.

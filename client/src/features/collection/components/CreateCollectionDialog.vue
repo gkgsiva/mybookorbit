@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { X } from '@lucide/vue'
@@ -11,7 +11,7 @@ import { useLibraryQueryParam } from '@/composables/useLibraryQueryParam'
 import { api } from '@/lib/api'
 import type { CollectionType } from '@bookorbit/types'
 
-defineProps<{ open: boolean }>()
+const props = defineProps<{ open: boolean; initialLibraryId?: number | null }>()
 const emit = defineEmits<{ close: [] }>()
 
 const router = useRouter()
@@ -21,6 +21,7 @@ const selectedLibraryId = useLibraryQueryParam()
 const { t } = useI18n()
 
 const name = ref('')
+const description = ref('')
 const icon = ref('')
 const isPublic = ref(false)
 const saving = ref(false)
@@ -33,9 +34,34 @@ const sourceItems = ref<Array<{ id: number; name: string }>>([])
 const selectedSourceId = ref<number | null>(null)
 const sourceLoading = ref(false)
 const sourceError = ref<string | null>(null)
+const dialogElement = ref<HTMLElement | null>(null)
+let previouslyFocusedElement: HTMLElement | null = null
 
 onMounted(() => {
   void fetchLibraries()
+})
+
+watch(
+  () => props.open,
+  async (open) => {
+    if (open && props.initialLibraryId != null) selectedLibraryId.value = props.initialLibraryId
+    if (open) {
+      previouslyFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      await nextTick()
+      const firstInput = dialogElement.value?.querySelector<HTMLElement>('#create-collection-name')
+      const firstFocusable = dialogElement.value?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled]), select:not([disabled])')
+      const initialFocus = firstInput ?? firstFocusable
+      initialFocus?.focus()
+    } else {
+      previouslyFocusedElement?.focus()
+      previouslyFocusedElement = null
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  previouslyFocusedElement?.focus()
 })
 
 async function searchSource() {
@@ -63,6 +89,36 @@ function selectSource(source: { id: number; name: string }) {
   selectedSourceId.value = source.id
   sourceQuery.value = source.name
   sourceItems.value = []
+  if (!trimmedName.value) name.value = source.name
+}
+
+function handleClose() {
+  emit('close')
+}
+
+function handleDialogKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    handleClose()
+    return
+  }
+  if (event.key !== 'Tab') return
+
+  const focusable = dialogElement.value?.querySelectorAll<HTMLElement>(
+    'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+  )
+  const first = focusable?.item(0)
+  const last = focusable?.item((focusable?.length ?? 0) - 1)
+  if (!first || !last) {
+    event.preventDefault()
+    dialogElement.value?.focus()
+  } else if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
 }
 
 async function submit() {
@@ -88,7 +144,7 @@ async function submit() {
     const collection = await createCollection(
       trimmedName.value,
       trimmedIcon.value,
-      undefined,
+      description.value.trim() || undefined,
       isPublic.value || undefined,
       selectedLibraryId.value,
       collectionType.value,
@@ -96,6 +152,7 @@ async function submit() {
       collectionType.value === 'series' ? (selectedSourceId.value ?? undefined) : undefined,
     )
     name.value = ''
+    description.value = ''
     icon.value = ''
     isPublic.value = false
     collectionType.value = 'custom'
@@ -115,19 +172,33 @@ async function submit() {
 <template>
   <Teleport to="body">
     <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center">
-      <div class="absolute inset-0 bg-scrim" @click="emit('close')" />
-      <div class="relative z-10 w-full max-w-md mx-4 bg-card border border-border rounded-lg shadow-2xl p-6">
+      <div class="absolute inset-0 bg-scrim" @click="handleClose" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-collection-title"
+        ref="dialogElement"
+        tabindex="-1"
+        class="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md mx-4 overflow-y-auto bg-card border border-border rounded-lg shadow-2xl p-6"
+        @keydown="handleDialogKeydown"
+      >
         <div class="flex items-center justify-between mb-5">
-          <h2 class="text-base font-semibold text-foreground">{{ t('collection.createDialog.title') }}</h2>
-          <button @click="emit('close')" class="text-muted-foreground hover:text-foreground transition-colors">
-            <X :size="18" />
+          <h2 id="create-collection-title" class="text-base font-semibold text-foreground">{{ t('collection.createDialog.title') }}</h2>
+          <button
+            type="button"
+            :aria-label="t('common.close')"
+            @click="handleClose"
+            class="text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <X :size="18" aria-hidden="true" />
           </button>
         </div>
 
         <form @submit.prevent="submit" class="flex flex-col gap-4">
           <div class="flex flex-col gap-1.5">
-            <label class="text-sm font-medium text-foreground">{{ t('collection.dialog.name') }}</label>
+            <label for="create-collection-name" class="text-sm font-medium text-foreground">{{ t('collection.dialog.name') }}</label>
             <input
+              id="create-collection-name"
               v-model="name"
               type="text"
               :placeholder="t('collection.createDialog.namePlaceholder')"
@@ -142,8 +213,19 @@ async function submit() {
           </div>
 
           <div class="flex flex-col gap-1.5">
-            <label class="text-sm font-medium text-foreground">{{ t('collection.dialog.library') }}</label>
+            <label for="create-collection-description" class="text-sm font-medium text-foreground">{{ t('collection.dialog.description') }}</label>
+            <textarea
+              id="create-collection-description"
+              v-model="description"
+              rows="2"
+              class="rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label for="create-collection-library" class="text-sm font-medium text-foreground">{{ t('collection.dialog.library') }}</label>
             <select
+              id="create-collection-library"
               v-model="selectedLibraryId"
               class="h-9 rounded-md border border-input bg-background text-foreground text-sm px-3 focus:outline-none focus:ring-2 focus:ring-primary"
             >
@@ -153,8 +235,12 @@ async function submit() {
           </div>
 
           <div class="flex flex-col gap-1.5">
-            <label class="text-sm font-medium text-foreground">{{ t('collection.dialog.type') }}</label>
-            <select v-model="collectionType" class="h-9 rounded-md border border-input bg-background text-foreground text-sm px-3">
+            <label for="create-collection-type" class="text-sm font-medium text-foreground">{{ t('collection.dialog.type') }}</label>
+            <select
+              id="create-collection-type"
+              v-model="collectionType"
+              class="h-9 rounded-md border border-input bg-background text-foreground text-sm px-3"
+            >
               <option value="custom">{{ t('collection.dialog.typeCustom') }}</option>
               <option value="author">{{ t('collection.dialog.typeAuthor') }}</option>
               <option value="series">{{ t('collection.dialog.typeSeries') }}</option>
@@ -169,6 +255,7 @@ async function submit() {
               <input
                 v-model="sourceQuery"
                 type="search"
+                :aria-label="collectionType === 'author' ? t('collection.dialog.author') : t('collection.dialog.series')"
                 class="h-9 flex-1 rounded-md border border-input bg-background text-foreground text-sm px-3"
               />
               <button
@@ -191,6 +278,9 @@ async function submit() {
                 {{ source.name }}
               </button>
             </div>
+            <p v-if="selectedSourceId != null" class="text-xs text-muted-foreground">
+              {{ t('collection.dialog.selectedSource', { name: sourceQuery }) }}
+            </p>
             <p v-if="sourceError" class="text-xs text-destructive">{{ sourceError }}</p>
           </div>
 
@@ -207,7 +297,7 @@ async function submit() {
           <div class="flex justify-end gap-2 mt-1">
             <button
               type="button"
-              @click="emit('close')"
+              @click="handleClose"
               class="h-9 px-4 rounded-md border border-input bg-background text-sm text-foreground hover:bg-muted transition-colors"
             >
               {{ t('common.cancel') }}
