@@ -11,7 +11,7 @@ describe('delivery stream byte stability', () => {
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'delivery-stream-'));
     const path = join(root, 'book.epub');
-    const content = Buffer.alloc(256 * 1024, 17);
+    const content = Buffer.alloc(16 * 1024 * 1024, 17);
     await writeFile(path, content);
     artifact = {
       path,
