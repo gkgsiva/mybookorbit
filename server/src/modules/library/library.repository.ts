@@ -186,22 +186,46 @@ export class LibraryRepository {
     });
   }
 
-  async getStats(libraryId: number) {
-    const stats = await this.getStatsForLibraries([libraryId]);
+  async getStats(libraryId: number, contentFilters?: ContentFilterRules) {
+    const stats = await this.getStatsForLibraries([libraryId], contentFilters);
     return stats.get(libraryId)!;
   }
 
-  async getStatsForLibraries(libraryIds: number[]) {
+  async getStatsForLibraries(libraryIds: number[], contentFilters?: ContentFilterRules) {
     const stats = new Map<number, Required<LibraryStats>>();
-    for (const id of libraryIds) stats.set(id, { totalBooks: 0, totalSizeBytes: 0, formatCounts: {}, heldFormatCounts: {} });
+    for (const id of libraryIds) {
+      stats.set(id, {
+        totalBooks: 0,
+        totalKnownBooks: 0,
+        booksWithFiles: 0,
+        metadataOnlyBooks: 0,
+        missingPhysicalFileBooks: 0,
+        totalSizeBytes: 0,
+        formatCounts: {},
+        heldFormatCounts: {},
+      });
+    }
     if (stats.size === 0) return stats;
 
-    const presentInLibraries = and(inArray(books.libraryId, libraryIds), eq(books.status, LIBRARY_BOOK_STATUS_PRESENT));
+    const contentFilterClauses = contentFilters ? buildContentFilterClauses(contentFilters, this.db) : [];
+    const inAccessibleLibraries = and(inArray(books.libraryId, libraryIds), ...contentFilterClauses)!;
+    const presentInLibraries = and(inAccessibleLibraries, eq(books.status, LIBRARY_BOOK_STATUS_PRESENT))!;
     const [countRows, formatRows, sizeRows] = await Promise.all([
       this.db
-        .select({ libraryId: books.libraryId, count: sql<number>`count(*)::int` })
+        .select({
+          libraryId: books.libraryId,
+          count: sql<number>`count(*) filter (where ${books.status} = ${LIBRARY_BOOK_STATUS_PRESENT})::int`,
+          totalKnownBooks: sql<number>`count(*) filter (where ${books.status} <> 'processing')::int`,
+          booksWithFiles: sql<number>`count(*) filter (where ${books.status} = 'present' and exists (
+            select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id}
+          ))::int`,
+          metadataOnlyBooks: sql<number>`count(*) filter (where ${books.status} = 'present' and not exists (
+            select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id}
+          ))::int`,
+          missingPhysicalFileBooks: sql<number>`count(*) filter (where ${books.status} = 'missing')::int`,
+        })
         .from(books)
-        .where(presentInLibraries)
+        .where(inAccessibleLibraries)
         .groupBy(books.libraryId),
       this.db
         .select({
@@ -222,7 +246,14 @@ export class LibraryRepository {
         .groupBy(books.libraryId),
     ]);
 
-    for (const row of countRows) stats.get(row.libraryId)!.totalBooks = row.count;
+    for (const row of countRows) {
+      const libraryStats = stats.get(row.libraryId)!;
+      libraryStats.totalBooks = row.count;
+      libraryStats.totalKnownBooks = row.totalKnownBooks;
+      libraryStats.booksWithFiles = row.booksWithFiles;
+      libraryStats.metadataOnlyBooks = row.metadataOnlyBooks;
+      libraryStats.missingPhysicalFileBooks = row.missingPhysicalFileBooks;
+    }
     for (const row of sizeRows) stats.get(row.libraryId)!.totalSizeBytes = toSafeNumber(toBigInt(row.totalSize));
     for (const row of formatRows) {
       if (!row.format) continue;

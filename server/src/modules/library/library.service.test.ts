@@ -1052,11 +1052,12 @@ describe('LibraryService', () => {
     };
     scannerService.getLatestScans.mockResolvedValue(new Map([[1, lastScan]]));
 
-    const result = await service.getOverview({ id: 7, isSuperuser: false } as any);
+    const contentFilters = { filtered: true };
+    const result = await service.getOverview({ id: 7, isSuperuser: false, contentFilters } as any);
 
     expect(scopeRepo.findGrantedLevels).toHaveBeenCalledWith(7, undefined);
     expect(scopeRepo.findAllIds).not.toHaveBeenCalled();
-    expect(libraryRepo.getStatsForLibraries).toHaveBeenCalledWith([1, 2]);
+    expect(libraryRepo.getStatsForLibraries).toHaveBeenCalledWith([1, 2], contentFilters);
     expect(result).toEqual([
       { libraryId: 1, totalBooks: 381, totalSizeBytes: 727, formatCounts: { epub: 305 }, heldFormatCounts: { epub: 305, kepub: 1 }, lastScan },
       { libraryId: 2, totalBooks: 0, totalSizeBytes: 0, formatCounts: {}, heldFormatCounts: {}, lastScan: null },
@@ -1084,7 +1085,17 @@ describe('LibraryService', () => {
     libraryRepo.findById.mockResolvedValue([{ id: 1, name: 'L' }]);
     libraryRepo.getStats.mockRejectedValue(new RangeError('overflow'));
 
-    await expect(service.getStats(1)).rejects.toBeInstanceOf(InternalServerErrorException);
+    await expect(service.getStats(1, { id: 1, isSuperuser: true } as any)).rejects.toBeInstanceOf(InternalServerErrorException);
+  });
+
+  it('getStats applies the caller content filters to the aggregate counts', async () => {
+    libraryRepo.findById.mockResolvedValue([{ id: 1, name: 'L' }]);
+    const contentFilters = { filtered: true };
+    const user = { id: 7, isSuperuser: false, contentFilters } as any;
+
+    await service.getStats(1, user);
+
+    expect(libraryRepo.getStats).toHaveBeenCalledWith(1, contentFilters);
   });
 
   it('writeMetadataToFiles blocks non-dry-run when file write is disabled', async () => {

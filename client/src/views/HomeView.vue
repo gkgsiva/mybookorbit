@@ -34,6 +34,7 @@ import { useBookGenerationSelection } from '@/features/book-generation/composabl
 import SelectionActionBar from '@/components/SelectionActionBar.vue'
 import AddToCollectionSheet from '@/features/collection/components/AddToCollectionSheet.vue'
 import LibraryCollectionsPanel from '@/features/collection/components/LibraryCollectionsPanel.vue'
+import LibrarySummaryPanel from '@/features/library/components/LibrarySummaryPanel.vue'
 import MoveToLibrarySheet from '@/features/book/components/MoveToLibrarySheet.vue'
 import { useMoveToLibraryTarget } from '@/features/book/composables/useMoveToLibraryTarget'
 import BulkEditMetadataDialog from '@/features/book/components/BulkEditMetadataDialog.vue'
@@ -389,7 +390,7 @@ const canUpload = computed(() => hasPermission('library_upload'))
 const canExport = computed(() => hasPermission('library_download') && !isDemoRestrictedAccount.value)
 const hasPageMenu = computed(() => canExport.value || ((canManageLibraries.value || canUpload.value) && currentLibrary.value !== undefined))
 
-const { sizeBytes, lastScanAt, refresh: refreshHeaderFacts } = useLibraryHeaderFacts(libraryId, canManageLibraries)
+const { libraryStats, sizeBytes, lastScanAt, refresh: refreshHeaderFacts } = useLibraryHeaderFacts(libraryId, canManageLibraries)
 const libraryScanning = computed(() => libraryId.value !== null && isScanning(libraryId.value))
 
 function reloadAfterLibraryChange() {
@@ -999,6 +1000,7 @@ defineOptions({ name: 'HomeView' })
             :library-id="libraryId"
             :can-create="canManageLibraries || currentLibrary.accessLevel === 'owner' || currentLibrary.accessLevel === 'editor'"
           />
+          <LibrarySummaryPanel v-if="libraryId !== null && libraryStats" :stats="libraryStats" />
           <div v-if="error" class="text-sm text-destructive mb-4">{{ error }}</div>
 
           <!-- Empty state: no matches with filters -->

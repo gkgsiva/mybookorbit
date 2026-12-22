@@ -455,7 +455,7 @@ export class LibraryService {
 
     let stats: Awaited<ReturnType<LibraryRepository['getStatsForLibraries']>>;
     try {
-      stats = await this.libraryRepo.getStatsForLibraries(libraryIds);
+      stats = await this.libraryRepo.getStatsForLibraries(libraryIds, this.libraryScope.seesAllLibraries(user) ? undefined : user.contentFilters);
     } catch (err) {
       if (err instanceof RangeError) {
         throw new InternalServerErrorException('Library stats exceed supported size range');
@@ -471,11 +471,11 @@ export class LibraryService {
     }));
   }
 
-  async getStats(libraryId: number) {
+  async getStats(libraryId: number, user: RequestUser) {
     const [existing] = await this.libraryRepo.findById(libraryId);
     if (!existing) throw new NotFoundException('Library not found');
     try {
-      return await this.libraryRepo.getStats(libraryId);
+      return await this.libraryRepo.getStats(libraryId, this.libraryScope.seesAllLibraries(user) ? undefined : user.contentFilters);
     } catch (err) {
       if (err instanceof RangeError) {
         throw new InternalServerErrorException('Library stats exceed supported size range');

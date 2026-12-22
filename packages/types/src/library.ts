@@ -104,6 +104,11 @@ export interface AddedAtRecomputeJob {
 
 export interface LibraryStats {
   totalBooks: number;
+  /** All non-processing book records, including books marked missing by the scanner. */
+  totalKnownBooks?: number;
+  booksWithFiles?: number;
+  metadataOnlyBooks?: number;
+  missingPhysicalFileBooks?: number;
   totalSizeBytes: number;
   /** Books grouped by primary file format. */
   formatCounts: Record<string, number>;

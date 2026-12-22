@@ -154,8 +154,8 @@ export class LibraryController {
 
   @Get(':id/stats')
   @RequireLibraryAccess('viewer')
-  getStats(@Param('id', ParseIntPipe) id: number) {
-    return this.libraryService.getStats(id);
+  getStats(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    return this.libraryService.getStats(id, user);
   }
 
   @Get(':id/recompute-added-at')

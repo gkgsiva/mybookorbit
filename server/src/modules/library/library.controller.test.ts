@@ -45,6 +45,15 @@ describe('LibraryController', () => {
     expect(libraryService.getOverview).toHaveBeenCalledWith(user);
   });
 
+  it('getStats passes the caller through so content filters scope the counts', async () => {
+    const user = { id: 7, isSuperuser: false } as any;
+    libraryService.getStats.mockResolvedValue({});
+
+    await controller.getStats(7, user);
+
+    expect(libraryService.getStats).toHaveBeenCalledWith(7, user);
+  });
+
   it('writeMetadataToFiles blocks non-dry-run when file write is disabled', async () => {
     libraryService.writeMetadataToFiles.mockRejectedValue(new BadRequestException('disabled'));
     const reply = {

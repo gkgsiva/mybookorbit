@@ -9,6 +9,7 @@ import { useScanProgress } from '@/features/scanner/composables/useScanProgress'
  * when a scan of this library finishes.
  */
 export function useLibraryHeaderFacts(libraryId: Ref<number | null>, canSeeScans: Ref<boolean>) {
+  const libraryStats = ref<LibraryStats | null>(null)
   const sizeBytes = ref<number | null>(null)
   const lastScanAt = ref<string | null>(null)
   const { isScanning } = useScanProgress()
@@ -18,6 +19,7 @@ export function useLibraryHeaderFacts(libraryId: Ref<number | null>, canSeeScans
     const id = libraryId.value
     const run = ++generation
     if (id === null) {
+      libraryStats.value = null
       sizeBytes.value = null
       lastScanAt.value = null
       return
@@ -33,6 +35,7 @@ export function useLibraryHeaderFacts(libraryId: Ref<number | null>, canSeeScans
         : Promise.resolve(null),
     ])
     if (run !== generation) return
+    libraryStats.value = stats
     sizeBytes.value = stats?.totalSizeBytes ?? null
     lastScanAt.value = history?.find((entry) => entry.status === 'completed' && entry.completedAt)?.completedAt ?? null
   }
@@ -44,5 +47,5 @@ export function useLibraryHeaderFacts(libraryId: Ref<number | null>, canSeeScans
     if (before && !now) void load()
   })
 
-  return { sizeBytes, lastScanAt, scanning, refresh: load }
+  return { libraryStats, sizeBytes, lastScanAt, scanning, refresh: load }
 }

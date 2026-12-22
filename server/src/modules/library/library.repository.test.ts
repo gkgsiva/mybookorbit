@@ -204,8 +204,8 @@ describe('LibraryRepository', () => {
   it('getStatsForLibraries reports primary and held formats for each requested library in three queries', async () => {
     mockStatsRows(
       [
-        { libraryId: 1, count: 3 },
-        { libraryId: 2, count: 1 },
+        { libraryId: 1, count: 3, totalKnownBooks: 4, booksWithFiles: 2, metadataOnlyBooks: 1, missingPhysicalFileBooks: 1 },
+        { libraryId: 2, count: 1, totalKnownBooks: 1, booksWithFiles: 1, metadataOnlyBooks: 0, missingPhysicalFileBooks: 0 },
       ],
       [
         { libraryId: 1, format: 'epub', primaryCount: 2, heldCount: 2 },
@@ -223,12 +223,34 @@ describe('LibraryRepository', () => {
     expect(db.select).toHaveBeenCalledTimes(3);
     expect(stats.get(1)).toEqual({
       totalBooks: 3,
+      totalKnownBooks: 4,
+      booksWithFiles: 2,
+      metadataOnlyBooks: 1,
+      missingPhysicalFileBooks: 1,
       totalSizeBytes: 3700,
       formatCounts: { epub: 2, pdf: 1 },
       heldFormatCounts: { epub: 2, kepub: 2, pdf: 1 },
     });
-    expect(stats.get(2)).toEqual({ totalBooks: 1, totalSizeBytes: 406_000_000, formatCounts: { mp3: 1 }, heldFormatCounts: { mp3: 1 } });
-    expect(stats.get(3)).toEqual({ totalBooks: 0, totalSizeBytes: 0, formatCounts: {}, heldFormatCounts: {} });
+    expect(stats.get(2)).toEqual({
+      totalBooks: 1,
+      totalKnownBooks: 1,
+      booksWithFiles: 1,
+      metadataOnlyBooks: 0,
+      missingPhysicalFileBooks: 0,
+      totalSizeBytes: 406_000_000,
+      formatCounts: { mp3: 1 },
+      heldFormatCounts: { mp3: 1 },
+    });
+    expect(stats.get(3)).toEqual({
+      totalBooks: 0,
+      totalKnownBooks: 0,
+      booksWithFiles: 0,
+      metadataOnlyBooks: 0,
+      missingPhysicalFileBooks: 0,
+      totalSizeBytes: 0,
+      formatCounts: {},
+      heldFormatCounts: {},
+    });
   });
 
   it('getStatsForLibraries issues no query for an empty id list', async () => {
@@ -237,7 +259,11 @@ describe('LibraryRepository', () => {
   });
 
   it('getStats throws when totalSizeBytes exceeds safe integer range', async () => {
-    mockStatsRows([{ libraryId: 9, count: 1 }], [], [{ libraryId: 9, totalSize: '9007199254740992' }]);
+    mockStatsRows(
+      [{ libraryId: 9, count: 1, totalKnownBooks: 1, booksWithFiles: 1, metadataOnlyBooks: 0, missingPhysicalFileBooks: 0 }],
+      [],
+      [{ libraryId: 9, totalSize: '9007199254740992' }],
+    );
     await expect(repo.getStats(9)).rejects.toThrow('totalSizeBytes exceeds Number.MAX_SAFE_INTEGER');
   });
 });
