@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatNumber } from '@/i18n/formatters'
 import type { SortSpec } from '@bookorbit/types'
@@ -12,13 +13,35 @@ import type { BookListPage } from '@/features/book/composables/useBookListPage'
  * The books themselves in whichever view is active, the list view's load-more sentinel and the jump
  * rail. The host renders it inside its scrolling `<main>`, after its own empty states.
  */
-defineProps<{
-  page: BookListPage
-  /** The sort the table marks as its default; the library default when absent. */
-  defaultSort?: SortSpec[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    page: BookListPage
+    /** The sort the table marks as its default; the library default when absent. */
+    defaultSort?: SortSpec[]
+    groupBySeries?: boolean
+  }>(),
+  { groupBySeries: false },
+)
 
 const { t } = useI18n()
+
+const listEntries = computed(() => {
+  const entries: Array<{ kind: 'heading'; key: string; title: string } | { kind: 'book'; key: string; book: BookListPage['books'][number] }> = []
+  let previousGroup: string | null = null
+
+  for (const book of props.page.contiguousPrefix) {
+    if (props.groupBySeries) {
+      const title = book.seriesName?.trim() || t('collection.preview.standaloneBooks')
+      const group = book.seriesName?.trim().toLocaleLowerCase() || 'standalone'
+      if (group !== previousGroup) {
+        entries.push({ kind: 'heading', key: `heading:${group}:${book.id}`, title })
+        previousGroup = group
+      }
+    }
+    entries.push({ kind: 'book', key: `book:${book.id}`, book })
+  }
+  return entries
+})
 </script>
 
 <template>
@@ -41,17 +64,24 @@ const { t } = useI18n()
   />
 
   <div v-if="page.effectiveViewMode === 'list' && page.contiguousPrefix.length > 0" class="flex flex-col divide-y divide-border">
-    <BookListRow
-      v-for="book in page.contiguousPrefix"
-      :key="book.id"
-      :book="book"
-      :selection-mode="page.selectionMode"
-      :selected="page.isSelected(book.id)"
-      :allow-move-to-library="true"
-      @select="page.handleSelect(book.id, $event)"
-      @action="page.handleBookAction(book, $event)"
-      @update:book="page.handleTableBookUpdate"
-    />
+    <template v-for="entry in listEntries" :key="entry.key">
+      <h2
+        v-if="entry.kind === 'heading'"
+        class="sticky top-0 z-10 bg-background/95 px-4 py-2 text-xs font-semibold text-muted-foreground backdrop-blur"
+      >
+        {{ entry.title }}
+      </h2>
+      <BookListRow
+        v-else
+        :book="entry.book"
+        :selection-mode="page.selectionMode"
+        :selected="page.isSelected(entry.book.id)"
+        :allow-move-to-library="true"
+        @select="page.handleSelect(entry.book.id, $event)"
+        @action="page.handleBookAction(entry.book, $event)"
+        @update:book="page.handleTableBookUpdate"
+      />
+    </template>
   </div>
 
   <VirtualBookTable

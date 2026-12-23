@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { formatNumber } from '@/i18n/formatters'
-import { AlertTriangle, FileSpreadsheet, FolderOpen, Pencil, Trash2 } from '@lucide/vue'
+import { AlertTriangle, FileSpreadsheet, FolderOpen, Pencil, Plus, Trash2 } from '@lucide/vue'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import EntityNotFound from '@/components/EntityNotFound.vue'
@@ -21,6 +21,8 @@ import { getFileAvailabilitySelection, setFileAvailabilitySelection, type FileAv
 import { COLLECTION_DEFAULT_SORT, getCollectionDefaultSort } from '@/features/book/lib/sort-defaults'
 import EditCollectionDialog from '@/features/collection/components/EditCollectionDialog.vue'
 import CollectionFollowingPanel from '@/features/collection/components/CollectionFollowingPanel.vue'
+import CollectionSourceOverview from '@/features/collection/components/CollectionSourceOverview.vue'
+import AddToCollectionSheet from '@/features/collection/components/AddToCollectionSheet.vue'
 import { useCollections } from '@/features/collection/composables/useCollections'
 import { canMutateCollection } from '@/features/collection/lib/collection-access'
 import { usePageTitle } from '@/composables/usePageTitle'
@@ -47,6 +49,7 @@ const collection = computed(() => collections.value.find((c) => c.id === collect
 const coverAspectRatio = computed<CoverAspectRatio>(() => normalizeCoverAspectRatio(collection.value?.coverAspectRatio))
 const isCollectionOwner = computed(() => canMutateCollection(collection.value))
 const collectionDefaultSort = computed(() => getCollectionDefaultSort(collection.value?.type))
+const defaultCollapseSeries = computed(() => collection.value?.type === 'author')
 
 const page = useBookListPage({
   viewType: 'collection',
@@ -55,6 +58,7 @@ const page = useBookListPage({
   bucketsEndpoint: (id) => `/api/v1/collections/${id}/books/jump-buckets`,
   defaultSort: collectionDefaultSort,
   initialSort: COLLECTION_DEFAULT_SORT,
+  defaultCollapseSeries,
   enabled: computed(() => collection.value !== undefined),
   collapseScope: (id) => ({ collectionId: id }),
   coverAspectRatio,
@@ -95,6 +99,7 @@ usePageTitle(pageTitle)
 const collectionLoadError = computed(() => collectionsError.value ?? page.booksError)
 
 const editCollectionOpen = ref(false)
+const addBooksOpen = ref(false)
 let removingInProgress = false
 
 async function handleRemoveFromCollection() {
@@ -122,6 +127,18 @@ function openCollectionEditor() {
 
 function closeCollectionEditor() {
   editCollectionOpen.value = false
+}
+
+function handleAddBooksOpenChange(open: boolean) {
+  addBooksOpen.value = open
+}
+
+function openAddBooks() {
+  handleAddBooksOpenChange(true)
+}
+
+async function handleBooksAdded() {
+  await Promise.all([page.reload(), fetchCollections()])
 }
 
 const hasPageMenu = computed(() => (isCollectionOwner.value && collection.value !== undefined) || page.canExport)
@@ -197,6 +214,16 @@ defineOptions({ name: 'CollectionView' })
 <template>
   <div class="flex h-full flex-col">
     <BookListDialogs :page="page" :in-collection="isCollectionOwner" @remove-from-collection="handleRemoveFromCollection" />
+    <AddToCollectionSheet
+      v-if="collection && isCollectionOwner"
+      :open="addBooksOpen"
+      :selection-payload="{ bookIds: [] }"
+      :selected-count="0"
+      :initial-library-id="collection.libraryId ?? undefined"
+      :initial-collection-id="collection.id"
+      @update:open="handleAddBooksOpenChange"
+      @done="handleBooksAdded"
+    />
 
     <EditCollectionDialog
       v-if="collection && isCollectionOwner"
@@ -231,6 +258,10 @@ defineOptions({ name: 'CollectionView' })
         </template>
 
         <template #actions>
+          <button v-if="isCollectionOwner && collection" type="button" :class="cn(outlineButton, 'hidden md:inline-flex')" @click="openAddBooks">
+            <Plus :size="14" class="text-muted-foreground" aria-hidden="true" />
+            {{ t('collection.sourceOverview.addBooks') }}
+          </button>
           <button
             v-if="isCollectionOwner && collection"
             type="button"
@@ -241,6 +272,10 @@ defineOptions({ name: 'CollectionView' })
             {{ t('common.edit') }}
           </button>
           <BrowsePageMenu v-if="hasPageMenu" :name="collection?.name ?? t('views.collection.title')">
+            <DropdownMenuItem v-if="isCollectionOwner && collection" class="md:hidden" @click="openAddBooks">
+              <Plus :size="14" class="mr-2" />
+              {{ t('collection.sourceOverview.addBooks') }}
+            </DropdownMenuItem>
             <DropdownMenuItem v-if="isCollectionOwner && collection" class="md:hidden" @click="openCollectionEditor">
               <Pencil :size="14" class="mr-2" />
               {{ t('views.collection.editCollection') }}
@@ -268,6 +303,7 @@ defineOptions({ name: 'CollectionView' })
         </template>
       </BrowseHeader>
 
+      <CollectionSourceOverview v-if="collection && collection.type !== 'custom'" :collection="collection" />
       <CollectionFollowingPanel v-if="collection && isCollectionOwner && collection.type !== 'custom'" :collection="collection" />
 
       <main
@@ -305,7 +341,7 @@ defineOptions({ name: 'CollectionView' })
           </p>
         </div>
 
-        <BookListContent :page="page" :default-sort="collectionDefaultSort" />
+        <BookListContent :page="page" :default-sort="collectionDefaultSort" :group-by-series="collection?.type === 'author'" />
       </main>
     </section>
   </div>

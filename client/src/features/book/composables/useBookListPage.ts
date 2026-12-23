@@ -52,6 +52,8 @@ export interface BookListPageOptions<Id extends ViewScopeId = number> {
   /** Seeds the window before the remembered sort loads; only needed when it differs from the library default. */
   initialSort?: SortSpec[]
   collapseScope: (id: Id) => CollapseScope
+  /** Defaults series to collapsed when no collection-specific preference has been saved. */
+  defaultCollapseSeries?: MaybeRefOrGetter<boolean>
   coverAspectRatio?: Ref<CoverAspectRatio>
   /** Holds every request until the host knows enough to ask, such as a smart scope's own default sort. */
   enabled?: Ref<boolean>
@@ -85,12 +87,22 @@ export function useBookListPage<Id extends ViewScopeId = number>(options: BookLi
   const savedViews = useSavedViews(options.viewType, scopeId)
 
   const { getEffectivePreference, setPreference, prefs } = useSeriesCollapsePreference()
-  const collapseEnabledRef = ref(getEffectivePreference(options.collapseScope(scopeId.value)))
+  function defaultCollapse() {
+    return options.defaultCollapseSeries ? toValue(options.defaultCollapseSeries) : false
+  }
+  function resolveCollapsePreference() {
+    const scope = options.collapseScope(scopeId.value)
+    const collectionPreference = scope.collectionId === undefined ? undefined : prefs.value?.collections?.[String(scope.collectionId)]
+    if (collectionPreference !== undefined) return collectionPreference
+    if (defaultCollapse()) return true
+    return getEffectivePreference(scope)
+  }
+  const collapseEnabledRef = ref(resolveCollapsePreference())
   const selectionMode = ref(false)
   const effectiveCollapseEnabled = useEffectiveSeriesCollapse(collapseEnabledRef, selectionMode)
 
-  watch([scopeId, prefs], () => {
-    collapseEnabledRef.value = getEffectivePreference(options.collapseScope(scopeId.value))
+  watch([scopeId, prefs, defaultCollapse], () => {
+    collapseEnabledRef.value = resolveCollapsePreference()
   })
 
   const { searchQuery, debouncedQuery, clearSearch } = useViewSearch()

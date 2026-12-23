@@ -1000,7 +1000,7 @@ defineOptions({ name: 'HomeView' })
             :library-id="libraryId"
             :can-create="canManageLibraries || currentLibrary.accessLevel === 'owner' || currentLibrary.accessLevel === 'editor'"
           />
-          <LibrarySummaryPanel v-if="libraryId !== null && libraryStats" :stats="libraryStats" />
+          <LibrarySummaryPanel v-if="libraryId !== null && libraryStats" :library-id="libraryId" :stats="libraryStats" />
           <div v-if="error" class="text-sm text-destructive mb-4">{{ error }}</div>
 
           <!-- Empty state: no matches with filters -->

@@ -13297,6 +13297,16 @@
       "following": "Following",
       "loadFailed": "Could not load this library's collections."
     },
+    "sourceOverview": {
+      "title": "Collection overview",
+      "knownBooks": "Known in this collection",
+      "withFiles": "Books with files",
+      "withoutFiles": "Without files",
+      "pending": "Discoveries to review",
+      "seriesNote": "Counts describe known books in this collection. Provider results may be incomplete.",
+      "loadFailed": "Could not load source details.",
+      "addBooks": "Add books"
+    },
     "visibleToAll": "Visible to all users",
     "visibleToAllHint": "Every user can see this collection, but only you can change its books",
     "following": {
@@ -19473,6 +19483,11 @@
       "filterSaved": "Filter saved",
       "saveFilterTooltip": "Save filter for this library",
       "removeSavedFilter": "Remove saved filter",
+      "summary": {
+        "recentTitle": "Recently added",
+        "recentLoadFailed": "Could not load recently added books.",
+        "noRecentBooks": "No books have been added to this library yet."
+      },
       "fileAvailability": {
         "label": "File availability",
         "all": "All Books",

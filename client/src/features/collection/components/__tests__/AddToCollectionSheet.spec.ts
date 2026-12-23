@@ -117,12 +117,22 @@ const globalStubs = {
   },
 }
 
-function mountSheet(props: { open?: boolean; selectionPayload?: BookSelectionPayload; selectedCount?: number } = {}) {
+function mountSheet(
+  props: {
+    open?: boolean
+    selectionPayload?: BookSelectionPayload
+    selectedCount?: number
+    initialLibraryId?: number
+    initialCollectionId?: number
+  } = {},
+) {
   return mount(AddToCollectionSheet, {
     props: {
       open: props.open ?? true,
       selectionPayload: props.selectionPayload ?? { bookIds: [1] },
       selectedCount: props.selectedCount,
+      initialLibraryId: props.initialLibraryId,
+      initialCollectionId: props.initialCollectionId,
     },
     global: globalStubs,
   })
@@ -192,6 +202,18 @@ describe('AddToCollectionSheet', () => {
 
     expect(fetchCollectionsWithMembershipMock).toHaveBeenCalledWith({ bookIds: [1] })
     expect(wrapper.text()).toContain('Read soon')
+  })
+
+  it('preselects the collection source and library when opened from an author or series collection', async () => {
+    fetchCollectionsWithMembershipMock.mockResolvedValue([makeCollection({ id: 22, name: 'The Expanse', type: 'series', seriesId: 7 })])
+    apiMock.mockResolvedValue(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 }))
+
+    const wrapper = mountSheet({ initialLibraryId: 5, initialCollectionId: 22, selectionPayload: { bookIds: [] } })
+    await flushPromises()
+    await findButtonByText(wrapper, 'Search').trigger('click')
+    await flushPromises()
+
+    expect(apiMock).toHaveBeenCalledWith('/api/v1/series?libraryId=5&q=The%20Expanse&page=0&size=20')
   })
 
   it('shows an error toast when collection loading fails', async () => {

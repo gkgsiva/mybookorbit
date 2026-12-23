@@ -21,6 +21,8 @@ const props = defineProps<{
   open: boolean
   selectionPayload: BookSelectionPayload
   selectedCount?: number
+  initialLibraryId?: number
+  initialCollectionId?: number
 }>()
 
 const emit = defineEmits<{
@@ -93,12 +95,26 @@ watch(
     if (open) {
       changedCollectionIds.value = new Set()
       mutatingCollectionId.value = null
-      selectedLibraryId.value = props.selectionPayload.query?.libraryId ?? null
+      selectedLibraryId.value = props.initialLibraryId ?? props.selectionPayload.query?.libraryId ?? null
       void fetchLibraries()
       void metadataSearch.loadProviders()
       try {
         localCollections.value = await fetchCollectionsWithMembership(props.selectionPayload)
-        previewCollectionId.value = localCollections.value.find((collection) => collection.libraryId === selectedLibraryId.value)?.id ?? null
+        previewCollectionId.value =
+          localCollections.value.find((collection) => collection.id === props.initialCollectionId)?.id ??
+          localCollections.value.find((collection) => collection.libraryId === selectedLibraryId.value)?.id ??
+          null
+        const initialCollection = localCollections.value.find((collection) => collection.id === props.initialCollectionId)
+        if (initialCollection?.type === 'author') {
+          previewMode.value = 'author'
+          previewQuery.value = initialCollection.name
+        } else if (initialCollection?.type === 'series') {
+          previewMode.value = 'series'
+          previewQuery.value = initialCollection.name
+        } else {
+          previewMode.value = 'book'
+          previewQuery.value = ''
+        }
       } catch {
         toast.error(t('collection.addToSheet.loadFailed'))
       }

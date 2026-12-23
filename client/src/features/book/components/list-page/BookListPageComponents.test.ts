@@ -148,6 +148,23 @@ describe('BookListContent', () => {
     expect(page.handleSelect).toHaveBeenCalledWith(4, true)
   })
 
+  it('groups author collection list rows by series and keeps standalone books together', () => {
+    const books = [
+      { id: 1, title: 'First', seriesName: 'The Expanse' },
+      { id: 2, title: 'Second', seriesName: 'The Expanse' },
+      { id: 3, title: 'Standalone', seriesName: null },
+    ]
+    const wrapper = mount(BookListContent, {
+      props: {
+        page: fakePage({ effectiveViewMode: 'list', contiguousPrefix: books }),
+        groupBySeries: true,
+      },
+      global: { plugins: [i18n], stubs },
+    })
+
+    expect(wrapper.findAll('h2').map((heading) => heading.text())).toEqual(['The Expanse', 'Standalone books'])
+  })
+
   it('reports that every book has loaded at the end of the list', () => {
     const wrapper = mount(BookListContent, {
       props: { page: fakePage({ effectiveViewMode: 'list' }) },

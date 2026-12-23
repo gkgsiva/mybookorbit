@@ -6,10 +6,15 @@ import EditCollectionDialog from '../EditCollectionDialog.vue'
 const mockState = vi.hoisted(() => ({
   updateCollection: vi.fn<(...args: unknown[]) => Promise<void>>(),
   deleteCollection: vi.fn<(id: number) => Promise<void>>(),
+  getCollectionLibraryAssignment: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 }))
 
 vi.mock('../../composables/useCollections', () => ({
-  useCollections: () => ({ updateCollection: mockState.updateCollection, deleteCollection: mockState.deleteCollection }),
+  useCollections: () => ({
+    updateCollection: mockState.updateCollection,
+    deleteCollection: mockState.deleteCollection,
+    getCollectionLibraryAssignment: mockState.getCollectionLibraryAssignment,
+  }),
 }))
 
 vi.mock('vue-router', () => ({
@@ -58,6 +63,13 @@ describe('EditCollectionDialog grid shape (issue #1926)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockState.updateCollection.mockResolvedValue(undefined)
+    mockState.getCollectionLibraryAssignment.mockResolvedValue({
+      legacyAssignmentRequired: false,
+      libraryId: 1,
+      incompatibleBookCount: 0,
+      incompatibleBookIds: [],
+      membershipLibraryIds: [1],
+    })
   })
 
   it('opens on the collection shape and saves a newly picked one', async () => {
