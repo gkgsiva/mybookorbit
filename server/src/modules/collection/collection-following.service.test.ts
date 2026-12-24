@@ -4,7 +4,8 @@ import type { MetadataCandidate } from '@bookorbit/types';
 
 import { CollectionFollowingService } from './collection-following.service';
 
-const USER = { id: 1, isSuperuser: false };
+const NO_FILTERS = { includeTagIds: [], excludeTagIds: [], includeGenreIds: [], excludeGenreIds: [] };
+const USER = { id: 1, isSuperuser: false, contentFilters: NO_FILTERS };
 
 const AUTHOR_SOURCE = {
   collectionId: 20,
@@ -79,7 +80,7 @@ function makeService(
     createInTransaction: vi.fn(() => {
       const result = options.autoAddResult as { outcome: string; bookId: number } | undefined;
       if (result?.outcome === 'ambiguous') {
-        return Promise.reject(new ConflictException({ code: 'AMBIGUOUS_METADATA_ONLY_BOOK' }));
+        return Promise.reject(new ConflictException({ errorCode: 'AMBIGUOUS_METADATA_ONLY_BOOK' }));
       }
       return Promise.resolve({ outcome: result?.outcome === 'existing' ? 'reused' : 'added', bookId: result?.bookId ?? 55 });
     }),
@@ -96,6 +97,7 @@ function makeService(
   const appSettings = { getDiscoveryConfig: vi.fn().mockResolvedValue({}) };
   const config = { get: vi.fn().mockReturnValue(24) };
   const bookChanges = { notify: vi.fn() };
+  const contentFilters = { findByUserId: vi.fn().mockResolvedValue({ ...NO_FILTERS, excludeTagIds: [5] }) };
   const service = new CollectionFollowingService(
     repo as never,
     libraryService as never,
@@ -105,6 +107,7 @@ function makeService(
     appSettings as never,
     config as never,
     bookChanges as never,
+    contentFilters as never,
   );
   return { service, repo, libraryService, metadataOnlyBooks, audibleDiscovery, metadataFetch, bookChanges };
 }
@@ -150,7 +153,7 @@ describe('CollectionFollowingService', () => {
         publishedYear: AUTHOR_CANDIDATE.publishedYear,
         providerIdentifiers: { audible: AUTHOR_CANDIDATE.providerId },
       }),
-      undefined,
+      expect.objectContaining({ contentFilters: NO_FILTERS }),
     );
     expect(repo.addBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, [55], expect.any(Object));
     expect(repo.updateDiscovery).toHaveBeenCalledWith(
@@ -267,7 +270,7 @@ describe('CollectionFollowingService', () => {
     expect(metadataOnlyBooks.createInTransaction).toHaveBeenCalledWith(
       expect.any(Object),
       expect.objectContaining({ confirmedBookId: 72 }),
-      undefined,
+      expect.objectContaining({ contentFilters: NO_FILTERS }),
     );
     expect(repo.addBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, [72], expect.any(Object));
   });
@@ -320,12 +323,12 @@ describe('CollectionFollowingService', () => {
     expect(metadataOnlyBooks.createInTransaction).toHaveBeenCalledWith(
       expect.any(Object),
       expect.not.objectContaining({ publishedDate: expect.anything() }),
-      undefined,
+      expect.objectContaining({ contentFilters: NO_FILTERS }),
     );
     expect(metadataOnlyBooks.createInTransaction).toHaveBeenCalledWith(
       expect.any(Object),
       expect.not.objectContaining({ publishedYear: expect.anything() }),
-      undefined,
+      expect.objectContaining({ contentFilters: NO_FILTERS }),
     );
   });
 
@@ -348,5 +351,32 @@ describe('CollectionFollowingService', () => {
       }),
     );
     expect(repo.upsertDiscovery).not.toHaveBeenCalled();
+  });
+
+  it('hides books from the match list the way they are hidden from the reviewer', async () => {
+    const { service, metadataOnlyBooks, repo } = makeService();
+    repo.listDiscoveries.mockResolvedValue({ items: [{ id: 60, candidate: AUTHOR_CANDIDATE }], total: 1, limit: 50, offset: 0 });
+    const hides = { ...NO_FILTERS, excludeTagIds: [9] };
+
+    await service.list(AUTHOR_SOURCE.collectionId, AUTHOR_SOURCE.libraryId, { ...USER, contentFilters: hides }, undefined, 50, 0);
+    await service.list(AUTHOR_SOURCE.collectionId, AUTHOR_SOURCE.libraryId, { id: 2, isSuperuser: true, contentFilters: hides }, undefined, 50, 0);
+
+    expect(metadataOnlyBooks.findIdentityMatches).toHaveBeenNthCalledWith(1, expect.any(Array), { contentFilters: hides });
+    expect(metadataOnlyBooks.findIdentityMatches).toHaveBeenNthCalledWith(2, expect.any(Array), { contentFilters: undefined });
+  });
+
+  it('applies the owner filters to scheduled auto-add and keeps checking after a hidden match', async () => {
+    const { service, repo, metadataOnlyBooks } = makeService({ source: { autoAddEnabled: true } });
+    repo.findDueFollowingCollections.mockResolvedValue([{ collectionId: AUTHOR_SOURCE.collectionId }]);
+    metadataOnlyBooks.createInTransaction.mockRejectedValue(new ConflictException({ errorCode: 'METADATA_ONLY_BOOK_UNAVAILABLE' }));
+
+    await service.runScheduledChecks();
+
+    expect(metadataOnlyBooks.createInTransaction).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), {
+      separateFromBookIds: undefined,
+      contentFilters: { ...NO_FILTERS, excludeTagIds: [5] },
+    });
+    expect(repo.updateDiscovery).toHaveBeenCalledWith(60, expect.objectContaining({ status: 'failed' }));
+    expect(repo.updateDiscoveryCheck).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, expect.objectContaining({ lastDiscoveryStatus: 'partial' }));
   });
 });

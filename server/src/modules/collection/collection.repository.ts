@@ -456,12 +456,12 @@ export class CollectionRepository {
     return this.db.select({ id: bookSeries.id, name: bookSeries.name }).from(bookSeries).where(eq(bookSeries.id, seriesId)).limit(1);
   }
 
-  findAuthorBookIds(authorId: number, libraryId: number) {
+  findAuthorBookIds(authorId: number, libraryId: number, visibleBooksWhere?: SQL) {
     return this.db
       .selectDistinct({ bookId: books.id })
       .from(bookAuthors)
       .innerJoin(books, eq(books.id, bookAuthors.bookId))
-      .where(and(eq(bookAuthors.authorId, authorId), eq(books.libraryId, libraryId), ne(books.status, 'processing')));
+      .where(and(eq(bookAuthors.authorId, authorId), eq(books.libraryId, libraryId), ne(books.status, 'processing'), visibleBooksWhere));
   }
 
   findAuthorBookIdsForBooks(authorId: number, libraryId: number, bookIds: number[], tx?: Tx) {
@@ -473,12 +473,12 @@ export class CollectionRepository {
       .where(and(eq(bookAuthors.authorId, authorId), eq(books.libraryId, libraryId), inArray(books.id, bookIds), ne(books.status, 'processing')));
   }
 
-  findSeriesBookIds(seriesId: number, libraryId: number) {
+  findSeriesBookIds(seriesId: number, libraryId: number, visibleBooksWhere?: SQL) {
     return this.db
       .select({ bookId: books.id })
       .from(bookSeriesMemberships)
       .innerJoin(books, eq(books.id, bookSeriesMemberships.bookId))
-      .where(and(eq(bookSeriesMemberships.seriesId, seriesId), eq(books.libraryId, libraryId), ne(books.status, 'processing')))
+      .where(and(eq(bookSeriesMemberships.seriesId, seriesId), eq(books.libraryId, libraryId), ne(books.status, 'processing'), visibleBooksWhere))
       .orderBy(bookSeriesMemberships.seriesIndex, books.id);
   }
 
@@ -509,9 +509,12 @@ export class CollectionRepository {
       .where(eq(collectionBooks.collectionId, collectionId));
   }
 
-  findBookLibraryIds(bookIds: number[]) {
+  findBookLibraryIds(bookIds: number[], visibleBooksWhere?: SQL) {
     if (bookIds.length === 0) return Promise.resolve([]);
-    return this.db.select({ id: books.id, libraryId: books.libraryId }).from(books).where(inArray(books.id, bookIds));
+    return this.db
+      .select({ id: books.id, libraryId: books.libraryId })
+      .from(books)
+      .where(and(inArray(books.id, bookIds), visibleBooksWhere));
   }
 
   async assignLibrary(collectionId: number, libraryId: number, incompatibleBookIds: number[]) {

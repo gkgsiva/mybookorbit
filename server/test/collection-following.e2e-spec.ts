@@ -141,7 +141,7 @@ describe('collection following and discovery (e2e)', { timeout: 120_000 }, () =>
       expect(createInTransaction).toHaveBeenCalledWith(
         expect.any(Object),
         expect.objectContaining({ title: candidateA.title, libraryId: library.libraryId, authors: [authorName] }),
-        undefined,
+        { separateFromBookIds: undefined, contentFilters: undefined },
       );
       const addedBookId = (
         await ctx.db

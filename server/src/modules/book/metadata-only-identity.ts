@@ -9,6 +9,13 @@ import { normalizeTitleText, scoreTitleMatch, symmetricTitleSimilarity, TITLE_MA
 import { buildContentFilterClauses } from '../../common/utils/content-filter-sql.utils';
 import { normalizeMetadataTextKey, normalizeMetadataTextKeySql } from '../../common/utils/metadata-text-normalize.utils';
 import type { CreateMetadataOnlyBookDto } from './dto/create-metadata-only-book.dto';
+import {
+  INDEXED_PROVIDER_ID_COLUMNS,
+  PROVIDER_ID_COLUMNS,
+  splitProviderIdentifiers,
+  type ProviderIdColumn,
+  type SplitProviderIdentifiers,
+} from './metadata-only-provider-ids';
 
 type Db = NodePgDatabase<typeof schema>;
 const MAX_MATCHES = 100;
@@ -43,9 +50,21 @@ type MatchRow = {
   isbn10: string | null;
   isbn13: string | null;
   has_files: boolean;
-  provider_match: boolean;
-  provider_conflict: boolean;
+  provider_ids: Partial<Record<ProviderIdColumn, string | null>>;
+  external_ids: Record<string, string> | null;
 };
+
+/** The stored ids of one book under the alias `m`, so the wanted ids are compared in one place. */
+const storedProviderIdsSql = sql`jsonb_build_object(${sql.join(
+  Object.entries(PROVIDER_ID_COLUMNS).flatMap(([field, column]) => [sql.raw(`'${field}'`), sql`m.${sql.identifier(column.name)}`]),
+  sql`, `,
+)})`;
+
+function compareProviderIds(wanted: SplitProviderIdentifiers, row: MatchRow): { match: boolean; conflict: boolean } {
+  const stored: Record<string, string | null | undefined> = { ...row.external_ids, ...row.provider_ids };
+  const pairs = Object.entries({ ...wanted.external, ...wanted.columns }).flatMap(([key, id]) => (stored[key] ? [[id, stored[key]]] : []));
+  return { match: pairs.some(([id, storedId]) => id === storedId), conflict: pairs.some(([id, storedId]) => id !== storedId) };
+}
 
 function isbnForms(isbns: string[]): string[] {
   return [
@@ -72,6 +91,8 @@ export async function findMetadataOnlyIdentityMatches(
   const filters = options?.contentFilters ? buildContentFilterClauses(options.contentFilters, db) : [];
   const isVisible = (bookId: SQL) =>
     filters.length === 0 ? sql`true` : sql`EXISTS (SELECT 1 FROM books WHERE books.id = ${bookId} AND ${and(...filters)})`;
+  const providerIds = inputs.map((input) => splitProviderIdentifiers(input.providerIdentifiers));
+  const lookupColumns = INDEXED_PROVIDER_ID_COLUMNS.filter((field) => providerIds.some(({ columns }) => columns[field]));
   const wanted = inputs.map((input, index) => ({
     input_index: index,
     library_id: input.libraryId,
@@ -82,23 +103,29 @@ export async function findMetadataOnlyIdentityMatches(
     title: input.title.trim(),
     titles: [input.title, ...(input.alternateTitles ?? [])].map((title) => title.trim()).filter(Boolean),
     isbns: isbnForms(input.isbns ?? []).flatMap((isbn) => (isbn.endsWith('X') ? [isbn, isbn.toLowerCase()] : [isbn])),
-    providers: input.providerIdentifiers ?? {},
+    provider_columns: providerIds[index]!.columns,
+    external_providers: providerIds[index]!.external,
   }));
+  const columnLookup = (field: ProviderIdColumn) => sql`UNION
+        (SELECT bm.book_id FROM book_metadata bm JOIN books cb ON cb.id = bm.book_id
+        WHERE bm.${sql.identifier(PROVIDER_ID_COLUMNS[field].name)} = wanted.provider_columns->>${field}
+          AND cb.library_id = wanted.library_id
+          AND (NOT wanted.metadata_only OR (cb.library_folder_id IS NULL AND cb.folder_path IS NULL))
+          AND ${isVisible(sql`cb.id`)}
+        LIMIT ${MAX_MATCHES + 1})`;
   const { rows } = await db.execute<MatchRow>(sql`
     SELECT wanted.input_index, hit.*,
       ARRAY(SELECT a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
         WHERE ba.book_id = hit.book_id ORDER BY ba.display_order, a.id LIMIT 65) AS authors,
       EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = hit.book_id) AS has_files,
-      EXISTS (SELECT 1 FROM book_provider_ids p JOIN jsonb_each_text(wanted.providers) i ON i.key = p.provider AND i.value = p.external_id
-        WHERE p.book_id = hit.book_id) AS provider_match,
-      EXISTS (SELECT 1 FROM book_provider_ids p JOIN jsonb_each_text(wanted.providers) i ON i.key = p.provider AND i.value <> p.external_id
-        WHERE p.book_id = hit.book_id) AS provider_conflict
+      (SELECT jsonb_object_agg(p.provider, p.external_id) FROM book_provider_ids p
+        WHERE p.book_id = hit.book_id AND wanted.external_providers ? p.provider) AS external_ids
     FROM jsonb_to_recordset(${JSON.stringify(wanted)}::jsonb)
       AS wanted(input_index integer, library_id integer, metadata_only boolean, include_source_only boolean, authors jsonb,
-        series_name text, title text, titles jsonb, isbns jsonb, providers jsonb)
+        series_name text, title text, titles jsonb, isbns jsonb, provider_columns jsonb, external_providers jsonb)
     CROSS JOIN LATERAL (
       SELECT b.id AS book_id, m.title, m.subtitle, m.series_name, m.series_index,
-        m.published_year, m.isbn10, m.isbn13
+        m.published_year, m.isbn10, m.isbn13, ${storedProviderIdsSql} AS provider_ids
       FROM (
         SELECT title_hits.book_id
         FROM jsonb_array_elements_text(wanted.titles) AS t(title)
@@ -124,11 +151,12 @@ export async function findMetadataOnlyIdentityMatches(
         LIMIT ${MAX_MATCHES + 1})
         UNION
         (SELECT p.book_id FROM book_provider_ids p JOIN books pb ON pb.id = p.book_id
-          JOIN jsonb_each_text(wanted.providers) i ON i.key = p.provider AND i.value = p.external_id
+          JOIN jsonb_each_text(wanted.external_providers) i ON i.key = p.provider AND i.value = p.external_id
         WHERE pb.library_id = wanted.library_id
           AND (NOT wanted.metadata_only OR (pb.library_folder_id IS NULL AND pb.folder_path IS NULL))
           AND ${isVisible(sql`pb.id`)}
         LIMIT ${MAX_MATCHES + 1})
+        ${sql.join(lookupColumns.map(columnLookup), sql` `)}
         UNION
         (SELECT bm.book_id
         FROM jsonb_array_elements_text(wanted.authors) author_input(name)
@@ -161,6 +189,7 @@ export async function findMetadataOnlyIdentityMatches(
       continue;
     }
     const titles = [input.title, ...(input.alternateTitles ?? [])];
+    const provider = compareProviderIds(providerIds[row.input_index]!, row);
     const exactTitle = titles.some((title) => normalizeTitleText(title) === normalizeTitleText(row.title ?? ''));
     const titleScore = Math.max(
       ...titles.flatMap((title) => [
@@ -201,14 +230,14 @@ export async function findMetadataOnlyIdentityMatches(
       titleScore >= TITLE_MATCH_SCORES.tokenOverlap ||
       titles.some((title) => symmetricTitleSimilarity(title, row.title ?? '') >= MIN_FUZZY_TITLE_SIMILARITY);
     const credible =
-      row.provider_match ||
+      provider.match ||
       isbnMatch ||
       exactTitle ||
       (similarTitle && !distinctNumberedVolumes && (authorAgreement !== false || seriesMatch)) ||
       (options?.includeSourceOnly === true && authorAgreement === true && seriesMatch && !distinctNumberedVolumes);
     if (!credible) continue;
     const reasons = [
-      ...(row.provider_match ? ['provider'] : []),
+      ...(provider.match ? ['provider'] : []),
       ...(isbnMatch ? ['isbn'] : []),
       ...(exactTitle ? ['title'] : similarTitle ? ['similar-title'] : []),
       ...(authorAgreement ? ['author'] : []),
@@ -217,7 +246,7 @@ export async function findMetadataOnlyIdentityMatches(
     const yearConflict = input.publishedYear != null && row.published_year != null && input.publishedYear !== row.published_year;
     const positionConflict = input.series?.position && row.series_index && input.series.position !== row.series_index;
     const compatible =
-      !row.provider_conflict &&
+      !provider.conflict &&
       !isbnConflict &&
       !yearConflict &&
       !positionConflict &&
@@ -233,7 +262,7 @@ export async function findMetadataOnlyIdentityMatches(
       publishedYear: row.published_year,
       hasFiles: row.has_files,
       reasons,
-      confirmed: compatible && (row.provider_match || isbnMatch),
+      confirmed: compatible && (provider.match || isbnMatch),
     });
   }
 
@@ -256,7 +285,7 @@ export async function findMetadataOnlyIdentityMatches(
       ARRAY(SELECT a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
         WHERE ba.book_id = b.id ORDER BY ba.display_order, a.id LIMIT 64) AS authors,
       EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id) AS has_files,
-      false AS provider_match, false AS provider_conflict
+      '{}'::jsonb AS provider_ids, NULL AS external_ids
     FROM jsonb_to_recordset(${JSON.stringify(linkedInputs)}::jsonb)
       AS wanted(input_index integer, library_id integer, metadata_only boolean, book_ids jsonb)
     CROSS JOIN LATERAL (

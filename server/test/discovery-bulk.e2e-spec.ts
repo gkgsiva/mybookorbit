@@ -1,8 +1,11 @@
+vi.mock('undici', async (importOriginal) => ({ ...(await importOriginal<typeof import('undici')>()), fetch: vi.fn() }));
+
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import { join } from 'path';
 import sharp from 'sharp';
+import { fetch as undiciFetch } from 'undici';
 
 import * as schema from '../src/db/schema';
 import { BookCoverStore } from '../src/modules/book-cover-store/book-cover-store.service';
@@ -32,7 +35,7 @@ describe('author and series bulk discovery (e2e)', { timeout: 120_000 }, () => {
     const northSeriesName = `${authorName} North`;
     const southSeriesName = `${authorName} South`;
     const providerId = `fixture-${randomUUID()}`;
-    const coverUrl = 'https://cover.fixture.invalid/north-2.png';
+    const coverUrl = 'https://93.184.216.34/north-2.png';
     const makeMetadata = (title: string, series?: { name: string; position: string }) => ({
       libraryId: library.libraryId,
       title,
@@ -50,7 +53,8 @@ describe('author and series bulk discovery (e2e)', { timeout: 120_000 }, () => {
       .toBuffer();
     const coverStore = ctx.app.get(BookCoverStore);
     const saveCover = vi.spyOn(coverStore, 'saveExtracted');
-    const coverFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(coverBytes, { status: 200 }));
+    // Cover downloads go through undici so the checked address stays pinned, not through global fetch.
+    const coverFetch = vi.mocked(undiciFetch).mockResolvedValue(new Response(new Uint8Array(coverBytes), { status: 200 }) as never);
     const createMetadata = (item: ReturnType<typeof makeMetadata>) =>
       ctx.app.inject({
         method: 'POST',
@@ -69,7 +73,7 @@ describe('author and series bulk discovery (e2e)', { timeout: 120_000 }, () => {
       expect(saveCover).toHaveBeenCalledWith(createdBookId, 'ebook', expect.any(Buffer), { origin: 'provider', overwrite: true });
       await expect(coverStore.resolve(createdBookId, { variant: 'cover', medium: 'ebook' })).resolves.not.toBeNull();
     } finally {
-      coverFetch.mockRestore();
+      coverFetch.mockReset();
       saveCover.mockRestore();
     }
 

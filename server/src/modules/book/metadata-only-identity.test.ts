@@ -6,7 +6,9 @@ const input = {
   title: 'The Left Hand of Darkness',
   authors: ['Ursula K. Le Guin'],
   series: { name: 'Hainish Cycle', position: '1' },
+  providerIdentifiers: { goodreads: '18423', 'my-provider': 'left-hand' },
 };
+const sameProvider = { provider_ids: { goodreadsId: '18423' } };
 
 function row(overrides: Record<string, unknown> = {}) {
   return {
@@ -21,8 +23,8 @@ function row(overrides: Record<string, unknown> = {}) {
     isbn10: null,
     isbn13: null,
     has_files: false,
-    provider_match: false,
-    provider_conflict: false,
+    provider_ids: {},
+    external_ids: null,
     ...overrides,
   };
 }
@@ -33,7 +35,7 @@ async function classify(candidate: CreateMetadataOnlyBookDto, rows: ReturnType<t
 
 describe('metadata-only identity classification', () => {
   it('confirms compatible provider and ISBN matches without confirming title alone', async () => {
-    expect((await classify(input, [row({ provider_match: true })])).matches[0]?.confirmed).toBe(true);
+    expect((await classify(input, [row({ ...sameProvider })])).matches[0]?.confirmed).toBe(true);
     expect((await classify({ ...input, isbns: ['9780441478125'] }, [row({ isbn13: '9780441478125' })])).matches[0]?.confirmed).toBe(true);
     expect((await classify(input, [row()])).matches[0]?.confirmed).toBe(false);
   });
@@ -49,18 +51,14 @@ describe('metadata-only identity classification', () => {
   it('uses alternate titles and holds conflicting provider or edition information for review', async () => {
     const alternate = { ...input, title: 'A different name', alternateTitles: [input.title] };
     expect((await classify(alternate, [row()])).matches).toHaveLength(1);
-    expect((await classify(input, [row({ provider_match: true, provider_conflict: true })])).matches[0]?.confirmed).toBe(false);
-    expect(
-      (await classify({ ...input, isbns: ['9780441478125'] }, [row({ provider_match: true, isbn13: '9780140328721' })])).matches[0]?.confirmed,
-    ).toBe(false);
-    expect((await classify(input, [row({ provider_match: true, series_name: input.series.name, series_index: '2' })])).matches[0]?.confirmed).toBe(
+    expect((await classify(input, [row({ ...sameProvider, external_ids: { 'my-provider': 'other' } })])).matches[0]?.confirmed).toBe(false);
+    expect((await classify({ ...input, isbns: ['9780441478125'] }, [row({ ...sameProvider, isbn13: '9780140328721' })])).matches[0]?.confirmed).toBe(
       false,
     );
-    expect((await classify({ ...input, publishedYear: 1969 }, [row({ provider_match: true, published_year: 1975 })])).matches[0]?.confirmed).toBe(
-      false,
-    );
+    expect((await classify(input, [row({ ...sameProvider, series_name: input.series.name, series_index: '2' })])).matches[0]?.confirmed).toBe(false);
+    expect((await classify({ ...input, publishedYear: 1969 }, [row({ ...sameProvider, published_year: 1975 })])).matches[0]?.confirmed).toBe(false);
     expect(
-      (await classify(input, [row({ provider_match: true, authors: Array.from({ length: 65 }, (_, i) => `Author ${i}`) })])).matches[0]?.confirmed,
+      (await classify(input, [row({ ...sameProvider, authors: Array.from({ length: 65 }, (_, i) => `Author ${i}`) })])).matches[0]?.confirmed,
     ).toBe(false);
   });
 
@@ -68,9 +66,7 @@ describe('metadata-only identity classification', () => {
     const volume = { ...input, title: 'North 1', series: { name: 'North', position: '1' } };
     expect((await classify(volume, [row({ title: 'North 2', series_name: 'North', series_index: '2' })])).matches).toEqual([]);
     expect((await classify(volume, [row({ title: 'North 2', series_name: 'North', series_index: '3' })])).matches).toHaveLength(1);
-    expect((await classify(volume, [row({ title: 'North 2', series_name: 'North', series_index: '2', provider_match: true })])).matches).toHaveLength(
-      1,
-    );
+    expect((await classify(volume, [row({ title: 'North 2', series_name: 'North', series_index: '2', ...sameProvider })])).matches).toHaveLength(1);
   });
 
   it('keeps new ISBN-less titles eligible but fails closed when retrieval overflows', async () => {
@@ -84,7 +80,7 @@ describe('metadata-only identity classification', () => {
   it('includes linked editions as possible matches rather than merging them', async () => {
     const execute = vi
       .fn()
-      .mockResolvedValueOnce({ rows: [row({ provider_match: true })] })
+      .mockResolvedValueOnce({ rows: [row({ ...sameProvider })] })
       .mockResolvedValueOnce({ rows: [row({ book_id: 8, title: 'Linked edition' })] });
     const [result] = await findMetadataOnlyIdentityMatches({ execute } as never, [input]);
     expect(result?.matches).toEqual([

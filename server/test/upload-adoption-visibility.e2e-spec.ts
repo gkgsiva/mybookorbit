@@ -5,6 +5,7 @@ import { Permission } from '@bookorbit/types';
 import { eq } from 'drizzle-orm';
 
 import * as schema from '../src/db/schema';
+import { UploadStorageService } from '../src/modules/upload/upload-storage.service';
 import { BookService } from '../src/modules/book/book.service';
 import {
   authHeader,
@@ -184,5 +185,60 @@ describe('content-filtered upload adoption (e2e)', { timeout: 120_000 }, () => {
     }
     await expect(access(join(folderPath, 'changed.epub'))).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await ctx.db.select().from(schema.bookFiles).where(eq(schema.bookFiles.bookId, book!.id))).toEqual(files);
+  });
+
+  it.each(['file-backed', 'metadata-only'] as const)('refuses a %s book hidden between the last check and the commit', async (kind) => {
+    const library = await createLibraryWithFolder(ctx, { mode: 'book_per_folder' });
+    await ctx.db.update(schema.libraries).set({ fileNamingPattern: '{title}/{originalFilename}' }).where(eq(schema.libraries.id, library.libraryId));
+    const user = await createUserAndLogin(ctx, { permissions: [Permission.LibraryUpload] });
+    await grantLibraryAccess(ctx, user.userId, library.libraryId, 'viewer');
+    const [tag] = await ctx.db
+      .insert(schema.tags)
+      .values({ name: `hidden-${randomUUID()}` })
+      .returning();
+    await ctx.db.insert(schema.userContentFilterTags).values({ userId: user.userId, filterType: 'exclude', tagId: tag!.id });
+    const title = `Race ${randomUUID()}`;
+    const folderPath = join(library.folderPath, title);
+    if (kind === 'file-backed') await mkdir(folderPath);
+    const location = kind === 'file-backed' ? { libraryFolderId: library.libraryFolderId, folderPath } : {};
+    const [book] = await ctx.db
+      .insert(schema.books)
+      .values({ libraryId: library.libraryId, status: 'present', ...location })
+      .returning();
+    await ctx.db.insert(schema.bookMetadata).values({ bookId: book!.id, title });
+    const bytes = await readFile(await createEpubFixture(ctx.fixture.booksPath, `${randomUUID()}.epub`, { title }));
+    const boundary = `test-${randomUUID()}`;
+
+    const storage = ctx.app.get(UploadStorageService);
+    const move = storage.moveToPath.bind(storage);
+    let movedTo = '';
+    const spy = vi.spyOn(storage, 'moveToPath').mockImplementationOnce(async (from, to) => {
+      await move(from, to);
+      movedTo = to;
+      await ctx.db.insert(schema.bookTags).values({ bookId: book!.id, tagId: tag!.id });
+    });
+    try {
+      const response = await ctx.app.inject({
+        method: 'POST',
+        url: `/api/v1/books/${book!.id}/files`,
+        headers: { ...authHeader(user.accessToken), 'content-type': `multipart/form-data; boundary=${boundary}` },
+        payload: Buffer.concat([
+          Buffer.from(
+            `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="race.epub"\r\nContent-Type: application/epub+zip\r\n\r\n`,
+          ),
+          bytes,
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]),
+      });
+      expect(response.statusCode).toBe(404);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(movedTo).not.toBe('');
+    await expect(access(movedTo)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await ctx.db.select().from(schema.bookFiles).where(eq(schema.bookFiles.bookId, book!.id))).toEqual([]);
+    const [after] = await ctx.db.select().from(schema.books).where(eq(schema.books.id, book!.id));
+    expect(after!.folderPath).toBe(kind === 'file-backed' ? folderPath : null);
   });
 });

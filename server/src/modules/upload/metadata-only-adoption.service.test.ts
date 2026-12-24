@@ -33,7 +33,7 @@ describe('metadata-only upload adoption', () => {
     books.findIdentityMatches.mockResolvedValue([{ matches: [], overflow: false }]);
     await expect(service.findCandidates(3, '/staged/book.epub', 'epub', user)).resolves.toMatchObject({ file: { title: null }, candidates: [] });
     expect(books.findIdentityMatches).toHaveBeenCalledWith(
-      [expect.objectContaining({ libraryId: 3, title: '', providerIdentifiers: { googleBooks: 'provider-id' } })],
+      [expect.objectContaining({ libraryId: 3, title: '', providerIdentifiers: { google: 'provider-id' } })],
       { metadataOnly: true, includeSourceOnly: true, contentFilters: user.contentFilters },
     );
   });
