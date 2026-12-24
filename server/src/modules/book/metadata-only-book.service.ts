@@ -7,10 +7,14 @@ import * as schema from '../../db/schema';
 import type { LibraryScopeSubject } from '../../common/library-scope/library-scope.service';
 import { authors, bookAuthors, bookMetadata, bookProviderIds, bookSeries, bookSeriesMemberships } from '../../db/schema';
 import { refreshSortTitlesForBooks } from '../../db/book-sort-title';
+import { readBoundedBytes } from '../../common/utils/bounded-response';
 import { normalizeMetadataText } from '../../common/utils/metadata-text-normalize.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
+import { safeFetchFollowingRedirects } from '../../common/utils/safe-fetch';
+import { withDeadline } from '../../common/utils/with-deadline.utils';
 import { LibraryService } from '../library/library.service';
 import { BookCoverStore } from '../book-cover-store/book-cover-store.service';
+import { openCoverImage } from '../metadata/lib/cover';
 import type { CreateMetadataOnlyBookDto } from './dto/create-metadata-only-book.dto';
 import { findMetadataOnlyIdentityMatches, type IdentityResult } from './metadata-only-identity';
 
@@ -24,6 +28,9 @@ export type MetadataOnlyCreateSummary = {
 };
 
 const BATCH_SIZE = 50;
+const COVER_TIMEOUT_MS = 10_000;
+const COVER_MAX_BYTES = 20 * 1024 * 1024;
+const COVER_MAX_REDIRECTS = 5;
 
 @Injectable()
 export class MetadataOnlyBookService {
@@ -43,16 +50,37 @@ export class MetadataOnlyBookService {
   }
 
   private async downloadCover(bookId: number, coverUrl: string): Promise<void> {
-    const trimmed = coverUrl.trim();
-    if (!/^https?:\/\//i.test(trimmed)) return;
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), COVER_TIMEOUT_MS);
+    this.logger.debug(`[metadata_only.cover] [start] bookId=${bookId} - cover download started`);
     try {
-      const response = await fetch(trimmed);
-      if (!response.ok) return;
-      const bytes = Buffer.from(await response.arrayBuffer());
-      await this.coverStore.saveExtracted(bookId, 'ebook', bytes, { origin: 'provider', overwrite: true });
+      const response = await withDeadline(
+        safeFetchFollowingRedirects(
+          coverUrl.trim(),
+          { signal: controller.signal, headers: { Accept: 'image/*' } },
+          { maxRedirects: COVER_MAX_REDIRECTS, pinResolvedAddress: true, responseTimeoutMs: COVER_TIMEOUT_MS },
+        ),
+        controller.signal,
+      );
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+        throw new BadRequestException(`Cover request failed with HTTP ${response.status}`);
+      }
+      const bytes = await withDeadline(readBoundedBytes(response, COVER_MAX_BYTES), controller.signal);
+      const image = await openCoverImage(bytes, 'error').metadata();
+      if (!image.format || image.format === 'svg' || !image.width || !image.height) throw new BadRequestException('Invalid cover image');
+      const saved = await this.coverStore.saveExtracted(bookId, 'ebook', bytes, { origin: 'provider', overwrite: true });
+      this.logger.debug(
+        `[metadata_only.cover] [end] bookId=${bookId} durationMs=${Date.now() - startedAt} bytes=${bytes.length} saved=${saved} - cover download completed`,
+      );
     } catch (error) {
       const errorClass = error instanceof Error ? error.name : 'Error';
-      this.logger.warn(`[metadata_only.cover] [fail] bookId=${bookId} errorClass=${errorClass} - cover download failed`);
+      this.logger.warn(
+        `[metadata_only.cover] [fail] bookId=${bookId} durationMs=${Date.now() - startedAt} errorClass=${errorClass} error="cover retrieval failed" - cover download failed`,
+      );
+    } finally {
+      clearTimeout(timeout);
     }
   }
 

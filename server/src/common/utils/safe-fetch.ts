@@ -63,6 +63,7 @@ export async function safeFetch(rawUrl: string, init: RequestInit = {}, options:
   // A pre-flight so a bad host fails with a clear message rather than as a socket error, and so
   // a caller with no profile behaves exactly as it did before this existed.
   const url = await ensureSafeUrl(rawUrl, options);
+  init.signal?.throwIfAborted();
   const request: RequestInit = { ...init, redirect: init.redirect === 'error' ? 'error' : 'manual' };
 
   const { responseTimeoutMs } = options;
