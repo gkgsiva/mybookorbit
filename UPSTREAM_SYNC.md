@@ -59,6 +59,9 @@ The custom metadata-only implementation is isolated in:
 - `server/src/modules/book/dto/create-metadata-only-book.dto.ts`
 - `server/src/modules/collection/dto/discover-books.dto.ts`
 - `client/src/features/collection/components/AddToCollectionSheet.vue`
+- `client/src/features/collection/components/ProviderBookSheet.vue` with `composables/useAddProviderBook.ts`, `composables/useCollectionSourceName.ts` and `lib/provider-book.ts`
+- `server/src/modules/book/metadata-only-provider-ids.ts`
+- `packages/types/src/same-name.ts`
 
 Modified upstream integration points:
 
@@ -67,13 +70,16 @@ Modified upstream integration points:
 - `server/src/modules/book/book.controller.ts` exposes metadata-only creation and guards file-only operations.
 - `server/src/modules/collection/collection.controller.ts` and `collection.service.ts` expose discovery batch addition.
 - `server/src/modules/scanner/scanner.repository.ts` prevents reconciliation from marking metadata-only records missing.
+- `server/src/modules/library/library.repository.ts` detaches collections before it deletes their library.
+- `client/src/views/HomeView.vue` and `CollectionView.vue` open the provider search.
+- `patches/unzipper@0.12.5.patch` turns a read error on an archive that disappears into a rejection; unpatched, it ends the server process. Drop it when unzipper handles this itself.
 
 Assumptions:
 
 - A metadata-only book has `status = present`, null location fields, and no `book_files` row.
 - Metadata-only records do not acquire fake folders or placeholders.
 - File-backed behavior remains unchanged and file operations require an attached file plus a valid physical location.
-- Provider identifiers are stored in `book_provider_ids`; built-in provider ids remain on `book_metadata` for upstream compatibility.
+- Ids of built-in providers are stored in the `book_metadata` columns, as upstream does; `book_provider_ids` holds only ids of external providers. A new built-in provider needs an entry in `metadata-only-provider-ids.ts`.
 
 After upstream updates, rerun collection migration replay, metadata-only creation/deduplication tests, scanner missing-resource tests, file download regressions, and the migration replay suite.
 

@@ -36,7 +36,9 @@ New collections do not follow sources or automatically add books. Both settings 
 
 To add books already in the library, open the destination collection, choose **Add books**, search, select books, and confirm the selection.
 
-To search metadata providers or add books associated with an existing library author or series, select a book in the library, choose **Add to collection**, and use the **Manage Collections** sheet:
+To add books that are not in the library yet, choose **Find new books** on a library or collection page (on a phone it is in the page menu; an empty library also shows it in the middle of the page). Search by title or ISBN and choose **Add** next to a result. On a library page this needs the edit metadata permission and editor access to the library. In an author collection the search is already limited to that author. An author or series collection accepts only results that name its author or series, and says so next to the others. If a similar book is already in the library, the result says so and offers **Add anyway**.
+
+You can also search metadata providers or add books associated with an existing library author or series from a selection: select a book in the library, choose **Add to collection**, and use the **Manage Collections** sheet:
 
 1. Select the destination library and a compatible collection.
 2. Choose **Book**, **Author**, or **Series** and search.
@@ -88,7 +90,7 @@ The library's **Collections in this library** panel shows pending or failed disc
 2. Open **Fantasy** and choose **Create collection**.
 3. Select **Series collection**, search for **The Stormlight Archive**, and choose the correct series result. The series must already exist in the library, for example on a previously added book.
 4. Keep following and automatic addition disabled unless you explicitly want them.
-5. Open the collection, choose **Add books**, and select wanted volumes already in the library. To search provider metadata for another book, use the **Manage Collections** sheet as described above.
+5. Open the collection, choose **Add books**, and select wanted volumes already in the library. To add a volume that is not in the library yet, choose **Find new books**.
 6. Use **With Files** or **Without Files** to browse the collection by attachment status. Attach files later from each book's **Files** tab.
 
 The collection does not invent missing volumes.
@@ -98,7 +100,7 @@ The collection does not invent missing volumes.
 1. Ensure **Brandon Sanderson** already exists in **Fantasy**, for example on a previously added book. Choose **Create collection**, select **Author collection**, search for the author, and select the match.
 2. Create the collection without enabling following or automatic addition.
 3. Open it and choose **Add books**. Search and select books already in the library.
-4. Confirm the selection. Books without a file appear as normal entries labeled **No File Attached**. Use **Manage Collections** to search provider metadata for additional individual books.
+4. Confirm the selection. Books without a file appear as normal entries labeled **No File Attached**. Use **Find new books** to add books that are not in the library yet.
 5. To add an EPUB to one of these existing records later, open its details, go to **Files**, and choose **Add File**.
 
 ### 3. Follow a series and discover new volumes
@@ -125,7 +127,8 @@ The collection does not invent missing volumes.
 - Milestone 8 accessibility checks covered automated axe scans of audited production-build states, keyboard navigation, dialog focus behavior, cover badges and hover labels, and selected-cover indicators against representative white and black cover artwork in both themes. Manual screen-reader testing was not available in the test environment; before release, verify collection navigation, discovery review and match selection, Create Separate Book, file attachment, following controls, and error announcements with VoiceOver, NVDA, or Orca. These checks are targeted verification, not accessibility certification.
 - Author and series results depend on the metadata providers and are not guaranteed complete.
 - Creating an author or series collection requires an author or series already present in the selected library. The **Manage Collections** author and series searches also use library records.
-- Opening **Manage Collections** from library selection requires an existing selectable book; an empty library cannot enter that sheet through this action.
+- Opening **Manage Collections** from library selection requires an existing selectable book. In an empty library, use **Find new books**.
+- Deleting a library keeps its collections. They are empty, stop following, and need a new library before books can be added.
 - Follow checks are bounded and periodic; they do not download book files.
 - Automatic addition is disabled by default and does not resolve ambiguous matches without review.
 - Automatic matching considers provider identifiers, ISBNs, titles, author and series details, and linked editions. Similarity matching can still miss variants. Review provider results with auto-add disabled when identity is uncertain. If too many possible matches are found, review cannot proceed until the ambiguity is reduced.
