@@ -115,6 +115,42 @@ describe('metadata-only file adoption and delivery (e2e)', { timeout: SCENARIO_T
     if (ctx) await closeReaderStateIsolationE2EContext(ctx);
   });
 
+  it('rejects an embedded-title destination owned by another book without altering either book', async () => {
+    const library = await createLibraryWithFolder(ctx, { mode: 'book_per_folder', allowedFormats: [] });
+    await ctx.db.update(schema.libraries).set({ fileNamingPattern: '{title}/{title}' }).where(eq(schema.libraries.id, library.libraryId));
+    const createBook = async (title: string) => {
+      const response = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/books/metadata-only',
+        headers: authHeader(ctx.adminToken),
+        payload: { libraryId: library.libraryId, title, authors: ['Fixture Author'] },
+      });
+      expect(response.statusCode).toBe(201);
+      return response.json<{ bookId: number }>().bookId;
+    };
+    const owner = await createBook(`Owner ${randomUUID()}`);
+    const target = await createBook(`Target ${randomUUID()}`);
+    const embeddedTitle = `Shared folder ${randomUUID()}`;
+    const fixture = await createEpubFixture(ctx.fixture.booksPath, `${randomUUID()}.epub`, { title: embeddedTitle });
+    const original = await readFile(fixture);
+    expect((await attachFile(ctx, owner, 'owner.epub', 'application/epub+zip', original)).statusCode).toBe(201);
+    const ownerFiles = await ctx.db.select().from(schema.bookFiles).where(eq(schema.bookFiles.bookId, owner));
+    const targetMetadata = await ctx.db.select().from(schema.bookMetadata).where(eq(schema.bookMetadata.bookId, target));
+    const response = await attachFile(
+      ctx,
+      target,
+      'target.epub',
+      'application/epub+zip',
+      Buffer.concat([original, Buffer.from('different edition')]),
+    );
+    expect(response.statusCode).toBe(409);
+    expect(response.body).toContain('The target folder is already owned by another book');
+    expect(await ctx.db.select().from(schema.bookFiles).where(eq(schema.bookFiles.bookId, owner))).toEqual(ownerFiles);
+    expect(await readFile(ownerFiles[0]!.absolutePath)).toEqual(original);
+    expect(await ctx.db.select().from(schema.bookFiles).where(eq(schema.bookFiles.bookId, target))).toEqual([]);
+    expect(await ctx.db.select().from(schema.bookMetadata).where(eq(schema.bookMetadata.bookId, target))).toEqual(targetMetadata);
+  });
+
   it('adopts an EPUB, attaches PDF and audiobook, preserves identity and collection membership, and survives scans', async () => {
     const library = await createLibraryWithFolder(ctx, { mode: 'book_per_folder', allowedFormats: [] });
     const title = `Milestone 5 Adoption ${randomUUID()}`;
