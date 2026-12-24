@@ -1,5 +1,8 @@
 # Upstream synchronization
 
+Before syncing, review the [coding-agent handover](docs/CODING_AGENT_HANDOVER.md)
+and [security backlog](docs/SECURITY_BACKLOG.md).
+
 ## Branch model
 
 - Upstream base: `upstream/main`

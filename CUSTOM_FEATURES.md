@@ -1,5 +1,9 @@
 # Custom Features
 
+For the coding-agent handover and known security limitations, see
+[CODING_AGENT_HANDOVER.md](docs/CODING_AGENT_HANDOVER.md) and
+[SECURITY_BACKLOG.md](docs/SECURITY_BACKLOG.md).
+
 ## Collection hierarchy
 
 The collection hierarchy extension is isolated in:
