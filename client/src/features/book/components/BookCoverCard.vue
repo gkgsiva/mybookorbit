@@ -773,12 +773,18 @@ const secondaryLabelLocation = computed(() => (props.selectionMode ? null : reso
             :aria-label="t('book.card.selectBook', { title: book.title ?? t('book.untitled') })"
             :aria-pressed="selected === true"
             class="absolute inset-0 z-30 rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
-            :class="selected ? 'bg-primary/20 ring-2 ring-inset ring-primary' : ''"
+            :class="
+              selected
+                ? 'bg-primary/20 dark:bg-[color-mix(in_oklch,var(--primary)_40%,var(--background))] ring-2 ring-inset ring-primary dark:ring-[color-mix(in_oklch,var(--primary)_40%,var(--background))]'
+                : ''
+            "
             @click.stop="handleSelectBook"
           >
             <span
               class="absolute top-1.5 left-1.5 h-5 w-5 rounded-xs flex items-center justify-center transition-colors"
-              :class="selected ? 'bg-primary' : 'bg-black/40 border border-white/50'"
+              :class="
+                selected ? 'bg-primary dark:bg-[color-mix(in_oklch,var(--primary)_40%,var(--background))]' : 'bg-black/40 border border-white/50'
+              "
               aria-hidden="true"
             >
               <Check v-if="selected" class="text-primary-foreground" :size="12" />

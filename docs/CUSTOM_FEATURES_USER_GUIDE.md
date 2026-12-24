@@ -122,7 +122,7 @@ The collection does not invent missing volumes.
 
 ## Known limitations
 
-- Milestone 8 accessibility checks covered automated axe scans of audited production-build states, keyboard navigation, dialog focus behavior, and representative light/dark contrast cases. Manual screen-reader testing was not available in the test environment; before release, verify collection navigation, discovery review and match selection, Create Separate Book, file attachment, following controls, and error announcements with VoiceOver, NVDA, or Orca. These checks are targeted verification, not accessibility certification.
+- Milestone 8 accessibility checks covered automated axe scans of audited production-build states, keyboard navigation, dialog focus behavior, cover badges and hover labels, and selected-cover indicators against representative white and black cover artwork in both themes. Manual screen-reader testing was not available in the test environment; before release, verify collection navigation, discovery review and match selection, Create Separate Book, file attachment, following controls, and error announcements with VoiceOver, NVDA, or Orca. These checks are targeted verification, not accessibility certification.
 - Author and series results depend on the metadata providers and are not guaranteed complete.
 - Creating an author or series collection requires an author or series already present in the selected library. The **Manage Collections** author and series searches also use library records.
 - Opening **Manage Collections** from library selection requires an existing selectable book; an empty library cannot enter that sheet through this action.

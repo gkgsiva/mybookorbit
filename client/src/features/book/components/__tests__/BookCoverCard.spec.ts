@@ -463,6 +463,23 @@ describe('BookCoverCard - present state', () => {
     expect(routerPushMock).not.toHaveBeenCalled()
   })
 
+  it('uses the contrast-safe selected marker and outline in dark mode', () => {
+    const wrapper = mount(BookCoverCard, {
+      props: { book: presentBook, selectionMode: true, selected: true },
+      global: {
+        ...globalStubs,
+        provide: {
+          [COVER_ASPECT_RATIO_KEY as symbol]: ref('2/3'),
+        },
+      },
+    })
+    const selectButton = wrapper.get('button[aria-pressed="true"]')
+    const selectionMark = selectButton.get('span')
+
+    expect(selectButton.classes()).toContain('dark:ring-[color-mix(in_oklch,var(--primary)_40%,var(--background))]')
+    expect(selectionMark.classes()).toContain('dark:bg-[color-mix(in_oklch,var(--primary)_40%,var(--background))]')
+  })
+
   it('does not apply grayscale to the cover container', () => {
     const wrapper = mountCard(presentBook)
     const coverDiv = wrapper.find('[style*="aspect-ratio"]')
