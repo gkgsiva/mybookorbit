@@ -177,6 +177,7 @@ async function submit() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-collection-title"
+        aria-describedby="create-collection-description"
         ref="dialogElement"
         tabindex="-1"
         class="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md mx-4 overflow-y-auto bg-card border border-border rounded-lg shadow-2xl p-6"
@@ -193,6 +194,7 @@ async function submit() {
             <X :size="18" aria-hidden="true" />
           </button>
         </div>
+        <p id="create-collection-description" class="sr-only">{{ t('collection.createDialog.description') }}</p>
 
         <form @submit.prevent="submit" class="flex flex-col gap-4">
           <div class="flex flex-col gap-1.5">
@@ -213,9 +215,11 @@ async function submit() {
           </div>
 
           <div class="flex flex-col gap-1.5">
-            <label for="create-collection-description" class="text-sm font-medium text-foreground">{{ t('collection.dialog.description') }}</label>
+            <label for="create-collection-description-input" class="text-sm font-medium text-foreground">
+              {{ t('collection.dialog.description') }}
+            </label>
             <textarea
-              id="create-collection-description"
+              id="create-collection-description-input"
               v-model="description"
               rows="2"
               class="rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"

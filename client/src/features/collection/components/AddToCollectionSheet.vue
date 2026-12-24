@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Library, LoaderCircle, Plus } from '@lucide/vue'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import CollectionMembershipList from './CollectionMembershipList.vue'
@@ -652,6 +652,7 @@ function handleFocusOut(e: FocusEvent) {
           <Library :size="16" />
           {{ t('collection.addToSheet.title') }}
         </SheetTitle>
+        <SheetDescription class="sr-only">{{ t('collection.addToSheet.description') }}</SheetDescription>
       </SheetHeader>
 
       <div class="px-4 pb-4 space-y-4">

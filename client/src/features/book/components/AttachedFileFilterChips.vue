@@ -19,7 +19,12 @@ function handleSelect(selection: FileAvailabilitySelection) {
 </script>
 
 <template>
-  <div role="group" :aria-label="t('views.library.fileAvailability.label')" class="inline-flex min-w-0 items-center gap-1">
+  <div
+    role="group"
+    :aria-label="t('views.library.fileAvailability.label')"
+    tabindex="0"
+    class="inline-flex min-w-0 max-w-full items-center gap-1 overflow-x-auto overscroll-x-contain"
+  >
     <button
       v-for="option in options"
       :key="option.value"

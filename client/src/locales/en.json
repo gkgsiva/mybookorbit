@@ -13307,6 +13307,19 @@
       "loadFailed": "Could not load source details.",
       "addBooks": "Add books"
     },
+    "addBooksDialog": {
+      "title": "Add books to collection",
+      "description": "Search available books, select them, and add them to {name}.",
+      "searchLabel": "Search books",
+      "searchPlaceholder": "Search available books",
+      "selectedCount": "{count, plural, =0 {No books selected} one {# book selected} other {# books selected}}",
+      "loading": "Loading books...",
+      "loadFailed": "Could not load available books.",
+      "noResults": "No books match this search.",
+      "addSelected": "Add selected books",
+      "adding": "Adding books...",
+      "addFailed": "Could not add the selected books."
+    },
     "visibleToAll": "Visible to all users",
     "visibleToAllHint": "Every user can see this collection, but only you can change its books",
     "following": {
@@ -13390,6 +13403,7 @@
     },
     "createDialog": {
       "title": "New Collection",
+      "description": "Choose a library and collection type, then set the collection details.",
       "namePlaceholder": "e.g. Favorites"
     },
     "editDialog": {
@@ -13413,6 +13427,7 @@
     },
     "addToSheet": {
       "title": "Manage Collections",
+      "description": "Add selected books to existing or new collections.",
       "selectedCount": "{count, plural, =0 {no books selected} one {one book selected} other {# books selected}}",
       "newCollection": "New Collection",
       "namePlaceholder": "Collection name",
@@ -13774,6 +13789,9 @@
     },
     "iconPicker": {
       "clearSelectionAria": "Clear selected icon",
+      "selectedIconAria": "Select icon, currently {name}",
+      "dialogLabel": "Icon picker",
+      "clearSearchAria": "Clear icon search",
       "searchLucide": "Search Lucide icons...",
       "searchCustom": "Search custom icons...",
       "chooseIcon": "Choose an icon...",

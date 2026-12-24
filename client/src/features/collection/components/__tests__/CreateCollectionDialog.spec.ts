@@ -150,6 +150,15 @@ describe('CreateCollectionDialog', () => {
     wrapper.unmount()
   })
 
+  it('associates the description field with its label and keeps the dialog description unique', () => {
+    const wrapper = mountDialog()
+    const descriptionField = wrapper.find('textarea')
+
+    expect(descriptionField.attributes('id')).toBe('create-collection-description-input')
+    expect(wrapper.find(`label[for="${descriptionField.attributes('id')}"]`).exists()).toBe(true)
+    expect(wrapper.findAll('#create-collection-description')).toHaveLength(1)
+  })
+
   it('does not submit without a name', async () => {
     const wrapper = mountDialog()
 

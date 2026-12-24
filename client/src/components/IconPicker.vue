@@ -58,7 +58,8 @@ const selectedLabel = computed(() => {
 
 // ── Virtual grid ──────────────────────────────────────────────────────────
 
-const COLS = 10
+const DEFAULT_COLS = 10
+const columns = ref(DEFAULT_COLS)
 const ROW_HEIGHT = 44
 const VIEWPORT_MARGIN = 8
 const PANEL_OFFSET = 4
@@ -123,8 +124,8 @@ interface CustomIconRow {
 const rows = computed<IconRow[]>(() => {
   const result: IconRow[] = []
   const list = filteredIcons.value
-  for (let i = 0; i < list.length; i += COLS) {
-    result.push({ id: i, icons: list.slice(i, i + COLS) })
+  for (let i = 0; i < list.length; i += columns.value) {
+    result.push({ id: i, icons: list.slice(i, i + columns.value) })
   }
   return result
 })
@@ -132,8 +133,8 @@ const rows = computed<IconRow[]>(() => {
 const customRows = computed<CustomIconRow[]>(() => {
   const result: CustomIconRow[] = []
   const list = filteredCustomIcons.value
-  for (let i = 0; i < list.length; i += COLS) {
-    result.push({ id: i, icons: list.slice(i, i + COLS) })
+  for (let i = 0; i < list.length; i += columns.value) {
+    result.push({ id: i, icons: list.slice(i, i + columns.value) })
   }
   return result
 })
@@ -152,6 +153,7 @@ const customIconsSearching = computed(
 
 const open = ref(false)
 const triggerRef = ref<HTMLElement | null>(null)
+const triggerButtonRef = ref<HTMLButtonElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
 const searchRef = ref<HTMLInputElement | null>(null)
 const panelStyle = ref<Record<string, string>>({})
@@ -160,7 +162,8 @@ const gridHeight = ref(PANEL_DEFAULT_GRID_HEIGHT)
 function positionPanel() {
   const rect = triggerRef.value?.getBoundingClientRect()
   if (!rect) return
-  const width = Math.max(rect.width, PANEL_MIN_WIDTH)
+  const width = Math.min(window.innerWidth - VIEWPORT_MARGIN * 2, Math.max(rect.width, PANEL_MIN_WIDTH))
+  columns.value = Math.max(4, Math.min(DEFAULT_COLS, Math.floor((width - 30) / 46)))
   let left = rect.left
   if (left + width > window.innerWidth - VIEWPORT_MARGIN) left = window.innerWidth - width - VIEWPORT_MARGIN
   if (left < VIEWPORT_MARGIN) left = VIEWPORT_MARGIN
@@ -222,13 +225,25 @@ watch(open, (isOpen) => {
 
 function select(name: string) {
   emit('update:modelValue', name === props.modelValue ? '' : name)
-  open.value = false
+  closePicker()
 }
 
 function selectCustom(icon: CustomIcon) {
   const value = customIconValue(icon.slug)
   emit('update:modelValue', value === props.modelValue ? '' : value)
+  closePicker()
+}
+
+function closePicker() {
   open.value = false
+  void nextTick(() => triggerButtonRef.value?.focus())
+}
+
+function handlePanelKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+  event.preventDefault()
+  event.stopPropagation()
+  closePicker()
 }
 
 function clearValue() {
@@ -278,10 +293,14 @@ onUnmounted(() => {
     :class="[!hideText ? 'w-full px-3' : '', hideText && modelValue ? 'w-9 px-0' : '', hideText && !modelValue ? 'px-3 whitespace-nowrap' : '']"
   >
     <button
+      ref="triggerButtonRef"
       type="button"
       class="flex min-w-0 flex-1 items-center justify-center gap-2 focus-visible:outline-none"
       :aria-expanded="open"
       aria-haspopup="dialog"
+      :aria-label="
+        modelValue ? t('components.iconPicker.selectedIconAria', { name: selectedLabel }) : (placeholder ?? t('components.iconPicker.selectIcon'))
+      "
       @click="toggle"
     >
       <AppIcon v-if="modelValue" :icon="modelValue" :size="16" class="shrink-0" />
@@ -327,9 +346,12 @@ onUnmounted(() => {
         ref="panelRef"
         :style="panelStyle"
         data-icon-picker-panel
+        role="dialog"
+        :aria-label="t('components.iconPicker.dialogLabel')"
         class="flex flex-col rounded-lg border border-border bg-card shadow-2xl overflow-hidden"
         @focusin.stop
         @focusout.stop
+        @keydown="handlePanelKeydown"
       >
         <div class="border-b border-border shrink-0">
           <div class="grid grid-cols-2 gap-1 px-2.5 pt-2">
@@ -337,6 +359,7 @@ onUnmounted(() => {
               type="button"
               class="h-8 rounded-md text-xs font-medium transition-colors"
               :class="activeSource === 'lucide' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+              :aria-pressed="activeSource === 'lucide'"
               @click="selectLucideTab"
             >
               Lucide
@@ -345,6 +368,7 @@ onUnmounted(() => {
               type="button"
               class="h-8 rounded-md text-xs font-medium transition-colors"
               :class="activeSource === 'custom' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+              :aria-pressed="activeSource === 'custom'"
               @click="selectCustomTab"
             >
               {{ t('components.iconPicker.customTab') }}
@@ -357,11 +381,18 @@ onUnmounted(() => {
               v-model="query"
               type="text"
               :placeholder="searchPlaceholder"
+              :aria-label="searchPlaceholder"
               class="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
             <div class="flex items-center gap-2 shrink-0">
               <span class="text-[11px] text-muted-foreground">{{ formatNumber(activeCount) }}</span>
-              <button v-if="query" type="button" class="text-muted-foreground hover:text-foreground transition-colors" @click="clearQuery">
+              <button
+                v-if="query"
+                type="button"
+                :aria-label="t('components.iconPicker.clearSearchAria')"
+                class="text-muted-foreground hover:text-foreground transition-colors"
+                @click="clearQuery"
+              >
                 <X :size="13" />
               </button>
             </div>
@@ -387,16 +418,17 @@ onUnmounted(() => {
           key-field="id"
         >
           <template #default="{ item }">
-            <div class="flex gap-0.5">
+            <div class="grid gap-0.5" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
               <Tooltip v-for="icon in item.icons" :key="icon.name">
                 <TooltipTrigger as-child>
                   <button
                     type="button"
-                    :style="{ width: `calc(100% / ${COLS})`, aspectRatio: '1' }"
-                    class="flex items-center justify-center rounded-md transition-colors"
+                    class="flex aspect-square min-w-0 items-center justify-center rounded-md transition-colors"
                     :class="
                       modelValue === icon.name ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                     "
+                    :aria-label="icon.name"
+                    :aria-pressed="modelValue === icon.name"
                     @click="select(icon.name)"
                   >
                     <LucideSymbolIcon :file="icon.file" :href="icon.href" :size="16" />
@@ -417,18 +449,19 @@ onUnmounted(() => {
           key-field="id"
         >
           <template #default="{ item }">
-            <div class="flex gap-0.5">
+            <div class="grid gap-0.5" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
               <Tooltip v-for="icon in item.icons" :key="icon.slug">
                 <TooltipTrigger as-child>
                   <button
                     type="button"
-                    :style="{ width: `calc(100% / ${COLS})`, aspectRatio: '1' }"
-                    class="flex items-center justify-center rounded-md transition-colors"
+                    class="flex aspect-square min-w-0 items-center justify-center rounded-md transition-colors"
                     :class="
                       modelValue === customIconValue(icon.slug)
                         ? 'bg-primary text-primary-foreground'
                         : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                     "
+                    :aria-label="icon.name"
+                    :aria-pressed="modelValue === customIconValue(icon.slug)"
                     @click="selectCustom(icon)"
                   >
                     <AppIcon :icon="customIconValue(icon.slug)" :size="16" />

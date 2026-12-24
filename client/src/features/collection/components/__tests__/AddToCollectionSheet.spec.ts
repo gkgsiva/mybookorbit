@@ -99,6 +99,7 @@ const globalStubs = {
     SheetContent: { template: '<div><slot /></div>' },
     SheetHeader: { template: '<div><slot /></div>' },
     SheetTitle: { template: '<div><slot /></div>' },
+    SheetDescription: { template: '<div><slot /></div>' },
     Button: {
       props: ['disabled', 'variant', 'size'],
       emits: ['click'],
