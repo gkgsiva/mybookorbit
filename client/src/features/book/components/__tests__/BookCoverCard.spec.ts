@@ -669,6 +669,14 @@ describe('BookCoverCard — series position overlay', () => {
     expect(wrapper.text()).toContain('#3')
   })
 
+  it('keeps the file-availability and series badges in the same stack', () => {
+    cardOverlays.value = ['series-position']
+    const wrapper = mountCard({ ...bookWithSeries, files: [] })
+    const seriesBadge = wrapper.get('[data-testid="card-series-position"]')
+
+    expect(seriesBadge.element.parentElement?.textContent).toContain('No File Attached')
+  })
+
   it('leaves the pointer to the cover on the series badge', () => {
     cardOverlays.value = ['series-position']
     const wrapper = mountCard(bookWithSeries)

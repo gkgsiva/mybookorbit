@@ -30,7 +30,7 @@ function handleSelect(selection: FileAvailabilitySelection) {
       :key="option.value"
       type="button"
       :aria-pressed="selection === option.value"
-      class="inline-flex min-h-9 shrink-0 items-center rounded-full border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary/45 aria-pressed:bg-primary/12 aria-pressed:text-primary md:min-h-8"
+      class="inline-flex min-h-9 shrink-0 items-center rounded-full border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary/45 aria-pressed:bg-primary/12 md:min-h-8"
       @click="handleSelect(option.value)"
     >
       {{ t(option.label) }}

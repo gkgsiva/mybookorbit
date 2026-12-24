@@ -674,14 +674,21 @@ const secondaryLabelLocation = computed(() => (props.selectionMode ? null : reso
           <!-- Top-left overlay: read status -->
           <div
             v-if="showReadBadge && !isMissing"
-            class="absolute top-1.5 left-1.5 z-10 flex items-center justify-center rounded-full bg-black/60 p-1 pointer-events-none transition-opacity duration-150"
+            class="absolute top-1.5 left-1.5 z-10 flex items-center justify-center rounded-full bg-black/90 p-1 pointer-events-none transition-opacity duration-150"
             :class="restFadeClass"
           >
             <component :is="STATUS_ICONS[localReadStatus!]" :size="12" :class="STATUS_COLORS[localReadStatus!]" />
           </div>
 
-          <!-- Top-right overlay container: lock status (above) + series position (below) -->
-          <div class="absolute top-1.5 right-1.5 z-10 flex flex-col items-end gap-1 pointer-events-none">
+          <div class="absolute top-1.5 right-1.5 z-20 flex flex-col items-end gap-1 pointer-events-none">
+            <span
+              v-if="isMissing || hasNoAttachedFile"
+              class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-xs"
+              :class="isMissing ? 'bg-amber-600/95 text-white' : 'bg-muted/95 text-foreground'"
+            >
+              <TriangleAlert v-if="isMissing" class="size-2.5 shrink-0" aria-hidden="true" />
+              {{ isMissing ? t('book.card.missing') : t('book.card.noFileAttached') }}
+            </span>
             <div
               v-if="showLockStatusPill"
               class="flex items-center justify-center rounded-full bg-black/60 p-1 transition-opacity duration-150"
@@ -777,16 +784,6 @@ const secondaryLabelLocation = computed(() => (props.selectionMode ? null : reso
               <Check v-if="selected" class="text-primary-foreground" :size="12" />
             </span>
           </button>
-
-          <div v-if="isMissing || hasNoAttachedFile" class="absolute top-1.5 right-1.5 z-20">
-            <span
-              class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-xs"
-              :class="isMissing ? 'bg-amber-600/95 text-white' : 'bg-muted/95 text-foreground'"
-            >
-              <TriangleAlert v-if="isMissing" class="size-2.5 shrink-0" aria-hidden="true" />
-              {{ isMissing ? t('book.card.missing') : t('book.card.noFileAttached') }}
-            </span>
-          </div>
 
           <!-- Refresh spinner overlay -->
           <Transition name="fade">

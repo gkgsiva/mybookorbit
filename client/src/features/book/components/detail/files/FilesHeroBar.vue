@@ -180,7 +180,7 @@ function handleRetryReadAloud() {
       <div ref="actionsRef" class="hero-actions flex shrink-0 items-center gap-2 border-l border-border pl-4">
         <span
           class="inline-flex h-[18px] items-center gap-1 rounded-xs px-1.5 text-[9.5px] font-bold uppercase tracking-wider"
-          :class="isMissing ? 'bg-destructive/15 text-destructive' : 'bg-success/15 text-success'"
+          :class="isMissing ? 'bg-destructive/15 text-destructive' : 'bg-success/15 text-foreground'"
         >
           <TriangleAlert v-if="isMissing" class="size-2.5" aria-hidden="true" />
           <CircleCheck v-else class="size-2.5" aria-hidden="true" />
@@ -222,7 +222,7 @@ function handleRetryReadAloud() {
 
         <button
           v-if="canUpload"
-          class="inline-flex h-[34px] items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-foreground px-3 text-[13px] font-semibold text-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           @click="handleAddFile"
         >
           <FilePlus class="size-4" aria-hidden="true" />

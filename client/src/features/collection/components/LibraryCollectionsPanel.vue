@@ -75,7 +75,7 @@ onMounted(() => {
       <button
         v-if="canCreate"
         type="button"
-        class="inline-flex min-h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        class="inline-flex min-h-11 items-center gap-2 rounded-md bg-foreground px-3 text-sm font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         @click="openCreate"
       >
         <Plus :size="14" aria-hidden="true" />
@@ -94,7 +94,12 @@ onMounted(() => {
     <div v-else-if="loading && libraryCollections.length === 0" class="mt-3 h-12 animate-pulse rounded-md bg-muted/50" aria-hidden="true" />
     <div v-else-if="libraryCollections.length === 0" class="mt-3 rounded-md border border-dashed border-border px-3 py-4 text-center">
       <p class="text-sm text-muted-foreground">{{ t('collection.libraryPanel.empty') }}</p>
-      <button v-if="canCreate" type="button" class="mt-2 text-sm font-medium text-primary hover:underline" @click="openCreate">
+      <button
+        v-if="canCreate"
+        type="button"
+        class="mt-2 min-h-11 text-sm font-medium text-foreground underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        @click="openCreate"
+      >
         {{ t('collection.libraryPanel.create') }}
       </button>
     </div>
@@ -117,10 +122,10 @@ onMounted(() => {
             </span>
             <span>{{ collectionCountText(collection) }}</span>
             <span v-for="availability in collectionAvailabilityText(collection)" :key="availability">{{ availability }}</span>
-            <span v-if="collection.type !== 'custom' && collection.followingEnabled" class="text-primary">
+            <span v-if="collection.type !== 'custom' && collection.followingEnabled" class="text-foreground">
               {{ t('collection.libraryPanel.following') }}
             </span>
-            <span v-if="collection.pendingDiscoveryCount" class="font-medium text-primary">
+            <span v-if="collection.pendingDiscoveryCount" class="font-medium text-foreground">
               {{ t('collection.libraryPanel.pendingDiscoveries', { count: collection.pendingDiscoveryCount }) }}
             </span>
           </span>

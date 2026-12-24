@@ -35,6 +35,7 @@ describe('AddBookFileModal accessibility', () => {
     Object.defineProperty(input, 'files', { configurable: true, value: [new File(['test'], 'invalid.txt')] })
     input.dispatchEvent(new Event('change', { bubbles: true }))
     await vi.waitFor(() => expect(dialog.textContent).toContain('Unsupported type .txt'))
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toContain('Add File')
     expect(dialog.querySelector('[aria-live="polite"]')?.textContent).toContain('Unsupported type .txt')
     expect(dialog.querySelector('button[aria-label="Remove invalid.txt from upload"]')).not.toBeNull()
     expect(dialog.querySelector('button[aria-label="Retry"]')).toBeNull()

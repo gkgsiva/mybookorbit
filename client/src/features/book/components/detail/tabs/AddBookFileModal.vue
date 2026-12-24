@@ -33,7 +33,7 @@ const allSuccess = computed(() => allDone.value && errorCount.value === 0)
 
 const headerTitle = computed(() => {
   if (isUploading.value) return t('book.detail.addFile.uploading')
-  if (allDone.value) return t('book.detail.addFile.uploadComplete')
+  if (allSuccess.value) return t('book.detail.addFile.uploadComplete')
   return t('book.detail.addFile.title')
 })
 
@@ -139,7 +139,7 @@ function formatPillClass(filename: string): string {
             <DialogTitle class="text-sm font-semibold text-foreground">{{ headerTitle }}</DialogTitle>
             <span
               v-if="hasFiles"
-              class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary/15 text-primary text-xs font-semibold tabular-nums"
+              class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary/15 text-foreground text-xs font-semibold tabular-nums"
             >
               {{ files.length }}
             </span>
