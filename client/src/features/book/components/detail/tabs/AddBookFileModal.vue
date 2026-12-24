@@ -324,7 +324,7 @@ function formatPillClass(filename: string): string {
               {{ allDone ? t('common.close') : t('common.cancel') }}
             </button>
             <button
-              class="flex min-h-11 items-center gap-1.5 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+              class="flex min-h-11 items-center gap-1.5 px-4 py-1.5 rounded-md bg-foreground text-background text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
               :disabled="!canUpload"
               @click="handleUpload"
             >

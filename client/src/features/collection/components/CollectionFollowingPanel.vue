@@ -218,7 +218,7 @@ onMounted(() => {
           </button>
           <button
             type="button"
-            class="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:opacity-50"
+            class="inline-flex min-h-11 items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50"
             :disabled="busy"
             @click="checkNow"
           >
@@ -263,7 +263,7 @@ onMounted(() => {
             :value="item.id"
             :aria-label="t('collection.following.selectBook', { title: item.candidate.title ?? item.candidate.displayTitle ?? '' })"
             :disabled="busy || item.existingMatchOverflow"
-            class="mt-1 accent-primary"
+            class="mt-1 size-6 shrink-0 self-start accent-primary"
           />
           <img
             v-if="item.candidate.coverUrl"

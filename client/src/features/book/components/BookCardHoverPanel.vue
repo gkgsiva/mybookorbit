@@ -79,7 +79,7 @@ function handleMenuOpenChange(open: boolean) {
         <BookCardLabel
           v-if="author"
           :text="author"
-          class="card-hover-panel__author mt-0.5 w-full text-[clamp(9.5px,5.2cqi,12px)] leading-[1.3] text-cover-chip-muted-foreground"
+          class="card-hover-panel__author mt-0.5 min-h-6 w-full text-[clamp(9.5px,5.2cqi,12px)] leading-[1.3] text-cover-chip-muted-foreground"
           data-testid="grid-card-hover-author"
           @activate="handleAuthor"
         />
@@ -155,7 +155,7 @@ function handleMenuOpenChange(open: boolean) {
 .card-hover-panel {
   --pad: clamp(6px, 5cqi, 12px);
   --fade: clamp(36px, 30cqi, 90px);
-  --dock-h: clamp(26px, 17cqi, 36px);
+  --dock-h: clamp(28px, 17cqi, 36px);
 }
 
 /* The scrim belongs to the panel: full strength behind it and fading a fixed distance above, so the
