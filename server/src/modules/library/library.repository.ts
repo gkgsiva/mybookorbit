@@ -12,7 +12,7 @@ import { DB } from '../../db';
 import { workCountSql } from '../../db/book-work-key';
 import { MIN_VALID_FILE_TIME_MS } from '../../common/utils/file-time.utils';
 import * as schema from '../../db/schema';
-import { bookFiles, bookLinks, books, libraries, libraryFolders } from '../../db/schema';
+import { bookFiles, bookLinks, books, collectionHierarchy, libraries, libraryFolders } from '../../db/schema';
 import { LIBRARY_BOOK_STATUS_PRESENT } from './library.constants';
 
 type Db = NodePgDatabase<typeof schema>;
@@ -145,7 +145,8 @@ export class LibraryRepository {
   /**
    * The library's books go with it by cascade; their finished reads stay in each reader's history.
    * A link group left with fewer than two members means "not linked", so it goes too, as it does
-   * when books or folders are deleted.
+   * when books or folders are deleted. Collections belong to their owners, so they stay: emptied,
+   * no longer following anything, and waiting for another library.
    */
   delete(id: number) {
     return this.db.transaction(async (tx) => {
@@ -165,6 +166,10 @@ export class LibraryRepository {
             where l.group_id = g.id and b.library_id <> ${id}
           ) < 2
       `);
+      await tx
+        .update(collectionHierarchy)
+        .set({ libraryId: null, legacyAssignmentRequired: true, followingEnabled: false, autoAddEnabled: false, nextDiscoveryAt: null })
+        .where(eq(collectionHierarchy.libraryId, id));
       await tx.delete(libraries).where(eq(libraries.id, id));
       await refreshSeriesSortNames(tx, seriesIds);
     });
