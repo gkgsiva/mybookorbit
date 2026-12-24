@@ -184,7 +184,7 @@ onMounted(() => {
         <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="rounded-md border border-input px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50"
+            class="min-h-11 rounded-md border border-input px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50"
             :disabled="busy"
             @click="handleToggleFollowing"
           >
@@ -192,7 +192,7 @@ onMounted(() => {
           </button>
           <button
             type="button"
-            class="rounded-md border border-input px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50"
+            class="min-h-11 rounded-md border border-input px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50"
             :disabled="busy"
             :aria-pressed="collection.autoAddEnabled"
             @click="handleToggleAutoAdd"
@@ -201,7 +201,7 @@ onMounted(() => {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:opacity-50"
+            class="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:opacity-50"
             :disabled="busy"
             @click="checkNow"
           >
@@ -230,7 +230,7 @@ onMounted(() => {
           <button
             v-if="selectedIds.some((id) => pending.some((item) => item.id === id))"
             type="button"
-            class="rounded-md border border-input px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50"
+            class="min-h-11 rounded-md border border-input px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50"
             :disabled="busy"
             @click="addSelected"
           >
@@ -297,7 +297,7 @@ onMounted(() => {
               <button
                 v-if="item.status === 'pending'"
                 type="button"
-                class="inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
+                class="inline-flex min-h-11 items-center gap-1 rounded-md border border-input px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
                 :disabled="busy"
                 @click="addOne(item.id)"
               >
@@ -307,7 +307,7 @@ onMounted(() => {
               <button
                 v-if="item.status === 'failed'"
                 type="button"
-                class="inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
+                class="inline-flex min-h-11 items-center gap-1 rounded-md border border-input px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
                 :disabled="busy"
                 @click="retryOne(item.id)"
               >
@@ -317,7 +317,7 @@ onMounted(() => {
               <button
                 v-if="item.status === 'pending' || item.status === 'failed'"
                 type="button"
-                class="inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
+                class="inline-flex min-h-11 items-center gap-1 rounded-md border border-input px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
                 :disabled="busy"
                 @click="dismissOne(item.id)"
               >

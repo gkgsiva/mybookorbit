@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { CheckCircle2, FileUp, Loader2, Plus, Upload, X, XCircle, RotateCcw } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { SUPPORTED_FORMATS_ACCEPT, useAddBookFile } from '@/features/book/composables/useAddBookFile'
 import { useAppInfo } from '@/features/settings/composables/useAppInfo'
 import { formatBytes } from '@/lib/formatting'
@@ -48,16 +49,18 @@ const fileSummary = computed(() => {
   return { total: files.value.length, totalBytes, formatParts }
 })
 
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') handleClose()
-}
-
-onMounted(() => document.addEventListener('keydown', onKeydown))
-onUnmounted(() => document.removeEventListener('keydown', onKeydown))
-
 function handleClose() {
   if (doneCount.value > 0) emit('uploaded')
   emit('close')
+}
+
+function handleOpenChange(open: boolean) {
+  if (!open) handleClose()
+}
+
+function handleEscape(event: KeyboardEvent) {
+  event.preventDefault()
+  handleClose()
 }
 
 function onDragOver(e: DragEvent) {
@@ -121,18 +124,19 @@ function formatPillClass(filename: string): string {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div class="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4">
-      <div class="absolute inset-0 bg-scrim" @click="handleClose" />
-
-      <div
-        class="relative flex flex-col w-full max-w-2xl bg-background rounded-lg shadow-2xl border border-border overflow-hidden"
+  <DialogRoot :open="true" @update:open="handleOpenChange">
+    <DialogPortal>
+      <DialogOverlay class="fixed inset-0 z-[70] bg-scrim" />
+      <DialogContent
+        class="fixed left-1/2 top-1/2 z-[70] flex w-[calc(100%-1rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-2xl outline-none"
         style="max-height: min(92vh, 720px)"
+        @escape-key-down="handleEscape"
       >
+        <DialogDescription class="sr-only">{{ t('book.detail.addFile.dropzone.hint', { size: maxUploadSizeMb }) }}</DialogDescription>
         <!-- Header -->
         <div class="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
           <div class="flex items-center gap-2">
-            <span class="text-sm font-semibold text-foreground">{{ headerTitle }}</span>
+            <DialogTitle class="text-sm font-semibold text-foreground">{{ headerTitle }}</DialogTitle>
             <span
               v-if="hasFiles"
               class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary/15 text-primary text-xs font-semibold tabular-nums"
@@ -141,7 +145,8 @@ function formatPillClass(filename: string): string {
             </span>
           </div>
           <button
-            class="flex items-center justify-center w-7 h-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            class="flex items-center justify-center size-11 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            :aria-label="t('common.close')"
             @click="handleClose"
           >
             <X :size="15" />
@@ -150,11 +155,21 @@ function formatPillClass(filename: string): string {
 
         <div class="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
           <!-- Shared file input -->
-          <input ref="fileInputRef" type="file" multiple :accept="SUPPORTED_FORMATS_ACCEPT" class="sr-only" @change="onFileInputChange" />
+          <input
+            ref="fileInputRef"
+            type="file"
+            multiple
+            :accept="SUPPORTED_FORMATS_ACCEPT"
+            class="sr-only"
+            tabindex="-1"
+            :aria-label="t('book.detail.addFile.title')"
+            @change="onFileInputChange"
+          />
 
           <!-- Full dropzone (no files queued yet) -->
-          <div
+          <button
             v-if="!hasFiles"
+            type="button"
             class="flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-8 text-center transition-colors cursor-pointer"
             :class="isDragging ? 'border-primary bg-primary/5' : 'border-border hover:border-border/80 hover:bg-muted/30'"
             @dragover="onDragOver"
@@ -169,12 +184,13 @@ function formatPillClass(filename: string): string {
               <p class="text-sm font-medium text-foreground">{{ t('book.detail.addFile.dropzone.title') }}</p>
               <p class="text-xs text-muted-foreground mt-0.5">{{ t('book.detail.addFile.dropzone.hint', { size: maxUploadSizeMb }) }}</p>
             </div>
-          </div>
+          </button>
 
           <!-- Compact add-more strip (files queued) -->
-          <div
+          <button
             v-else
-            class="flex items-center justify-center gap-2 rounded-lg border-2 border-dashed py-2.5 px-4 transition-colors cursor-pointer text-xs font-medium"
+            type="button"
+            class="flex min-h-11 items-center justify-center gap-2 rounded-lg border-2 border-dashed py-2.5 px-4 transition-colors cursor-pointer text-xs font-medium"
             :class="
               isDragging
                 ? 'border-primary bg-primary/5 text-primary'
@@ -187,10 +203,10 @@ function formatPillClass(filename: string): string {
           >
             <Plus :size="13" />
             {{ t('book.detail.addFile.addMore') }}
-          </div>
+          </button>
 
           <!-- File list -->
-          <div v-if="hasFiles" class="flex flex-col gap-2">
+          <div v-if="hasFiles" class="flex flex-col gap-2" aria-live="polite">
             <!-- Summary line -->
             <div v-if="fileSummary" class="flex items-center gap-1.5 flex-wrap text-xs text-muted-foreground">
               <span class="font-medium text-foreground tabular-nums">{{ t('book.detail.addFile.fileCount', { count: fileSummary.total }) }}</span>
@@ -199,7 +215,7 @@ function formatPillClass(filename: string): string {
               <span>·</span>
               <span>{{ fileSummary.formatParts.join(', ') }}</span>
               <div class="flex-1" />
-              <button v-if="!isUploading" class="hover:text-foreground transition-colors" @click="reset">
+              <button v-if="!isUploading" class="min-h-11 hover:text-foreground transition-colors" @click="reset">
                 {{ t('book.detail.addFile.clearAll') }}
               </button>
             </div>
@@ -227,7 +243,7 @@ function formatPillClass(filename: string): string {
                     <span class="text-[10px] font-semibold px-1.5 py-px rounded-xs uppercase tracking-wide" :class="formatPillClass(item.file.name)">
                       {{ getFormat(item.file.name) }}
                     </span>
-                    <span v-if="item.status === 'error'" class="text-[11px] text-destructive truncate">{{ item.error }}</span>
+                    <span v-if="item.status === 'error'" class="basis-full break-words text-[11px] text-foreground">{{ item.error }}</span>
                     <span v-else-if="item.status === 'uploading'" class="text-[11px] text-primary tabular-nums">{{ item.progress }}%</span>
                     <span v-else-if="item.status === 'done'" class="text-[11px] text-emerald-600 dark:text-emerald-400">{{
                       t('book.detail.addFile.done')
@@ -243,16 +259,18 @@ function formatPillClass(filename: string): string {
                 <!-- Actions -->
                 <div class="shrink-0 flex items-center gap-0.5">
                   <button
-                    v-if="item.status === 'error'"
-                    class="flex items-center justify-center w-6 h-6 rounded-xs text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+                    v-if="item.status === 'error' && !item.validationError"
+                    class="flex items-center justify-center size-11 rounded-xs text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
                     :title="t('book.detail.addFile.retry')"
+                    :aria-label="t('book.detail.addFile.retry')"
                     @click="retryFile(item.id)"
                   >
                     <RotateCcw :size="11" />
                   </button>
                   <button
                     v-if="item.status !== 'uploading'"
-                    class="flex items-center justify-center w-6 h-6 rounded-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                    class="flex items-center justify-center size-11 rounded-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                    :aria-label="t('book.detail.addFile.removeFile', { name: item.file.name })"
                     @click="removeFile(item.id)"
                   >
                     <X :size="12" />
@@ -270,7 +288,7 @@ function formatPillClass(filename: string): string {
             <span class="text-sm font-medium text-foreground">{{ t('book.detail.addFile.filesAdded', { count: doneCount }) }}</span>
           </div>
           <button
-            class="px-3 py-1.5 rounded-md border border-border text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            class="min-h-11 px-3 py-1.5 rounded-md border border-border text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             @click="handleClose"
           >
             {{ t('common.close') }}
@@ -300,13 +318,13 @@ function formatPillClass(filename: string): string {
 
           <div class="flex items-center gap-2">
             <button
-              class="px-3 py-1.5 rounded-md border border-border text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              class="min-h-11 px-3 py-1.5 rounded-md border border-border text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               @click="handleClose"
             >
               {{ allDone ? t('common.close') : t('common.cancel') }}
             </button>
             <button
-              class="flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+              class="flex min-h-11 items-center gap-1.5 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
               :disabled="!canUpload"
               @click="handleUpload"
             >
@@ -315,9 +333,9 @@ function formatPillClass(filename: string): string {
             </button>
           </div>
         </div>
-      </div>
-    </div>
-  </Teleport>
+      </DialogContent>
+    </DialogPortal>
+  </DialogRoot>
 </template>
 
 <style scoped>

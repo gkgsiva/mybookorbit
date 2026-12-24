@@ -8335,6 +8335,7 @@
         "clearAll": "Clear all",
         "done": "Done",
         "retry": "Retry",
+        "removeFile": "Remove {name} from upload",
         "filesAdded": "{count, plural, =0 {no files added} one {one file added} other {# files added}}",
         "uploadedFailed": "{done} uploaded, {failed} failed",
         "uploadingProgress": "{done} of {total} uploading...",
