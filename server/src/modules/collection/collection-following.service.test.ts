@@ -1,4 +1,5 @@
 import { of } from 'rxjs';
+import { ConflictException } from '@nestjs/common';
 import type { MetadataCandidate } from '@bookorbit/types';
 
 import { CollectionFollowingService } from './collection-following.service';
@@ -53,6 +54,8 @@ function makeService(
       options.locked === false ? { locked: false as const } : { locked: true as const, result: await work() },
     ),
     findCollectionSourceAndOwner: vi.fn().mockResolvedValue([{ ...AUTHOR_SOURCE, ...options.source }]),
+    withResolutionTransaction: vi.fn((work: (tx: object) => Promise<unknown>) => work({ transaction: true })),
+    lockCollectionIdentity: vi.fn().mockResolvedValue([{ ...AUTHOR_SOURCE, ...options.source }]),
     updateDiscoveryCheck: vi.fn().mockResolvedValue([]),
     upsertDiscovery: vi.fn((input: Record<string, unknown>) => Promise.resolve({ ...discovery, ...input, status: discoveryStatus })),
     findAuthorBookIdsForBooks: vi.fn((_authorId: number, _libraryId: number, bookIds: number[]) =>
@@ -65,6 +68,7 @@ function makeService(
     listDiscoveries: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
     resolveDiscoveryMatches: vi.fn().mockResolvedValue([]),
     findDiscoveryById: vi.fn(() => Promise.resolve([{ ...discovery, status: discoveryStatus }])),
+    findDiscoveryForUpdate: vi.fn(() => Promise.resolve([{ ...discovery, status: discoveryStatus }])),
     updateDiscovery: vi.fn((_id: number, values: { status: string }) => {
       discoveryStatus = values.status;
       return Promise.resolve([{ ...discovery, status: discoveryStatus }]);
@@ -72,7 +76,15 @@ function makeService(
   };
   const libraryService = { verifyAccessLevel: vi.fn().mockResolvedValue(undefined) };
   const metadataOnlyBooks = {
-    createBatch: vi.fn().mockResolvedValue([options.autoAddResult ?? { outcome: 'created', bookId: 55 }]),
+    createInTransaction: vi.fn(() => {
+      const result = options.autoAddResult as { outcome: string; bookId: number } | undefined;
+      if (result?.outcome === 'ambiguous') {
+        return Promise.reject(new ConflictException({ code: 'AMBIGUOUS_METADATA_ONLY_BOOK' }));
+      }
+      return Promise.resolve({ outcome: result?.outcome === 'existing' ? 'reused' : 'added', bookId: result?.bookId ?? 55 });
+    }),
+    finishCreate: vi.fn().mockResolvedValue(undefined),
+    findIdentityMatches: vi.fn().mockResolvedValue([{ matches: [{ bookId: 72 }], overflow: false }]),
   };
   const audibleDiscovery = {
     enabledIn: vi.fn().mockReturnValue(true),
@@ -117,7 +129,7 @@ describe('CollectionFollowingService', () => {
         candidate: AUTHOR_CANDIDATE,
       }),
     );
-    expect(metadataOnlyBooks.createBatch).not.toHaveBeenCalled();
+    expect(metadataOnlyBooks.createInTransaction).not.toHaveBeenCalled();
     expect(repo.updateDiscoveryCheck).toHaveBeenCalledWith(
       AUTHOR_SOURCE.collectionId,
       expect.objectContaining({ lastDiscoveryStatus: 'partial', lastDiscoveryAt: expect.any(Date) }),
@@ -129,25 +141,28 @@ describe('CollectionFollowingService', () => {
 
     await expect(service.checkNow(AUTHOR_SOURCE.collectionId, USER)).resolves.toMatchObject({ autoAdded: 1 });
 
-    expect(metadataOnlyBooks.createBatch).toHaveBeenCalledWith(
-      [
-        expect.objectContaining({
-          libraryId: AUTHOR_SOURCE.libraryId,
-          title: AUTHOR_CANDIDATE.title,
-          authors: AUTHOR_CANDIDATE.authors,
-          publishedYear: AUTHOR_CANDIDATE.publishedYear,
-          providerIdentifiers: { audible: AUTHOR_CANDIDATE.providerId },
-        }),
-      ],
-      USER,
+    expect(metadataOnlyBooks.createInTransaction).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({
+        libraryId: AUTHOR_SOURCE.libraryId,
+        title: AUTHOR_CANDIDATE.title,
+        authors: AUTHOR_CANDIDATE.authors,
+        publishedYear: AUTHOR_CANDIDATE.publishedYear,
+        providerIdentifiers: { audible: AUTHOR_CANDIDATE.providerId },
+      }),
+      undefined,
     );
-    expect(repo.addBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, [55]);
-    expect(repo.updateDiscovery).toHaveBeenCalledWith(60, {
-      status: 'added',
-      addedBookId: 55,
-      autoAdded: true,
-      error: null,
-    });
+    expect(repo.addBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, [55], expect.any(Object));
+    expect(repo.updateDiscovery).toHaveBeenCalledWith(
+      60,
+      expect.objectContaining({
+        status: 'added',
+        addedBookId: 55,
+        autoAdded: true,
+        error: null,
+      }),
+      expect.any(Object),
+    );
     expect(bookChanges.notify).toHaveBeenCalledWith({ userId: AUTHOR_SOURCE.userId });
   });
 
@@ -171,7 +186,7 @@ describe('CollectionFollowingService', () => {
 
     await expect(service.checkNow(AUTHOR_SOURCE.collectionId, USER)).resolves.toMatchObject({ discovered: 0, autoAdded: 0 });
 
-    expect(metadataOnlyBooks.createBatch).not.toHaveBeenCalled();
+    expect(metadataOnlyBooks.createInTransaction).not.toHaveBeenCalled();
     expect(repo.updateDiscovery).not.toHaveBeenCalled();
   });
 
@@ -217,23 +232,27 @@ describe('CollectionFollowingService', () => {
 
     await expect(service.approve(AUTHOR_SOURCE.collectionId, [60, 60], USER)).resolves.toEqual({ added: 1, pending: 0, failed: 0 });
 
-    expect(repo.findAuthorBookIdsForBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.authorId, AUTHOR_SOURCE.libraryId, [55]);
-    expect(repo.addBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, [55]);
+    expect(repo.findAuthorBookIdsForBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.authorId, AUTHOR_SOURCE.libraryId, [55], expect.any(Object));
+    expect(repo.addBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, [55], expect.any(Object));
 
     const dismissal = makeService();
     await expect(dismissal.service.dismiss(AUTHOR_SOURCE.collectionId, [60, 60])).resolves.toEqual({ dismissed: 1 });
     expect(dismissal.repo.updateDiscovery).toHaveBeenCalledWith(60, { status: 'dismissed', error: null });
     await dismissal.service.checkNow(AUTHOR_SOURCE.collectionId, USER);
-    expect(dismissal.metadataOnlyBooks.createBatch).not.toHaveBeenCalled();
+    expect(dismissal.metadataOnlyBooks.createInTransaction).not.toHaveBeenCalled();
 
     const retry = makeService({ discoveryStatus: 'failed' });
     await expect(retry.service.retry(AUTHOR_SOURCE.collectionId, [60], USER)).resolves.toEqual({ added: 1, pending: 0, failed: 0 });
-    expect(retry.repo.updateDiscovery).toHaveBeenCalledWith(60, {
-      status: 'added',
-      addedBookId: 55,
-      autoAdded: false,
-      error: null,
-    });
+    expect(retry.repo.updateDiscovery).toHaveBeenCalledWith(
+      60,
+      expect.objectContaining({
+        status: 'added',
+        addedBookId: 55,
+        autoAdded: false,
+        error: null,
+      }),
+      expect.any(Object),
+    );
   });
 
   it('uses a user-confirmed existing-book identity for an ambiguous candidate', async () => {
@@ -245,8 +264,12 @@ describe('CollectionFollowingService', () => {
       failed: 0,
     });
 
-    expect(metadataOnlyBooks.createBatch).toHaveBeenCalledWith([expect.objectContaining({ confirmedBookId: 72 })], USER);
-    expect(repo.addBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, [72]);
+    expect(metadataOnlyBooks.createInTransaction).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({ confirmedBookId: 72 }),
+      undefined,
+    );
+    expect(repo.addBooks).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, [72], expect.any(Object));
   });
 
   it('discovers series volumes using provider publication data without fabricating a date', async () => {
@@ -294,8 +317,16 @@ describe('CollectionFollowingService', () => {
 
     await service.checkNow(AUTHOR_SOURCE.collectionId, USER);
 
-    expect(metadataOnlyBooks.createBatch).toHaveBeenCalledWith([expect.not.objectContaining({ publishedDate: expect.anything() })], USER);
-    expect(metadataOnlyBooks.createBatch).toHaveBeenCalledWith([expect.not.objectContaining({ publishedYear: expect.anything() })], USER);
+    expect(metadataOnlyBooks.createInTransaction).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.not.objectContaining({ publishedDate: expect.anything() }),
+      undefined,
+    );
+    expect(metadataOnlyBooks.createInTransaction).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.not.objectContaining({ publishedYear: expect.anything() }),
+      undefined,
+    );
   });
 
   it('records provider failures and schedules a bounded retry without overwriting the last success', async () => {

@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BookOpen, Check, LoaderCircle, Plus, RefreshCw, X } from '@lucide/vue'
 import { useCollections } from '@/features/collection/composables/useCollections'
-import type { Collection, CollectionDiscovery } from '@bookorbit/types'
+import type { Collection, CollectionDiscovery, CollectionDiscoveryConfirmation } from '@bookorbit/types'
 
 const props = defineProps<{ collection: Collection }>()
 
@@ -19,6 +19,7 @@ const selectedExistingBookIds = ref<Record<number, number | undefined>>({})
 const loading = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
+const success = ref<string | null>(null)
 
 const reviewItems = computed(() => [...pending.value, ...failed.value, ...added.value])
 const lastChecked = computed(() => {
@@ -44,8 +45,10 @@ async function loadReviewItems() {
     const pendingIds = new Set(pending.value.map((item) => item.id))
     selectedIds.value = selectedIds.value.filter((id) => pendingIds.has(id))
     selectedExistingBookIds.value = Object.fromEntries(Object.entries(selectedExistingBookIds.value).filter(([id]) => pendingIds.has(Number(id))))
+    return true
   } catch {
     error.value = t('collection.following.loadFailed')
+    return false
   } finally {
     loading.value = false
   }
@@ -96,14 +99,18 @@ async function checkNow() {
   }
 }
 
-async function processItems(action: 'approve' | 'dismiss' | 'retry', ids: number[], confirmations?: Array<{ discoveryId: number; bookId: number }>) {
+async function processItems(action: 'approve' | 'dismiss' | 'retry', ids: number[], confirmations?: CollectionDiscoveryConfirmation[]) {
   if (ids.length === 0) return
   busy.value = true
   error.value = null
+  success.value = null
   try {
-    await processCollectionDiscoveries(props.collection.id, action, ids, confirmations)
+    const result = await processCollectionDiscoveries(props.collection.id, action, ids, confirmations)
     selectedIds.value = selectedIds.value.filter((id) => !ids.includes(id))
-    await Promise.all([loadReviewItems(), refreshCollections()])
+    const [reloaded] = await Promise.all([loadReviewItems(), refreshCollections()])
+    if (!reloaded) return
+    if ((result.failed ?? 0) > 0 || (result.pending ?? 0) > 0) error.value = t('collection.following.reviewAgain')
+    else success.value = t('collection.following.actionCompleted')
   } catch {
     error.value = t('collection.following.actionFailed')
   } finally {
@@ -111,18 +118,28 @@ async function processItems(action: 'approve' | 'dismiss' | 'retry', ids: number
   }
 }
 
+function confirmationFor(item: CollectionDiscovery): CollectionDiscoveryConfirmation | undefined {
+  const choice = item.existingBookStatus === 'existing' ? item.existingBookId : selectedExistingBookIds.value[item.id]
+  if (choice === 0) return { discoveryId: item.id, separateFromBookIds: item.existingBookIds }
+  return choice == null ? undefined : { discoveryId: item.id, bookId: choice }
+}
+
+function selectedMatch(item: CollectionDiscovery) {
+  return item.existingBookMatches.find((match) => match.bookId === selectedExistingBookIds.value[item.id])
+}
+
 function addSelected() {
   const ids = selectedIds.value.filter((id) => pending.value.some((item) => item.id === id))
   const confirmations = ids.flatMap((id) => {
     const item = pending.value.find((candidate) => candidate.id === id)
     if (!item) return []
-    const bookId = item.existingBookStatus === 'existing' ? item.existingBookId : selectedExistingBookIds.value[id]
-    return bookId == null ? [] : [{ discoveryId: id, bookId }]
+    const confirmation = confirmationFor(item)
+    return confirmation ? [confirmation] : []
   })
   if (
     ids.some((id) => {
       const item = pending.value.find((candidate) => candidate.id === id)
-      return item?.existingBookStatus === 'ambiguous' && selectedExistingBookIds.value[id] == null
+      return item?.existingBookStatus === 'ambiguous' && (item.existingMatchOverflow || selectedExistingBookIds.value[id] == null)
     })
   ) {
     error.value = t('collection.following.chooseMatch')
@@ -137,12 +154,12 @@ function retryOne(id: number) {
 
 function addOne(id: number) {
   const item = pending.value.find((candidate) => candidate.id === id)
-  if (item?.existingBookStatus === 'ambiguous' && selectedExistingBookIds.value[id] == null) {
+  if (item?.existingBookStatus === 'ambiguous' && (item.existingMatchOverflow || selectedExistingBookIds.value[id] == null)) {
     error.value = t('collection.following.chooseMatch')
     return
   }
-  const bookId = item?.existingBookStatus === 'existing' ? item.existingBookId : selectedExistingBookIds.value[id]
-  void processItems('approve', [id], bookId == null ? undefined : [{ discoveryId: id, bookId }])
+  const confirmation = item ? confirmationFor(item) : undefined
+  void processItems('approve', [id], confirmation ? [confirmation] : undefined)
 }
 
 function dismissOne(id: number) {
@@ -220,6 +237,7 @@ onMounted(() => {
       <p class="text-xs text-muted-foreground">{{ t('collection.following.autoAddHint') }}</p>
 
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
+      <p v-if="success" role="status" class="text-sm text-foreground">{{ success }}</p>
       <div v-if="loading" class="flex items-center gap-2 text-sm text-muted-foreground">
         <LoaderCircle :size="16" class="animate-spin" aria-hidden="true" />
         {{ t('common.loading') }}
@@ -244,6 +262,7 @@ onMounted(() => {
             type="checkbox"
             :value="item.id"
             :aria-label="t('collection.following.selectBook', { title: item.candidate.title ?? item.candidate.displayTitle ?? '' })"
+            :disabled="busy || item.existingMatchOverflow"
             class="mt-1 accent-primary"
           />
           <img
@@ -277,28 +296,52 @@ onMounted(() => {
               </span>
             </p>
             <label
-              v-if="item.existingBookStatus === 'ambiguous' && item.existingBookIds.length"
-              class="mt-2 flex items-center gap-2 text-xs text-muted-foreground"
+              v-if="
+                item.status === 'pending' && item.existingBookStatus === 'ambiguous' && item.existingBookIds.length && !item.existingMatchOverflow
+              "
+              class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
             >
-              {{ t('collection.following.chooseExistingBook') }}
+              {{ t('collection.following.chooseResolution') }}
               <select
                 v-model.number="selectedExistingBookIds[item.id]"
-                class="max-w-48 rounded border border-input bg-background px-2 py-1 text-foreground"
+                :disabled="busy"
+                class="min-h-11 w-full max-w-full rounded border border-input bg-background px-2 py-1 text-foreground sm:w-auto sm:max-w-48"
               >
                 <option :value="undefined">{{ t('collection.following.chooseMatch') }}</option>
                 <option v-for="match in item.existingBookMatches" :key="match.bookId" :value="match.bookId">
                   {{ match.title || t('collection.following.bookId', { id: match.bookId }) }}
-                  · {{ match.hasFiles ? t('collection.following.filesAvailable') : t('collection.following.noFiles') }}
+                  · {{ match.authors.join(', ') || t('collection.following.unknown') }}
+                  <template v-if="match.seriesName"> · {{ match.seriesName }} {{ match.seriesIndex }}</template>
+                  <template v-if="match.publishedYear"> · {{ match.publishedYear }}</template>
+                  · {{ match.hasFiles ? t('collection.following.filesAvailable') : t('collection.following.noFiles') }} ·
+                  {{ match.reasons.map((reason) => t(`collection.following.matchReasons.${reason}`)).join(', ') }}
+                </option>
+                <option v-if="!item.existingBookMatches.some((match) => match.confirmed)" :value="0">
+                  {{ t('collection.following.createSeparate') }}
                 </option>
               </select>
             </label>
+            <p v-if="selectedMatch(item)" class="mt-1 break-words text-xs text-muted-foreground">
+              {{ selectedMatch(item)?.title }} · {{ selectedMatch(item)?.authors.join(', ') || t('collection.following.unknown') }}
+              <template v-if="selectedMatch(item)?.seriesName">
+                · {{ selectedMatch(item)?.seriesName }} {{ selectedMatch(item)?.seriesIndex }}
+              </template>
+              <template v-if="selectedMatch(item)?.publishedYear"> · {{ selectedMatch(item)?.publishedYear }}</template>
+              · {{ selectedMatch(item)?.hasFiles ? t('collection.following.filesAvailable') : t('collection.following.noFiles') }} ·
+              {{
+                selectedMatch(item)
+                  ?.reasons.map((reason) => t(`collection.following.matchReasons.${reason}`))
+                  .join(', ')
+              }}
+            </p>
+            <p v-if="item.existingMatchOverflow" class="mt-1 text-xs text-destructive">{{ t('collection.following.tooManyMatches') }}</p>
             <p v-if="item.error" class="mt-1 text-xs text-destructive">{{ item.error }}</p>
             <div class="mt-2 flex flex-wrap gap-2">
               <button
                 v-if="item.status === 'pending'"
                 type="button"
                 class="inline-flex min-h-11 items-center gap-1 rounded-md border border-input px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
-                :disabled="busy"
+                :disabled="busy || item.existingMatchOverflow"
                 @click="addOne(item.id)"
               >
                 <Plus :size="13" aria-hidden="true" />

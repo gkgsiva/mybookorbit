@@ -158,7 +158,7 @@ export function useCollections() {
     id: number,
     action: 'approve' | 'dismiss' | 'retry',
     discoveryIds: number[],
-    confirmations?: Array<{ discoveryId: number; bookId: number }>,
+    confirmations?: Array<{ discoveryId: number; bookId?: number; separateFromBookIds?: number[] }>,
   ): Promise<{ added?: number; pending?: number; failed?: number; dismissed?: number }> {
     const res = await api(`/api/v1/collections/${id}/discoveries/${action}`, {
       method: 'POST',

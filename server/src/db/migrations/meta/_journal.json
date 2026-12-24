@@ -1359,6 +1359,13 @@
       "when": 1797930935814,
       "tag": "0193_collection_discovery_auto_added",
       "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1798097315572,
+      "tag": "0194_discovery_resolution",
+      "breakpoints": true
     }
   ]
 }

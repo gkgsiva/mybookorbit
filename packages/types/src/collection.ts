@@ -38,6 +38,12 @@ export type Collection = {
 
 export type CollectionDiscoveryStatus = "pending" | "added" | "dismissed" | "failed";
 
+export type CollectionDiscoveryConfirmation = {
+  discoveryId: number;
+  bookId?: number;
+  separateFromBookIds?: number[];
+};
+
 export type CollectionDiscovery = {
   id: number;
   collectionId: number;
@@ -54,7 +60,18 @@ export type CollectionDiscovery = {
   existingBookStatus: "new" | "existing" | "ambiguous";
   existingBookId: number | null;
   existingBookIds: number[];
-  existingBookMatches: Array<{ bookId: number; title: string; hasFiles: boolean }>;
+  existingBookMatches: Array<{
+    bookId: number;
+    title: string;
+    authors: string[];
+    seriesName: string | null;
+    seriesIndex: string | null;
+    publishedYear: number | null;
+    hasFiles: boolean;
+    reasons: string[];
+    confirmed: boolean;
+  }>;
+  existingMatchOverflow: boolean;
   existingHasFiles: boolean | null;
 };
 

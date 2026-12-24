@@ -106,7 +106,7 @@ describe('collection following and discovery (e2e)', { timeout: 120_000 }, () =>
       .mockResolvedValueOnce([candidateB, candidateC])
       .mockResolvedValueOnce([candidateB]);
     const metadataOnly = ctx.app.get(MetadataOnlyBookService);
-    const createBatch = vi.spyOn(metadataOnly, 'createBatch');
+    const createInTransaction = vi.spyOn(metadataOnly, 'createInTransaction');
 
     try {
       const check = () =>
@@ -138,9 +138,10 @@ describe('collection following and discovery (e2e)', { timeout: 120_000 }, () =>
       });
       expect(approve.statusCode).toBe(201);
       expect(approve.json()).toEqual({ added: 1, pending: 0, failed: 0 });
-      expect(createBatch).toHaveBeenCalledWith(
-        [expect.objectContaining({ title: candidateA.title, libraryId: library.libraryId, authors: [authorName] })],
-        expect.objectContaining({ id: expect.any(Number) }),
+      expect(createInTransaction).toHaveBeenCalledWith(
+        expect.any(Object),
+        expect.objectContaining({ title: candidateA.title, libraryId: library.libraryId, authors: [authorName] }),
+        undefined,
       );
       const addedBookId = (
         await ctx.db
@@ -174,7 +175,7 @@ describe('collection following and discovery (e2e)', { timeout: 120_000 }, () =>
       expect(dismiss.statusCode).toBe(201);
       expect(dismiss.json()).toEqual({ dismissed: 1 });
 
-      createBatch.mockResolvedValueOnce([{ outcome: 'failed', bookId: 0 }]);
+      createInTransaction.mockRejectedValueOnce(new Error('simulated creation failure'));
       const failedApproval = await ctx.app.inject({
         method: 'POST',
         url: `/api/v1/collections/${collectionId}/discoveries/approve`,
@@ -204,7 +205,7 @@ describe('collection following and discovery (e2e)', { timeout: 120_000 }, () =>
     } finally {
       enabledIn.mockRestore();
       releases.mockRestore();
-      createBatch.mockRestore();
+      createInTransaction.mockRestore();
     }
   });
 
@@ -344,6 +345,54 @@ describe('collection following and discovery (e2e)', { timeout: 120_000 }, () =>
       expect(members).toHaveLength(1);
       expect(members[0]!.bookId).toBe(bookId);
       expect(await ctx.db.select().from(schema.bookMetadata).where(eq(schema.bookMetadata.bookId, bookId))).toEqual(before);
+    } finally {
+      enabled.mockRestore();
+      releases.mockRestore();
+    }
+  });
+
+  it('keeps a near-title discovery without an ISBN pending for review', async () => {
+    const library = await createLibraryWithFolder(ctx);
+    const authorName = `Near-title Author ${randomUUID()}`;
+    const title = `A Library Adventure ${randomUUID()}`;
+    const bookId = await createMetadataAnchor(library.libraryId, `${title} Revised Edition`, authorName, `Series ${randomUUID()}`);
+    const [author] = await ctx.db.select().from(schema.authors).where(eq(schema.authors.name, authorName));
+    const collectionId = await createCollection(ctx.adminToken, {
+      name: `Near-title collection ${randomUUID()}`,
+      icon: 'user',
+      libraryId: library.libraryId,
+      type: 'author',
+      authorId: author!.id,
+    });
+    const following = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/collections/${collectionId}/following`,
+      headers: authHeader(ctx.adminToken),
+      payload: { followingEnabled: true, autoAddEnabled: true },
+    });
+    expect(following.statusCode).toBe(200);
+    const candidate: MetadataCandidate = { provider: 'audible', providerId: `near-${randomUUID()}`, title, authors: [authorName] };
+    const audible = ctx.app.get(AudibleDiscoveryService);
+    const enabled = vi.spyOn(audible, 'enabledIn').mockReturnValue(true);
+    const releases = vi.spyOn(audible, 'releases').mockResolvedValue([candidate]);
+    try {
+      const before = await ctx.db.select().from(schema.bookMetadata).where(eq(schema.bookMetadata.bookId, bookId));
+      const check = await ctx.app.inject({
+        method: 'POST',
+        url: `/api/v1/collections/${collectionId}/discoveries/check`,
+        headers: authHeader(ctx.adminToken),
+      });
+      expect(check.statusCode).toBe(201);
+      expect(check.json()).toMatchObject({ discovered: 1, autoAdded: 0 });
+      const pending = await ctx.app.inject({
+        method: 'GET',
+        url: `/api/v1/collections/${collectionId}/discoveries?status=pending`,
+        headers: authHeader(ctx.adminToken),
+      });
+      expect(pending.json<{ items: Array<{ id: number }> }>().items).toHaveLength(1);
+      expect(await ctx.db.select().from(schema.books).where(eq(schema.books.libraryId, library.libraryId))).toHaveLength(1);
+      expect(await ctx.db.select().from(schema.bookMetadata).where(eq(schema.bookMetadata.bookId, bookId))).toEqual(before);
+      expect(await ctx.db.select().from(schema.collectionBooks).where(eq(schema.collectionBooks.collectionId, collectionId))).toEqual([]);
     } finally {
       enabled.mockRestore();
       releases.mockRestore();

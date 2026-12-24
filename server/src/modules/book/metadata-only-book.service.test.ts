@@ -9,7 +9,26 @@ function makeService(providerRows: Array<{ bookId: number }> = []) {
   const db = {
     select: vi.fn().mockReturnValue({ from }),
     selectDistinct: vi.fn().mockReturnValue({ from }),
-    execute: vi.fn().mockResolvedValue({}),
+    execute: vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockResolvedValue({
+        rows: providerRows.map(({ bookId }) => ({
+          input_index: 0,
+          book_id: bookId,
+          title: 'Dune',
+          subtitle: null,
+          authors: ['Frank Herbert'],
+          series_name: null,
+          series_index: null,
+          published_year: null,
+          isbn10: null,
+          isbn13: null,
+          has_files: false,
+          provider_match: true,
+          provider_conflict: false,
+        })),
+      }),
     transaction: vi.fn(async (callback: (tx: never) => Promise<unknown>) => callback(db as never)),
   };
   const libraryService = { verifyAccessLevel: vi.fn().mockResolvedValue(undefined) };
@@ -57,29 +76,33 @@ describe('MetadataOnlyBookService', () => {
 
     expect(libraryService.verifyAccessLevel).toHaveBeenCalledWith(expect.anything(), 7, 'editor');
     expect(db.transaction).toHaveBeenCalledOnce();
-    expect(db.execute).toHaveBeenCalledOnce();
+    expect(db.execute).toHaveBeenCalledTimes(3);
     expect(result).toEqual({ bookId: 42, outcome: 'reused' });
   });
 
   it('requires confirmation for ambiguous title matches', async () => {
-    const { service } = makeService([]);
-    const db = (service as unknown as { db: { select: ReturnType<typeof vi.fn> } }).db;
-    db.select = vi
-      .fn()
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          innerJoin: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{ bookId: 11 }, { bookId: 12 }]),
-          }),
-        }),
+    const { service, db } = makeService([{ bookId: 11 }, { bookId: 12 }]);
+    db.execute
+      .mockReset()
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({
+        rows: [11, 12].map((bookId) => ({
+          input_index: 0,
+          book_id: bookId,
+          title: 'Dune',
+          subtitle: null,
+          authors: ['Frank Herbert'],
+          series_name: null,
+          series_index: null,
+          published_year: null,
+          isbn10: null,
+          isbn13: null,
+          has_files: false,
+          provider_match: false,
+          provider_conflict: false,
+        })),
       })
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          innerJoin: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([]),
-          }),
-        }),
-      });
+      .mockResolvedValueOnce({ rows: [] });
 
     await expect(service.create({ libraryId: 7, title: 'Dune', authors: ['Frank Herbert'] }, { id: 3 } as never)).rejects.toBeInstanceOf(
       ConflictException,

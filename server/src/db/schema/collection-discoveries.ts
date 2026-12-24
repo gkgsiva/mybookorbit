@@ -6,6 +6,7 @@ import { books } from './books';
 import { collectionHierarchy } from './collection-hierarchy';
 import { authors } from './metadata';
 import { bookSeries } from './series';
+import { libraries } from './libraries';
 
 export const collectionDiscoveries = pgTable(
   'collection_discoveries',
@@ -24,6 +25,10 @@ export const collectionDiscoveries = pgTable(
     autoAdded: boolean('auto_added').notNull().default(false),
     discoveredAt: timestamp('discovered_at', { withTimezone: true }).notNull().defaultNow(),
     addedBookId: integer('added_book_id').references(() => books.id, { onDelete: 'set null' }),
+    resolutionType: varchar('resolution_type', { length: 20 }).$type<'existing' | 'separate' | 'new'>(),
+    resolutionLibraryId: integer('resolution_library_id').references(() => libraries.id, { onDelete: 'set null' }),
+    resolutionConflictBookIds: jsonb('resolution_conflict_book_ids').$type<number[]>(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     error: text('error'),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()

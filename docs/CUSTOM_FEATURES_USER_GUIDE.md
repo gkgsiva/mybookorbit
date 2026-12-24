@@ -75,7 +75,7 @@ Following controls are available on author and series collections to their owner
 1. Choose **Follow** to enable periodic checks.
 2. Optionally choose **Enable automatic addition**. It is off by default. Confident matches may be added as metadata-only books; ambiguous matches remain for review.
 3. Choose **Check for new books** to run a manual check.
-4. Review the collection's discovery entries. Choose **Add** for one pending item or select pending items and choose **Add selected**. Use **Dismiss** for unwanted items and **Retry** for failed entries. Resolve any ambiguous existing-book match before adding.
+4. Review the collection's discovery entries. For an ambiguous match, compare the listed books and select the existing book, or select **Create a separate book** if you have verified it is different. Then choose **Add**, or select pending items and choose **Add selected**. Use **Dismiss** for unwanted items and **Retry** for failed entries. If matches change, review the updated list again. A failed separate-book decision is retained for retry when the failure is recorded; after an interruption, confirm the choice again if prompted.
 5. Use **Unfollow** to stop future scheduled checks. Existing books and review history are retained.
 
 The library's **Collections in this library** panel shows pending or failed discovery counts. Open the relevant author or series collection to review the entries. Provider results are not guaranteed to be a complete bibliography or series list; a missing result does not remove a book from the collection.
@@ -127,6 +127,7 @@ The collection does not invent missing volumes.
 - Opening **Manage Collections** from library selection requires an existing selectable book; an empty library cannot enter that sheet through this action.
 - Follow checks are bounded and periodic; they do not download book files.
 - Automatic addition is disabled by default and does not resolve ambiguous matches without review.
-- Automatic matching uses provider identifiers, exact case-insensitive titles, and ISBNs; similar but differently titled editions may not be recognized as possible matches. Review provider results with auto-add disabled when identity is uncertain.
+- Automatic matching considers provider identifiers, ISBNs, titles, author and series details, and linked editions. Similarity matching can still miss variants. Review provider results with auto-add disabled when identity is uncertain. If too many possible matches are found, review cannot proceed until the ambiguity is reduced.
+- An existing book selected for an author or series collection must already be associated with that collection's author or series.
 - The browser's book lists are paginated; **Select all discovered** does not establish a complete bibliography.
 - **Without Files** can include both metadata-only books and scanner-missing books. Use the book card status and the library/collection availability counts to distinguish them.

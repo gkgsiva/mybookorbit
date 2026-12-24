@@ -9,6 +9,7 @@ import { and, eq } from 'drizzle-orm';
 import { vi } from 'vitest';
 
 import * as schema from '../src/db/schema';
+import { MetadataOnlyBookService } from '../src/modules/book/metadata-only-book.service';
 import {
   authHeader,
   closeReaderStateIsolationE2EContext,
@@ -52,6 +53,7 @@ async function uploadLibraryFile(
   contentType: string,
   bytes: Buffer,
   selectedBookId: number,
+  expectedConfidence?: 'high' | 'possible',
 ): Promise<InjectResponse> {
   const created = await ctx.app.inject({
     method: 'POST',
@@ -87,8 +89,9 @@ async function uploadLibraryFile(
   });
   expect(preview.statusCode).toBe(200);
   expect(preview.json<{ candidates: Array<{ bookId: number }> }>().candidates).toEqual(
-    expect.arrayContaining([expect.objectContaining({ bookId: selectedBookId })]),
+    expect.arrayContaining([expect.objectContaining({ bookId: selectedBookId, ...(expectedConfidence ? { confidence: expectedConfidence } : {}) })]),
   );
+  expect(await ctx.db.select().from(schema.bookFiles).where(eq(schema.bookFiles.bookId, selectedBookId))).toEqual([]);
   const selected = await ctx.app.inject({
     method: 'POST',
     url: `/api/v1/uploads/${sessionId}/adoption`,
@@ -125,6 +128,7 @@ describe('metadata-only file adoption and delivery (e2e)', { timeout: SCENARIO_T
         headers: authHeader(ctx.adminToken),
         payload: { libraryId: library.libraryId, title, authors: ['Fixture Author'] },
       });
+
       expect(response.statusCode).toBe(201);
       return response.json<{ bookId: number }>().bookId;
     };
@@ -149,6 +153,56 @@ describe('metadata-only file adoption and delivery (e2e)', { timeout: SCENARIO_T
     expect(await readFile(ownerFiles[0]!.absolutePath)).toEqual(original);
     expect(await ctx.db.select().from(schema.bookFiles).where(eq(schema.bookFiles.bookId, target))).toEqual([]);
     expect(await ctx.db.select().from(schema.bookMetadata).where(eq(schema.bookMetadata.bookId, target))).toEqual(targetMetadata);
+  });
+
+  it('offers a near-title metadata-only book for explicit adoption without merging on preview', async () => {
+    const library = await createLibraryWithFolder(ctx, { mode: 'book_per_folder', allowedFormats: [] });
+    const suffix = randomUUID();
+    const title = `The Mountain of Stars ${suffix}`;
+    const created = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/books/metadata-only',
+      headers: authHeader(ctx.adminToken),
+      payload: { libraryId: library.libraryId, title, authors: ['Fixture Author'], description: 'Preserve this metadata' },
+    });
+
+    expect(created.statusCode).toBe(201);
+    const bookId = created.json<{ bookId: number }>().bookId;
+    const fixture = await createEpubFixture(ctx.fixture.booksPath, `${randomUUID()}.epub`, { title: `The Mountain of Star ${suffix}` });
+    const adopted = await uploadLibraryFile(
+      ctx,
+      library.libraryId,
+      'near-title.epub',
+      'application/epub+zip',
+      await readFile(fixture),
+      bookId,
+      'possible',
+    );
+    expect(adopted.statusCode).toBe(202);
+    expect(adopted.json()).toMatchObject({ status: 'completed', bookId });
+    const [metadata] = await ctx.db.select().from(schema.bookMetadata).where(eq(schema.bookMetadata.bookId, bookId));
+    expect(metadata).toMatchObject({ title, description: 'Preserve this metadata' });
+    expect(await ctx.db.select().from(schema.bookFiles).where(eq(schema.bookFiles.bookId, bookId))).toHaveLength(1);
+  });
+
+  it('retains the upload-only author and series candidate policy with a bounded database lookup', async () => {
+    const library = await createLibraryWithFolder(ctx, { mode: 'book_per_folder', allowedFormats: [] });
+    const author = `Fixture Author ${randomUUID()}`;
+    const series = `Fixture Series ${randomUUID()}`;
+    const created = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/books/metadata-only',
+      headers: authHeader(ctx.adminToken),
+      payload: { libraryId: library.libraryId, title: 'The First Adventure', authors: [author], series: { name: series } },
+    });
+    expect(created.statusCode).toBe(201);
+    const bookId = created.json<{ bookId: number }>().bookId;
+    const matcher = ctx.app.get(MetadataOnlyBookService);
+    const input = [{ libraryId: library.libraryId, title: 'Entirely Different Words', authors: [author], series: { name: series } }];
+    const [normal] = await matcher.findIdentityMatches(input);
+    const [upload] = await matcher.findIdentityMatches(input, { metadataOnly: true, includeSourceOnly: true });
+    expect(normal?.matches).toEqual([]);
+    expect(upload?.matches).toEqual([expect.objectContaining({ bookId, confirmed: false, reasons: expect.arrayContaining(['author', 'series']) })]);
   });
 
   it('adopts an EPUB, attaches PDF and audiobook, preserves identity and collection membership, and survives scans', async () => {

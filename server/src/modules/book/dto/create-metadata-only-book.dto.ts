@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 class MetadataOnlySeriesDto {
@@ -20,6 +20,13 @@ export class CreateMetadataOnlyBookDto {
   @IsString()
   @MaxLength(1000)
   title!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @MaxLength(1000, { each: true })
+  alternateTitles?: string[];
 
   @IsArray()
   @IsString({ each: true })

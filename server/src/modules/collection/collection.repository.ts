@@ -13,7 +13,6 @@ import {
   bookFiles,
   bookLinks,
   bookMetadata,
-  bookProviderIds,
   books,
   collectionBooks,
   collectionHierarchy,
@@ -25,6 +24,7 @@ import {
 } from '../../db/schema';
 
 type Db = NodePgDatabase<typeof schema> & { $client: Pool };
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 class CollectionReorderMismatchError extends Error {}
 
@@ -367,103 +367,39 @@ export class CollectionRepository {
     return { items: rows, total: Number(total), limit, offset };
   }
 
-  async resolveDiscoveryMatches(
-    libraryId: number,
-    discoveries: Array<{ id: number; provider: string; providerId: string; candidate: MetadataCandidate }>,
-  ) {
-    if (discoveries.length === 0) return [];
-    const providerConditions = discoveries.map((item) =>
-      and(eq(bookProviderIds.provider, item.provider), eq(bookProviderIds.externalId, item.providerId)),
-    );
-    const titles = [
-      ...new Set(discoveries.map((item) => (item.candidate.title ?? item.candidate.displayTitle ?? '').trim().toLocaleLowerCase()).filter(Boolean)),
-    ];
-    const isbns = [
-      ...new Set(discoveries.flatMap((item) => [item.candidate.isbn10, item.candidate.isbn13]).filter((value): value is string => !!value)),
-    ];
-    const metadataConditions = [
-      ...(titles.length > 0 ? [inArray(sql<string>`lower(${bookMetadata.title})`, titles)] : []),
-      ...(isbns.length > 0 ? [or(inArray(bookMetadata.isbn10, isbns), inArray(bookMetadata.isbn13, isbns))!] : []),
-    ];
-    const hasFiles = sql<boolean>`exists (select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id})`;
-    const providerMatches =
-      providerConditions.length > 0
-        ? await this.db
-            .select({
-              bookId: bookProviderIds.bookId,
-              provider: bookProviderIds.provider,
-              providerId: bookProviderIds.externalId,
-              title: bookMetadata.title,
-              hasFiles,
-            })
-            .from(bookProviderIds)
-            .innerJoin(books, eq(books.id, bookProviderIds.bookId))
-            .innerJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
-            .where(and(eq(books.libraryId, libraryId), or(...providerConditions)))
-            .limit(500)
-        : [];
-    const metadataMatches =
-      metadataConditions.length > 0
-        ? await this.db
-            .select({
-              bookId: books.id,
-              title: bookMetadata.title,
-              isbn10: bookMetadata.isbn10,
-              isbn13: bookMetadata.isbn13,
-              hasFiles,
-            })
-            .from(books)
-            .innerJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
-            .where(and(eq(books.libraryId, libraryId), or(...metadataConditions)))
-            .limit(500)
-        : [];
-
-    return discoveries.map((discovery) => {
-      const bookIds = new Set<number>();
-      const fileAvailability = new Map<number, boolean>();
-      const titlesByBookId = new Map<number, string>();
-      for (const match of providerMatches) {
-        if (match.provider === discovery.provider && match.providerId === discovery.providerId) {
-          bookIds.add(match.bookId);
-          fileAvailability.set(match.bookId, match.hasFiles);
-          if (match.title) titlesByBookId.set(match.bookId, match.title);
-        }
-      }
-      const title = (discovery.candidate.title ?? discovery.candidate.displayTitle ?? '').trim().toLocaleLowerCase();
-      const isbnValues = new Set([discovery.candidate.isbn10, discovery.candidate.isbn13].filter((value): value is string => !!value));
-      for (const match of metadataMatches) {
-        if (
-          (match.title != null && match.title.toLocaleLowerCase() === title) ||
-          (match.isbn10 && isbnValues.has(match.isbn10)) ||
-          (match.isbn13 && isbnValues.has(match.isbn13))
-        ) {
-          bookIds.add(match.bookId);
-          fileAvailability.set(match.bookId, match.hasFiles);
-          if (match.title) titlesByBookId.set(match.bookId, match.title);
-        }
-      }
-      const matchedBookIds = [...bookIds];
-      return {
-        discoveryId: discovery.id,
-        existingBookStatus: matchedBookIds.length === 0 ? 'new' : matchedBookIds.length === 1 ? 'existing' : 'ambiguous',
-        existingBookId: matchedBookIds.length === 1 ? matchedBookIds[0] : null,
-        existingBookIds: matchedBookIds.slice(0, 20),
-        existingBookMatches: matchedBookIds.slice(0, 20).map((bookId) => ({
-          bookId,
-          title: titlesByBookId.get(bookId) ?? '',
-          hasFiles: fileAvailability.get(bookId) ?? false,
-        })),
-        existingHasFiles: matchedBookIds.length === 1 ? (fileAvailability.get(matchedBookIds[0]!) ?? false) : null,
-      };
-    });
-  }
-
   findDiscoveryById(collectionId: number, discoveryId: number) {
     return this.db
       .select()
       .from(collectionDiscoveries)
       .where(and(eq(collectionDiscoveries.collectionId, collectionId), eq(collectionDiscoveries.id, discoveryId)))
       .limit(1);
+  }
+
+  withResolutionTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.transaction(work);
+  }
+
+  findDiscoveryForUpdate(collectionId: number, discoveryId: number, tx: Tx) {
+    return tx
+      .select()
+      .from(collectionDiscoveries)
+      .where(and(eq(collectionDiscoveries.collectionId, collectionId), eq(collectionDiscoveries.id, discoveryId)))
+      .limit(1)
+      .for('update');
+  }
+
+  lockCollectionIdentity(collectionId: number, tx: Tx) {
+    return tx
+      .select({
+        libraryId: collectionHierarchy.libraryId,
+        type: collectionHierarchy.type,
+        authorId: collectionHierarchy.authorId,
+        seriesId: collectionHierarchy.seriesId,
+      })
+      .from(collectionHierarchy)
+      .where(eq(collectionHierarchy.collectionId, collectionId))
+      .limit(1)
+      .for('update');
   }
 
   updateDiscovery(
@@ -473,9 +409,14 @@ export class CollectionRepository {
       addedBookId?: number | null;
       autoAdded?: boolean;
       error?: string | null;
+      resolutionType?: 'existing' | 'separate' | 'new' | null;
+      resolutionLibraryId?: number | null;
+      resolutionConflictBookIds?: number[] | null;
+      resolvedAt?: Date | null;
     },
+    tx?: Tx,
   ) {
-    return this.db
+    return (tx ?? this.db)
       .update(collectionDiscoveries)
       .set({ ...values, updatedAt: sql`now()` })
       .where(eq(collectionDiscoveries.id, discoveryId))
@@ -523,9 +464,9 @@ export class CollectionRepository {
       .where(and(eq(bookAuthors.authorId, authorId), eq(books.libraryId, libraryId), ne(books.status, 'processing')));
   }
 
-  findAuthorBookIdsForBooks(authorId: number, libraryId: number, bookIds: number[]) {
+  findAuthorBookIdsForBooks(authorId: number, libraryId: number, bookIds: number[], tx?: Tx) {
     if (bookIds.length === 0) return Promise.resolve([]);
-    return this.db
+    return (tx ?? this.db)
       .selectDistinct({ bookId: books.id })
       .from(bookAuthors)
       .innerJoin(books, eq(books.id, bookAuthors.bookId))
@@ -541,9 +482,9 @@ export class CollectionRepository {
       .orderBy(bookSeriesMemberships.seriesIndex, books.id);
   }
 
-  findSeriesBookIdsForBooks(seriesId: number, libraryId: number, bookIds: number[]) {
+  findSeriesBookIdsForBooks(seriesId: number, libraryId: number, bookIds: number[], tx?: Tx) {
     if (bookIds.length === 0) return Promise.resolve([]);
-    return this.db
+    return (tx ?? this.db)
       .select({ bookId: books.id })
       .from(bookSeriesMemberships)
       .innerJoin(books, eq(books.id, bookSeriesMemberships.bookId))
@@ -615,9 +556,9 @@ export class CollectionRepository {
       .returning();
   }
 
-  addBooks(collectionId: number, bookIds: number[]) {
+  addBooks(collectionId: number, bookIds: number[], tx?: Tx) {
     const values = bookIds.map((bookId) => ({ collectionId, bookId }));
-    return this.db.insert(collectionBooks).values(values).onConflictDoNothing().returning();
+    return (tx ?? this.db).insert(collectionBooks).values(values).onConflictDoNothing().returning();
   }
 
   removeBooks(collectionId: number, bookIds: number[]) {

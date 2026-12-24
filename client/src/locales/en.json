@@ -13352,6 +13352,20 @@
       "selectBook": "Select {title}",
       "chooseMatch": "Choose a matching book first",
       "chooseExistingBook": "Choose an existing book",
+      "chooseResolution": "Choose a resolution",
+      "createSeparate": "Create a separate book",
+      "tooManyMatches": "Too many possible matches to resolve here. Narrow the library matches first.",
+      "reviewAgain": "Some discoveries still need review or failed. Check the results and try again.",
+      "actionCompleted": "Discovery action completed.",
+      "matchReasons": {
+        "provider": "provider identifier",
+        "isbn": "ISBN",
+        "title": "title",
+        "similar-title": "similar title",
+        "author": "author",
+        "series": "series",
+        "linked-edition": "linked edition"
+      },
       "bookId": "Book #{id}",
       "unknown": "Unknown",
       "publication": "Publication: {date}",
@@ -13359,7 +13373,7 @@
       "existing": {
         "new": "No matching book in this library",
         "existing": "A matching book exists in this library",
-        "ambiguous": "Multiple possible matches; review required"
+        "ambiguous": "Possible existing matches; review required"
       },
       "filesAvailable": "Book files available",
       "noFiles": "No book files attached",

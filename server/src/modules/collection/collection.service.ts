@@ -149,7 +149,7 @@ export class CollectionService {
   async approveDiscoveries(
     id: number,
     discoveryIds: number[],
-    confirmations: Array<{ discoveryId: number; bookId: number }> | undefined,
+    confirmations: Array<{ discoveryId: number; bookId?: number; separateFromBookIds?: number[] }> | undefined,
     user: RequestUser,
   ) {
     const collection = await this.getWritableCollectionOrThrow(id, user);
