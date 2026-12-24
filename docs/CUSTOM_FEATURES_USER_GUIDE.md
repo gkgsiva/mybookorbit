@@ -66,6 +66,8 @@ Filtering is server-side and works with search, sorting, and pagination. The fil
 
 This action attaches the file directly to the book you opened. The separate library **Upload** workflow may offer possible matches; review those matches before choosing an existing book. Do not attach a file to a different book just because its title looks similar.
 
+Adding a file requires library access, the upload permission, and a writable library. If the file's embedded metadata resolves to a folder already owned by another book, the upload is rejected rather than overwriting that book. Check the file metadata and library naming pattern before retrying.
+
 ## Following and discovery review
 
 Following controls are available on author and series collections to their owners:
@@ -125,5 +127,6 @@ The collection does not invent missing volumes.
 - Opening **Manage Collections** from library selection requires an existing selectable book; an empty library cannot enter that sheet through this action.
 - Follow checks are bounded and periodic; they do not download book files.
 - Automatic addition is disabled by default and does not resolve ambiguous matches without review.
+- Automatic matching uses provider identifiers, exact case-insensitive titles, and ISBNs; similar but differently titled editions may not be recognized as possible matches. Review provider results with auto-add disabled when identity is uncertain.
 - The browser's book lists are paginated; **Select all discovered** does not establish a complete bibliography.
 - **Without Files** can include both metadata-only books and scanner-missing books. Use the book card status and the library/collection availability counts to distinguish them.
