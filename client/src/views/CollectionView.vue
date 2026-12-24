@@ -19,10 +19,10 @@ import AttachedFileFilterChips from '@/features/book/components/AttachedFileFilt
 import { useBookListPage } from '@/features/book/composables/useBookListPage'
 import { getFileAvailabilitySelection, setFileAvailabilitySelection, type FileAvailabilitySelection } from '@/features/book/lib/attached-file-filter'
 import { COLLECTION_DEFAULT_SORT, getCollectionDefaultSort } from '@/features/book/lib/sort-defaults'
+import AddBooksToCollectionDialog from '@/features/collection/components/AddBooksToCollectionDialog.vue'
 import EditCollectionDialog from '@/features/collection/components/EditCollectionDialog.vue'
 import CollectionFollowingPanel from '@/features/collection/components/CollectionFollowingPanel.vue'
 import CollectionSourceOverview from '@/features/collection/components/CollectionSourceOverview.vue'
-import AddToCollectionSheet from '@/features/collection/components/AddToCollectionSheet.vue'
 import { useCollections } from '@/features/collection/composables/useCollections'
 import { canMutateCollection } from '@/features/collection/lib/collection-access'
 import { usePageTitle } from '@/composables/usePageTitle'
@@ -214,15 +214,14 @@ defineOptions({ name: 'CollectionView' })
 <template>
   <div class="flex h-full flex-col">
     <BookListDialogs :page="page" :in-collection="isCollectionOwner" @remove-from-collection="handleRemoveFromCollection" />
-    <AddToCollectionSheet
+    <AddBooksToCollectionDialog
       v-if="collection && isCollectionOwner"
       :open="addBooksOpen"
-      :selection-payload="{ bookIds: [] }"
-      :selected-count="0"
-      :initial-library-id="collection.libraryId ?? undefined"
-      :initial-collection-id="collection.id"
+      :collection-id="collection.id"
+      :collection-name="collection.name"
+      :library-id="collection.libraryId ?? undefined"
       @update:open="handleAddBooksOpenChange"
-      @done="handleBooksAdded"
+      @added="handleBooksAdded"
     />
 
     <EditCollectionDialog
@@ -303,13 +302,13 @@ defineOptions({ name: 'CollectionView' })
         </template>
       </BrowseHeader>
 
-      <CollectionSourceOverview v-if="collection && collection.type !== 'custom'" :collection="collection" />
-      <CollectionFollowingPanel v-if="collection && isCollectionOwner && collection.type !== 'custom'" :collection="collection" />
-
       <main
         :ref="page.bindMain"
         :class="page.effectiveViewMode === 'table' ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto'"
       >
+        <CollectionSourceOverview v-if="collection && collection.type !== 'custom'" :collection="collection" />
+        <CollectionFollowingPanel v-if="collection && isCollectionOwner && collection.type !== 'custom'" :collection="collection" />
+
         <div v-if="collectionLoadError" class="flex flex-col items-center justify-center gap-3 py-24 text-center">
           <div class="flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <AlertTriangle :size="28" />

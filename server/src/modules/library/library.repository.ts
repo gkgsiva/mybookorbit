@@ -3,7 +3,7 @@ import { deleteLibraryFoldersWithHashInvalidation } from '../../db/book-file-has
 import { findSortSeriesIdsForBooks, refreshSeriesSortNames } from '../../db/book-sort-title';
 import { writeKoboTombstones } from '../../db/kobo-entitlement-tombstones';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, getTableColumns, gt, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
+import { and, eq, exists, getTableColumns, gt, inArray, isNotNull, lte, notExists, or, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { type AccessLevel, type ContentFilterRules, type LibraryStats } from '@bookorbit/types';
 
@@ -210,18 +210,15 @@ export class LibraryRepository {
     const contentFilterClauses = contentFilters ? buildContentFilterClauses(contentFilters, this.db) : [];
     const inAccessibleLibraries = and(inArray(books.libraryId, libraryIds), ...contentFilterClauses)!;
     const presentInLibraries = and(inAccessibleLibraries, eq(books.status, LIBRARY_BOOK_STATUS_PRESENT))!;
+    const filesForBook = this.db.select({ id: bookFiles.id }).from(bookFiles).where(eq(bookFiles.bookId, books.id));
     const [countRows, formatRows, sizeRows] = await Promise.all([
       this.db
         .select({
           libraryId: books.libraryId,
           count: sql<number>`count(*) filter (where ${books.status} = ${LIBRARY_BOOK_STATUS_PRESENT})::int`,
           totalKnownBooks: sql<number>`count(*) filter (where ${books.status} <> 'processing')::int`,
-          booksWithFiles: sql<number>`count(*) filter (where ${books.status} = 'present' and exists (
-            select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id}
-          ))::int`,
-          metadataOnlyBooks: sql<number>`count(*) filter (where ${books.status} = 'present' and not exists (
-            select 1 from ${bookFiles} where ${bookFiles.bookId} = ${books.id}
-          ))::int`,
+          booksWithFiles: sql<number>`count(*) filter (where ${books.status} = 'present' and ${exists(filesForBook)})::int`,
+          metadataOnlyBooks: sql<number>`count(*) filter (where ${books.status} = 'present' and ${notExists(filesForBook)})::int`,
           missingPhysicalFileBooks: sql<number>`count(*) filter (where ${books.status} = 'missing')::int`,
         })
         .from(books)

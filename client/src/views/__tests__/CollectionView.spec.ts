@@ -1,7 +1,9 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { KeepAlive, defineComponent, h, nextTick, ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
-import { useCollections } from '@/features/collection/composables/useCollections'
+import CollectionFollowingPanel from '@/features/collection/components/CollectionFollowingPanel.vue'
+import CollectionSourceOverview from '@/features/collection/components/CollectionSourceOverview.vue'
+import { resetCollections, useCollections } from '@/features/collection/composables/useCollections'
 import CollectionView from '../CollectionView.vue'
 
 const { api, reload } = vi.hoisted(() => ({
@@ -16,7 +18,17 @@ vi.mock('vue-router', async (importOriginal) => ({
   useRouter: () => ({}),
 }))
 vi.mock('@/features/book/composables/useBookListPage', () => ({
-  useBookListPage: () => ({ countFacts: () => [], booksInitialized: false, reload }),
+  useBookListPage: () => ({
+    countFacts: () => [],
+    booksInitialized: false,
+    books: [],
+    effectiveViewMode: 'grid',
+    mainEl: null,
+    loadSort: vi.fn(),
+    resetBooks: vi.fn(),
+    resetNarrowing: vi.fn(),
+    reload,
+  }),
 }))
 
 enableAutoUnmount(afterEach)
@@ -58,4 +70,26 @@ it('reloads a cached collection once on return after its membership changes', as
 
   await removeBooksFromCollection(7, { bookIds: [20] })
   expect(reload).toHaveBeenCalledTimes(2)
+})
+
+it('keeps author and series panels inside the book list scroll region', async () => {
+  resetCollections()
+  const collection = {
+    id: 7,
+    name: 'Reading Queue',
+    type: 'author',
+    authorId: 4,
+    seriesId: null,
+    libraryId: 20,
+    bookCount: 1,
+    isOwner: true,
+  }
+  api.mockImplementation(async (url) => (url === '/api/v1/collections' ? Response.json([collection]) : Response.json(collection)))
+
+  const wrapper = mount(CollectionView, { shallow: true })
+  await flushPromises()
+
+  const bookListRegion = wrapper.get('main')
+  expect(bookListRegion.findComponent(CollectionSourceOverview).exists()).toBe(true)
+  expect(bookListRegion.findComponent(CollectionFollowingPanel).exists()).toBe(true)
 })

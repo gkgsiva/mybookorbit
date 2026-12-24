@@ -1,8 +1,10 @@
 vi.mock('drizzle-orm', () => ({
   and: vi.fn((...clauses: unknown[]) => ({ op: 'and', clauses })),
   eq: vi.fn((left: unknown, right: unknown) => ({ op: 'eq', left, right })),
+  exists: vi.fn((query: unknown) => ({ op: 'exists', query })),
   getTableColumns: vi.fn(() => ({})),
   inArray: vi.fn((left: unknown, right: unknown[]) => ({ op: 'inArray', left, right })),
+  notExists: vi.fn((query: unknown) => ({ op: 'notExists', query })),
   or: vi.fn((...clauses: unknown[]) => ({ op: 'or', clauses })),
   isNotNull: vi.fn((value: unknown) => ({ op: 'isNotNull', value })),
   sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ op: 'sql', text: strings.join(''), values })),
@@ -195,6 +197,7 @@ describe('LibraryRepository', () => {
 
   function mockStatsRows(counts: unknown[], formats: unknown[], sizes: unknown[]) {
     const grouped = (rows: unknown[]) => ({ where: vi.fn().mockReturnValue({ groupBy: vi.fn().mockResolvedValue(rows) }) });
+    db.select.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({}) }) });
     db.select.mockReturnValueOnce({ from: vi.fn().mockReturnValue(grouped(counts)) });
     for (const rows of [formats, sizes]) {
       db.select.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ innerJoin: vi.fn().mockReturnValue(grouped(rows)) }) });
@@ -220,7 +223,7 @@ describe('LibraryRepository', () => {
     );
     const stats = await repo.getStatsForLibraries([1, 2, 3]);
 
-    expect(db.select).toHaveBeenCalledTimes(3);
+    expect(db.select).toHaveBeenCalledTimes(4);
     expect(stats.get(1)).toEqual({
       totalBooks: 3,
       totalKnownBooks: 4,
