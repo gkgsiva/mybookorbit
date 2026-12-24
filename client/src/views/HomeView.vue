@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, onUnmounted, provide, ref, shallowRef, 
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { formatNumber } from '@/i18n/formatters'
-import { Bookmark, BookmarkCheck, BookOpen, FileSpreadsheet, Pencil, RefreshCw, Telescope, Upload, X } from '@lucide/vue'
+import { Bookmark, BookmarkCheck, BookOpen, FileSpreadsheet, Pencil, RefreshCw, Search, Telescope, Upload, X } from '@lucide/vue'
 import VirtualBookGrid from '@/features/book/components/VirtualBookGrid.vue'
 import BookListRow from '@/features/book/components/BookListRow.vue'
 import VirtualBookTable from '@/features/book/components/VirtualBookTable.vue'
@@ -32,8 +32,10 @@ import ViewHeaderDisplayControls from '@/components/view-header/ViewHeaderDispla
 import BookUploadModal from '@/features/library/components/BookUploadModal.vue'
 import { useBookGenerationSelection } from '@/features/book-generation/composables/useBookGeneration'
 import SelectionActionBar from '@/components/SelectionActionBar.vue'
+import { Button } from '@/components/ui/button'
 import AddToCollectionSheet from '@/features/collection/components/AddToCollectionSheet.vue'
 import LibraryCollectionsPanel from '@/features/collection/components/LibraryCollectionsPanel.vue'
+import ProviderBookSheet from '@/features/collection/components/ProviderBookSheet.vue'
 import LibrarySummaryPanel from '@/features/library/components/LibrarySummaryPanel.vue'
 import MoveToLibrarySheet from '@/features/book/components/MoveToLibrarySheet.vue'
 import { useMoveToLibraryTarget } from '@/features/book/composables/useMoveToLibraryTarget'
@@ -94,8 +96,8 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { viewMode, effectiveViewMode } = useEffectiveViewMode()
-const { libraries, loaded: librariesLoaded } = useLibraries()
-const { hasPermission, isDemoRestrictedAccount } = usePermissions()
+const { libraries, loaded: librariesLoaded, refreshLibraries } = useLibraries()
+const { hasPermission, isDemoRestrictedAccount, isSuperuser } = usePermissions()
 
 const libraryId = shallowRef<number | null>(route.params.id ? Number(route.params.id) : null)
 const currentLibrary = computed(() => libraries.value.find((l) => l.id === libraryId.value))
@@ -388,7 +390,13 @@ const isNarrowed = computed(() => filterRuleCount.value > 0 || debouncedQuery.va
 const canManageLibraries = computed(() => hasPermission('manage_libraries'))
 const canUpload = computed(() => hasPermission('library_upload'))
 const canExport = computed(() => hasPermission('library_download') && !isDemoRestrictedAccount.value)
-const hasPageMenu = computed(() => canExport.value || ((canManageLibraries.value || canUpload.value) && currentLibrary.value !== undefined))
+const canEditLibraryBooks = computed(
+  () => isSuperuser.value || currentLibrary.value?.accessLevel === 'owner' || currentLibrary.value?.accessLevel === 'editor',
+)
+const canFindNewBooks = computed(() => currentLibrary.value !== undefined && hasPermission('library_edit_metadata') && canEditLibraryBooks.value)
+const hasPageMenu = computed(
+  () => canExport.value || ((canManageLibraries.value || canUpload.value || canFindNewBooks.value) && currentLibrary.value !== undefined),
+)
 
 const { libraryStats, sizeBytes, lastScanAt, refresh: refreshHeaderFacts } = useLibraryHeaderFacts(libraryId, canManageLibraries)
 const libraryScanning = computed(() => libraryId.value !== null && isScanning(libraryId.value))
@@ -490,6 +498,21 @@ function openUpload() {
 
 function closeUpload() {
   uploadOpen.value = false
+}
+
+const providerBooksOpen = ref(false)
+
+function handleProviderBooksOpenChange(open: boolean) {
+  providerBooksOpen.value = open
+}
+
+function openProviderBooks() {
+  handleProviderBooksOpenChange(true)
+}
+
+function handleProviderBooksAdded() {
+  resetBooks()
+  void refreshLibraries()
 }
 
 const { scanLibrary } = useLibraryScan()
@@ -833,7 +856,15 @@ defineOptions({ name: 'HomeView' })
             <Upload :size="14" class="text-muted-foreground" aria-hidden="true" />
             {{ t('book.detail.addFile.upload') }}
           </button>
+          <button v-if="canFindNewBooks" type="button" :class="cn(outlineButton, 'hidden md:inline-flex')" @click="openProviderBooks">
+            <Search :size="14" class="text-muted-foreground" aria-hidden="true" />
+            {{ t('collection.providerBooks.action') }}
+          </button>
           <BrowsePageMenu v-if="hasPageMenu" :name="title">
+            <DropdownMenuItem v-if="canFindNewBooks" class="md:hidden" @click="openProviderBooks">
+              <Search :size="14" class="mr-2" />
+              {{ t('collection.providerBooks.action') }}
+            </DropdownMenuItem>
             <DropdownMenuItem v-if="canManageLibraries && currentLibrary" class="md:hidden" @click="handleMenuScan">
               <RefreshCw :size="14" class="mr-2" />
               {{ t('settings.admin.libraries.scan') }}
@@ -1029,6 +1060,10 @@ defineOptions({ name: 'HomeView' })
               <p class="text-sm font-medium text-foreground">{{ t('views.library.empty.emptyLibrary') }}</p>
               <p class="text-xs text-muted-foreground max-w-xs">{{ t('views.library.empty.emptyLibraryHint') }}</p>
             </div>
+            <Button v-if="canFindNewBooks" type="button" @click="openProviderBooks">
+              <Search :size="16" aria-hidden="true" />
+              {{ t('collection.providerBooks.action') }}
+            </Button>
           </div>
 
           <!-- Grid view -->
@@ -1242,6 +1277,14 @@ defineOptions({ name: 'HomeView' })
       @close="saveAsSmartScopeOpen = false"
     />
 
+    <ProviderBookSheet
+      v-if="canFindNewBooks && currentLibrary"
+      :open="providerBooksOpen"
+      :library-id="currentLibrary.id"
+      :target-name="currentLibrary.name"
+      @update:open="handleProviderBooksOpenChange"
+      @added="handleProviderBooksAdded"
+    />
     <BookUploadModal v-if="uploadOpen && libraryId !== null" :library-id="libraryId" @close="closeUpload" @uploaded="closeUpload" />
 
     <DeleteBookDialog

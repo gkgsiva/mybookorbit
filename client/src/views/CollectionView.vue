@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { formatNumber } from '@/i18n/formatters'
-import { AlertTriangle, FileSpreadsheet, FolderOpen, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { AlertTriangle, FileSpreadsheet, FolderOpen, Pencil, Plus, Search, Trash2 } from '@lucide/vue'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import EntityNotFound from '@/components/EntityNotFound.vue'
@@ -23,6 +23,7 @@ import AddBooksToCollectionDialog from '@/features/collection/components/AddBook
 import EditCollectionDialog from '@/features/collection/components/EditCollectionDialog.vue'
 import CollectionFollowingPanel from '@/features/collection/components/CollectionFollowingPanel.vue'
 import CollectionSourceOverview from '@/features/collection/components/CollectionSourceOverview.vue'
+import ProviderBookSheet from '@/features/collection/components/ProviderBookSheet.vue'
 import { useCollections } from '@/features/collection/composables/useCollections'
 import { canMutateCollection } from '@/features/collection/lib/collection-access'
 import { usePageTitle } from '@/composables/usePageTitle'
@@ -100,6 +101,8 @@ const collectionLoadError = computed(() => collectionsError.value ?? page.booksE
 
 const editCollectionOpen = ref(false)
 const addBooksOpen = ref(false)
+const providerBooksOpen = ref(false)
+const canFindNewBooks = computed(() => isCollectionOwner.value && collection.value?.libraryId != null)
 let removingInProgress = false
 
 async function handleRemoveFromCollection() {
@@ -135,6 +138,14 @@ function handleAddBooksOpenChange(open: boolean) {
 
 function openAddBooks() {
   handleAddBooksOpenChange(true)
+}
+
+function handleProviderBooksOpenChange(open: boolean) {
+  providerBooksOpen.value = open
+}
+
+function openProviderBooks() {
+  handleProviderBooksOpenChange(true)
 }
 
 async function handleBooksAdded() {
@@ -223,6 +234,15 @@ defineOptions({ name: 'CollectionView' })
       @update:open="handleAddBooksOpenChange"
       @added="handleBooksAdded"
     />
+    <ProviderBookSheet
+      v-if="collection && collection.libraryId !== null && canFindNewBooks"
+      :open="providerBooksOpen"
+      :library-id="collection.libraryId"
+      :target-name="collection.name"
+      :collection="collection"
+      @update:open="handleProviderBooksOpenChange"
+      @added="handleBooksAdded"
+    />
 
     <EditCollectionDialog
       v-if="collection && isCollectionOwner"
@@ -261,6 +281,10 @@ defineOptions({ name: 'CollectionView' })
             <Plus :size="14" class="text-muted-foreground" aria-hidden="true" />
             {{ t('collection.sourceOverview.addBooks') }}
           </button>
+          <button v-if="canFindNewBooks" type="button" :class="cn(outlineButton, 'hidden md:inline-flex')" @click="openProviderBooks">
+            <Search :size="14" class="text-muted-foreground" aria-hidden="true" />
+            {{ t('collection.providerBooks.action') }}
+          </button>
           <button
             v-if="isCollectionOwner && collection"
             type="button"
@@ -274,6 +298,10 @@ defineOptions({ name: 'CollectionView' })
             <DropdownMenuItem v-if="isCollectionOwner && collection" class="md:hidden" @click="openAddBooks">
               <Plus :size="14" class="mr-2" />
               {{ t('collection.sourceOverview.addBooks') }}
+            </DropdownMenuItem>
+            <DropdownMenuItem v-if="canFindNewBooks" class="md:hidden" @click="openProviderBooks">
+              <Search :size="14" class="mr-2" />
+              {{ t('collection.providerBooks.action') }}
             </DropdownMenuItem>
             <DropdownMenuItem v-if="isCollectionOwner && collection" class="md:hidden" @click="openCollectionEditor">
               <Pencil :size="14" class="mr-2" />

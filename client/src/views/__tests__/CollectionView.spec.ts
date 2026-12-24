@@ -24,9 +24,9 @@ vi.mock('@/features/book/composables/useBookListPage', () => ({
     books: [],
     effectiveViewMode: 'grid',
     mainEl: null,
-    loadSort: vi.fn(),
-    resetBooks: vi.fn(),
-    resetNarrowing: vi.fn(),
+    loadSort: vi.fn<() => void>(),
+    resetBooks: vi.fn<() => void>(),
+    resetNarrowing: vi.fn<() => void>(),
     reload,
   }),
 }))

@@ -297,6 +297,7 @@ export function useMetadataSearch(selectedProviders = ref<MetadataProviderKey[]>
     selectedProviders,
     loadProviders,
     search,
+    cancel,
     searchFresh,
     retryProvider,
     toggleProvider,
