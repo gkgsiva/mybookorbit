@@ -25,7 +25,7 @@ describe('FileRenameRepository', () => {
       organizationMode: 'book_per_folder',
       fileRenameEnabled: true,
       fileNamingPattern: '{authors}/{title}/{title}',
-      bookFolderPath: '/library/old-folder',
+      folderPath: '/library/old-folder',
       title: 'Dune',
       subtitle: 'Book One',
       publisher: 'Ace',
@@ -172,8 +172,8 @@ describe('FileRenameRepository', () => {
           from: vi.fn().mockReturnThis(),
           leftJoin: vi.fn().mockReturnThis(),
           where: vi.fn().mockResolvedValue([
-            { bookId: 99, folderPath: '/library/Frank Herbert/Dune', title: 'Dune' },
-            { bookId: 100, folderPath: '/library/Anonymous/Beowulf', title: null },
+            { bookId: 99, libraryFolderId: 3, folderPath: '/library/Frank Herbert/Dune', title: 'Dune' },
+            { bookId: 100, libraryFolderId: 3, folderPath: '/library/Anonymous/Beowulf', title: null },
           ]),
         })
         .mockReturnValueOnce({
