@@ -156,6 +156,8 @@ After synchronization, run the focused collection and file-availability suites, 
 
 For the incremental Milestone 8 UI, also review changes to `LibraryStats`, collection membership counts, book-card `seriesName`/`addedAt` fields, collection default sorts, the author and series detail fetchers, and the `Manage Collections` sheet. The recent-books shelf uses the existing paginated library books route with `addedAt` sorting and linked-edition collapsing. Collection source overviews fetch author details or one library-scoped series-book result for series metadata; membership totals still come from the collection response. No backend endpoint or migration was added. Full browser/mobile verification is still outstanding.
 
+The attachment dialog now uses Reka dialog primitives and labels its file controls; review upstream changes to `AddBookFileModal.vue` and its Files tab integration for focus restoration, upload progress, and dismissal behavior. Following review buttons have larger touch targets. Recheck these interactions after syncing upstream.
+
 ## Recovery
 
 Stop deployment if migration replay or compatibility tests fail.

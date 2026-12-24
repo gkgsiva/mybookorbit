@@ -34,12 +34,14 @@ New collections do not follow sources or automatically add books. Both settings 
 
 ## Discover and add books
 
-Open a collection and choose **Add books**, or use the existing **Manage Collections** sheet from book selection actions. In the sheet:
+To add books already in the library, open the destination collection, choose **Add books**, search, select books, and confirm the selection.
 
-1. Select the destination library and compatible collection.
+To search metadata providers or add books associated with an existing library author or series, select a book in the library, choose **Add to collection**, and use the **Manage Collections** sheet:
+
+1. Select the destination library and a compatible collection.
 2. Choose **Book**, **Author**, or **Series** and search.
-3. Review the returned metadata and any existing-library match or file indicator.
-4. For a single book result, choose **Add individual**. For an author or series result, select books with the checkboxes, use **Select all visible** or **Select all discovered** as needed, and choose **Add selected**.
+3. **Book** searches metadata providers. **Author** and **Series** search authors and series already present in the selected library. Review the results and any existing-library match or file indicator.
+4. For a single book result, choose **Add individual**. For an author or series result, open it, select books with the checkboxes, use **Select all visible** or **Select all discovered** as needed, and choose **Add selected**.
 5. Review the processed, created, reused, already-present, failed, and ambiguous results. Retry failed items when offered; ambiguous matches require review rather than being silently chosen.
 
 Adding a discovered book can create a metadata-only record or reuse a matching book already in the library. Existing file-backed books remain the same books. Collection membership writes are idempotent.
@@ -60,10 +62,9 @@ Filtering is server-side and works with search, sorting, and pagination. The fil
 
 1. Open the metadata-only book's details and choose the **Files** tab.
 2. Choose **Add File**, select a supported file, and follow the upload flow.
-3. Review any identity-match warning. When possible matches are shown, explicitly choose the existing book or choose the option to create a new book; the app does not adopt a match automatically.
-4. Wait for the upload to finish. On success, the existing book keeps its ID, metadata, and collection memberships, and its file availability refreshes.
+3. Choose **Upload** and wait for it to finish. Close the dialog to refresh the file list. The existing book keeps its ID, metadata, and collection memberships, and its file availability refreshes.
 
-The existing upload workflow validates and stages the file. It supports the file formats accepted by the server's library configuration. Do not attach a file to a different book just because its title looks similar.
+This action attaches the file directly to the book you opened. The separate library **Upload** workflow may offer possible matches; review those matches before choosing an existing book. Do not attach a file to a different book just because its title looks similar.
 
 ## Following and discovery review
 
@@ -83,19 +84,19 @@ The library's **Collections in this library** panel shows pending or failed disc
 
 1. Create a library named **Fantasy**, completing the required folder setup even if the folder is initially empty.
 2. Open **Fantasy** and choose **Create collection**.
-3. Select **Series collection**, search for **The Stormlight Archive**, and choose the correct series result.
+3. Select **Series collection**, search for **The Stormlight Archive**, and choose the correct series result. The series must already exist in the library, for example on a previously added book.
 4. Keep following and automatic addition disabled unless you explicitly want them.
-5. Open the collection, choose **Add books**, and review the discovered books. Select the wanted volumes, then choose **Add selected**.
+5. Open the collection, choose **Add books**, and select wanted volumes already in the library. To search provider metadata for another book, use the **Manage Collections** sheet as described above.
 6. Use **With Files** or **Without Files** to browse the collection by attachment status. Attach files later from each book's **Files** tab.
 
-Only books returned by the available metadata sources are offered. The collection does not invent missing volumes.
+The collection does not invent missing volumes.
 
 ### 2. Brandon Sanderson author collection with metadata-only books
 
-1. In **Fantasy**, choose **Create collection**, select **Author collection**, search for **Brandon Sanderson**, and select the matching author.
+1. Ensure **Brandon Sanderson** already exists in **Fantasy**, for example on a previously added book. Choose **Create collection**, select **Author collection**, search for the author, and select the match.
 2. Create the collection without enabling following or automatic addition.
-3. Open it and choose **Add books**. Search or browse the author results and select the books you want.
-4. Choose **Add selected** and review the outcome counts. Books without a file appear as normal entries labeled **No File Attached**.
+3. Open it and choose **Add books**. Search and select books already in the library.
+4. Confirm the selection. Books without a file appear as normal entries labeled **No File Attached**. Use **Manage Collections** to search provider metadata for additional individual books.
 5. To add an EPUB to one of these existing records later, open its details, go to **Files**, and choose **Add File**.
 
 ### 3. Follow a series and discover new volumes
@@ -120,7 +121,9 @@ Only books returned by the available metadata sources are offered. The collectio
 ## Known limitations
 
 - Author and series results depend on the metadata providers and are not guaranteed complete.
+- Creating an author or series collection requires an author or series already present in the selected library. The **Manage Collections** author and series searches also use library records.
+- Opening **Manage Collections** from library selection requires an existing selectable book; an empty library cannot enter that sheet through this action.
 - Follow checks are bounded and periodic; they do not download book files.
 - Automatic addition is disabled by default and does not resolve ambiguous matches without review.
-- The browser's book lists are paginated; a “select all discovered” action applies to the bounded result set reported by the provider, not to an independently verified complete bibliography.
+- The browser's book lists are paginated; **Select all discovered** does not establish a complete bibliography.
 - **Without Files** can include both metadata-only books and scanner-missing books. Use the book card status and the library/collection availability counts to distinguish them.
