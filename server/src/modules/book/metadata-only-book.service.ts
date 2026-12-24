@@ -5,6 +5,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DB } from '../../db';
 import * as schema from '../../db/schema';
 import type { LibraryScopeSubject } from '../../common/library-scope/library-scope.service';
+import type { ContentFilterRules } from '@bookorbit/types';
 import { authors, bookAuthors, bookMetadata, bookProviderIds, bookSeries, bookSeriesMemberships } from '../../db/schema';
 import { refreshSortTitlesForBooks } from '../../db/book-sort-title';
 import { readBoundedBytes } from '../../common/utils/bounded-response';
@@ -44,7 +45,7 @@ export class MetadataOnlyBookService {
 
   async findIdentityMatches(
     items: ReadonlyArray<CreateMetadataOnlyBookDto>,
-    options?: { metadataOnly?: boolean; includeSourceOnly?: boolean },
+    options?: { metadataOnly?: boolean; includeSourceOnly?: boolean; contentFilters?: ContentFilterRules },
   ): Promise<IdentityResult[]> {
     return findMetadataOnlyIdentityMatches(this.db, items, options);
   }

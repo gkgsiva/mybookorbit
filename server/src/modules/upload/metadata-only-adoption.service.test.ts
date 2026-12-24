@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { EMPTY_CONTENT_FILTER_RULES } from '@bookorbit/types';
 import { Test } from '@nestjs/testing';
 
 import { MetadataOnlyBookService } from '../book/metadata-only-book.service';
@@ -8,7 +9,7 @@ import { MetadataOnlyAdoptionService } from './metadata-only-adoption.service';
 import type { RequestUser } from '../../common/types/request-user';
 
 describe('metadata-only upload adoption', () => {
-  const user = { id: 1 } as RequestUser;
+  const user = { id: 1, isSuperuser: false, contentFilters: { ...EMPTY_CONTENT_FILTER_RULES, excludeTagIds: [17] } } as RequestUser;
   const extraction = { extract: vi.fn() };
   const libraries = { verifyAccess: vi.fn() };
   const books = { findIdentityMatches: vi.fn() };
@@ -33,8 +34,19 @@ describe('metadata-only upload adoption', () => {
     await expect(service.findCandidates(3, '/staged/book.epub', 'epub', user)).resolves.toMatchObject({ file: { title: null }, candidates: [] });
     expect(books.findIdentityMatches).toHaveBeenCalledWith(
       [expect.objectContaining({ libraryId: 3, title: '', providerIdentifiers: { googleBooks: 'provider-id' } })],
-      { metadataOnly: true, includeSourceOnly: true },
+      { metadataOnly: true, includeSourceOnly: true, contentFilters: user.contentFilters },
     );
+  });
+
+  it('does not apply content filters to a superuser', async () => {
+    extraction.extract.mockResolvedValue({ title: 'Book', authors: [] });
+    books.findIdentityMatches.mockResolvedValue([{ matches: [], overflow: false }]);
+    await service.findCandidates(3, '/staged/book.epub', 'epub', { ...user, isSuperuser: true });
+    expect(books.findIdentityMatches).toHaveBeenCalledWith(expect.anything(), {
+      metadataOnly: true,
+      includeSourceOnly: true,
+      contentFilters: undefined,
+    });
   });
 
   it('fails closed on candidate overflow and checks library access before extracting metadata', async () => {

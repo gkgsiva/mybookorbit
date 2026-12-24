@@ -1,14 +1,16 @@
-import { sql } from 'drizzle-orm';
+import { and, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { ContentFilterRules } from '@bookorbit/types';
 
 import type * as schema from '../../db/schema';
 import { authorsAgree } from '../../common/text-match/author-match';
 import { canonicalIsbn13, isbn10FromIsbn13, normalizeMetadataIsbn } from '../../common/text-match/isbn-normalize';
 import { normalizeTitleText, scoreTitleMatch, symmetricTitleSimilarity, TITLE_MATCH_SCORES } from '../../common/text-match/title-match';
+import { buildContentFilterClauses } from '../../common/utils/content-filter-sql.utils';
 import { normalizeMetadataTextKey, normalizeMetadataTextKeySql } from '../../common/utils/metadata-text-normalize.utils';
 import type { CreateMetadataOnlyBookDto } from './dto/create-metadata-only-book.dto';
 
-type Db = Pick<NodePgDatabase<typeof schema>, 'execute'>;
+type Db = NodePgDatabase<typeof schema>;
 const MAX_MATCHES = 100;
 const MIN_FUZZY_TITLE_SIMILARITY = 0.85;
 
@@ -64,9 +66,12 @@ function isbnForms(isbns: string[]): string[] {
 export async function findMetadataOnlyIdentityMatches(
   db: Db,
   inputs: ReadonlyArray<CreateMetadataOnlyBookDto>,
-  options?: { metadataOnly?: boolean; includeSourceOnly?: boolean },
+  options?: { metadataOnly?: boolean; includeSourceOnly?: boolean; contentFilters?: ContentFilterRules },
 ): Promise<IdentityResult[]> {
   if (inputs.length === 0) return [];
+  const filters = options?.contentFilters ? buildContentFilterClauses(options.contentFilters, db) : [];
+  const isVisible = (bookId: SQL) =>
+    filters.length === 0 ? sql`true` : sql`EXISTS (SELECT 1 FROM books WHERE books.id = ${bookId} AND ${and(...filters)})`;
   const wanted = inputs.map((input, index) => ({
     input_index: index,
     library_id: input.libraryId,
@@ -102,6 +107,7 @@ export async function findMetadataOnlyIdentityMatches(
           FROM book_metadata bm JOIN books tb ON tb.id = bm.book_id
           WHERE tb.library_id = wanted.library_id
             AND (NOT wanted.metadata_only OR (tb.library_folder_id IS NULL AND tb.folder_path IS NULL))
+            AND ${isVisible(sql`tb.id`)}
             AND (
             public.bookorbit_unaccent(bm.title) % public.bookorbit_unaccent(t.title)
             OR public.bookorbit_unaccent(t.title) <% public.bookorbit_unaccent(bm.title)
@@ -112,6 +118,7 @@ export async function findMetadataOnlyIdentityMatches(
         (SELECT bm.book_id FROM book_metadata bm JOIN books ib ON ib.id = bm.book_id
         WHERE ib.library_id = wanted.library_id
           AND (NOT wanted.metadata_only OR (ib.library_folder_id IS NULL AND ib.folder_path IS NULL))
+          AND ${isVisible(sql`ib.id`)}
           AND (bm.isbn10 IN (SELECT jsonb_array_elements_text(wanted.isbns))
             OR bm.isbn13 IN (SELECT jsonb_array_elements_text(wanted.isbns)))
         LIMIT ${MAX_MATCHES + 1})
@@ -120,6 +127,7 @@ export async function findMetadataOnlyIdentityMatches(
           JOIN jsonb_each_text(wanted.providers) i ON i.key = p.provider AND i.value = p.external_id
         WHERE pb.library_id = wanted.library_id
           AND (NOT wanted.metadata_only OR (pb.library_folder_id IS NULL AND pb.folder_path IS NULL))
+          AND ${isVisible(sql`pb.id`)}
         LIMIT ${MAX_MATCHES + 1})
         UNION
         (SELECT bm.book_id
@@ -132,6 +140,7 @@ export async function findMetadataOnlyIdentityMatches(
           AND ${normalizeMetadataTextKeySql(sql`bm.series_name`)} = wanted.series_name
           AND sb.library_id = wanted.library_id
           AND (NOT wanted.metadata_only OR (sb.library_folder_id IS NULL AND sb.folder_path IS NULL))
+          AND ${isVisible(sql`sb.id`)}
         LIMIT ${MAX_MATCHES + 1})
       ) candidates
       JOIN books b ON b.id = candidates.book_id AND b.library_id = wanted.library_id
@@ -257,6 +266,7 @@ export async function findMetadataOnlyIdentityMatches(
       JOIN books linked_book ON linked_book.id = target.book_id AND linked_book.library_id = wanted.library_id
       WHERE source.book_id IN (SELECT value::integer FROM jsonb_array_elements_text(wanted.book_ids))
         AND (NOT wanted.metadata_only OR (linked_book.library_folder_id IS NULL AND linked_book.folder_path IS NULL))
+        AND ${isVisible(sql`linked_book.id`)}
       LIMIT ${MAX_MATCHES + 1}
     ) linked_books
     JOIN books b ON b.id = linked_books.book_id

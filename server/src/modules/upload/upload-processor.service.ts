@@ -1,15 +1,16 @@
 import { realignAudioTrackOrder } from '../../db/audio-track-order';
 import { deleteBookFilesWithHashInvalidation, deleteBooksWithHashInvalidation } from '../../db/book-file-hash-history';
-import { ConflictException, Inject, Injectable, InternalServerErrorException, Logger, Optional } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, InternalServerErrorException, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { stat } from 'fs/promises';
 import { basename } from 'path';
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { isAudioFormat } from '@bookorbit/types';
+import { isAudioFormat, type ContentFilterRules } from '@bookorbit/types';
 import type { FileRole as BookFileRole } from '../scanner/lib/classify';
 import { BookChangesService } from '../../common/book-changes/book-changes.service';
 import { FileLockService, bookOperationLockKey } from '../../common/services/file-lock.service';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
+import { buildContentFilterClauses } from '../../common/utils/content-filter-sql.utils';
 import { selectPrimaryFileKeepingCurrent } from '../../common/utils/primary-file-selection.utils';
 import { naturalCompare } from '../../common/utils/natural-sort.utils';
 import { FORMATS_WITH_UNBOUNDED_METADATA_READS, MAX_BUFFERED_METADATA_BYTES } from '../../common/constants/upload.constants';
@@ -127,17 +128,22 @@ export class UploadProcessorService {
    * to anything else by now, nothing is placed. The lock is not re-entrant: never call this while
    * holding a book lock.
    */
-  async withFolderBookLock<T>(libraryId: number, folderPath: string, work: () => Promise<T>, expectedBookId?: number): Promise<T> {
+  async withFolderBookLock<T>(
+    libraryId: number,
+    folderPath: string,
+    work: (bookId: number | null) => Promise<T>,
+    expectedBookId?: number,
+  ): Promise<T> {
     const bookId = await this.findBookIdAtFolder(libraryId, folderPath);
     if (expectedBookId !== undefined && bookId !== expectedBookId) throw joinTargetMoved();
-    if (bookId === null) return work();
+    if (bookId === null) return work(null);
 
     return this.fileLocks.withLock(bookOperationLockKey(bookId), async () => {
       // A rename or merge may have moved the book while this waited. A folder left with no book is
       // free to file into; one another book took since is not.
       const current = await this.findBookIdAtFolder(libraryId, folderPath);
       if (current !== bookId && (current !== null || expectedBookId !== undefined)) throw joinTargetMoved();
-      return work();
+      return work(current);
     });
   }
 
@@ -179,9 +185,9 @@ export class UploadProcessorService {
     relPath: string,
     format: string,
     sizeBytes: number,
-    options: { role?: BookFileRole; sortOrder?: number | null; uploadSessionId?: string } = {},
+    options: { role?: BookFileRole; sortOrder?: number | null; uploadSessionId?: string; contentFilters?: ContentFilterRules } = {},
   ): Promise<{ bookId: number; created: boolean }> {
-    const { uploadSessionId, ...fileOptions } = options;
+    const { uploadSessionId, contentFilters, ...fileOptions } = options;
     const measured = await this.measureFile(absolutePath, format);
     const result = await this.db.transaction(async (tx) => {
       const upserted = await this.upsertBookFile(
@@ -190,6 +196,7 @@ export class UploadProcessorService {
         libraryFolderId,
         { folderPath, absolutePath, relPath, format, sizeBytes, ...fileOptions },
         measured,
+        contentFilters,
       );
       if (upserted.joinedBook && (fileOptions.role ?? 'content') === 'content') {
         await this.reselectPrimaryFile(tx, upserted.joinedBook);
@@ -301,6 +308,7 @@ export class UploadProcessorService {
     libraryFolderId: number,
     file: UnitBookFileInput,
     measured: MeasuredFile,
+    contentFilters?: ContentFilterRules,
   ): Promise<{ bookId: number; createdBook: boolean; fileId: number; createdFile: boolean; joinedBook: JoinedBook | null }> {
     const { folderPath, absolutePath, relPath, format, sizeBytes } = file;
     const role = file.role ?? 'content';
@@ -332,6 +340,14 @@ export class UploadProcessorService {
       .limit(1);
 
     if (existingBook) {
+      if (contentFilters) {
+        const [visible] = await tx
+          .select({ id: books.id })
+          .from(books)
+          .where(and(eq(books.id, existingBook.id), ...buildContentFilterClauses(contentFilters, this.db)))
+          .limit(1);
+        if (!visible) throw new NotFoundException('Upload destination not available');
+      }
       const [alreadyThere] = await tx.select({ id: bookFiles.id }).from(bookFiles).where(eq(bookFiles.absolutePath, absolutePath)).limit(1);
       const [fileRow] = await tx
         .insert(bookFiles)

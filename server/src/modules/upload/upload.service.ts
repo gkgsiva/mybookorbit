@@ -25,6 +25,7 @@ import { books, bookFiles, libraries, libraryFolders } from '../../db/schema';
 import { FileLockService, bookOperationLockKey } from '../../common/services/file-lock.service';
 import type { RequestUser } from '../../common/types/request-user';
 import { AppSettingsService } from '../app-settings/app-settings.service';
+import { BookService } from '../book/book.service';
 import { LibraryService } from '../library/library.service';
 import { UploadValidatorService } from './upload-validator.service';
 import { UploadStorageService } from './upload-storage.service';
@@ -67,6 +68,7 @@ export class UploadService {
     private readonly fileLocks: FileLockService,
     private readonly regexMetadata: RegexMetadataService,
     private readonly bookChanges: BookChangesService,
+    private readonly bookService: BookService,
   ) {}
 
   private resolveFileRenameService(): FileRenameService | null {
@@ -157,7 +159,15 @@ export class UploadService {
       // The file may land in a book that is already there, so it lands under that book's lock, the
       // one write-back, rename and merge take. Spelled as on disk, which is how the book row has it.
       const lockFolder = (await resolveExistingPathSpelling(bookFolderPath, folder.path)) ?? bookFolderPath;
-      const { bookId, created, persistedAbsolutePath } = await this.processor.withFolderBookLock(libraryId, lockFolder, async () => {
+      const { bookId, created, persistedAbsolutePath } = await this.processor.withFolderBookLock(libraryId, lockFolder, async (folderBookId) => {
+        if (folderBookId !== null) {
+          try {
+            await this.bookService.verifyBookAccess(folderBookId, user);
+          } catch (error) {
+            if (error instanceof NotFoundException) throw new NotFoundException('Upload destination not available');
+            throw error;
+          }
+        }
         if (await this.destinationExists(absolutePath)) {
           throw uploadError.destinationConflict(`A file named "${basename(absolutePath)}" already exists at the target location`);
         }
@@ -171,9 +181,14 @@ export class UploadService {
         destinationPath = persistedPath;
 
         const createArgs = [libraryId, folder.id, persistedBookFolderPath, persistedPath, persistedRelPath, format, sizeBytes] as const;
-        const record = uploadSessionId
-          ? await this.processor.createBookRecord(...createArgs, { uploadSessionId })
-          : await this.processor.createBookRecord(...createArgs);
+        const contentFilters = user.isSuperuser ? undefined : user.contentFilters;
+        const record =
+          uploadSessionId || contentFilters
+            ? await this.processor.createBookRecord(...createArgs, {
+                ...(uploadSessionId ? { uploadSessionId } : {}),
+                ...(contentFilters ? { contentFilters } : {}),
+              })
+            : await this.processor.createBookRecord(...createArgs);
         return { ...record, persistedAbsolutePath: persistedPath };
       });
 
@@ -239,6 +254,7 @@ export class UploadService {
     if (!bookRow) throw new NotFoundException(`Book ${bookId} not found`);
 
     await this.libraryService.verifyAccess(user, bookRow.libraryId);
+    await this.bookService.verifyBookAccess(bookId, user);
     using _write = libraryFilePolicy.beginWrite(bookRow.libraryId, bookRow.readOnly);
 
     const metadataOnly = bookRow.libraryFolderId === null || bookRow.folderPath === null;
@@ -267,6 +283,7 @@ export class UploadService {
       // The upload streamed without the lock; the write into the folder takes it, and re-reads the
       // folder, because a merge or rename may have moved the book while the bytes arrived.
       const result = await this.fileLocks.withLock(bookOperationLockKey(bookId), async () => {
+        await this.bookService.verifyBookAccess(bookId, user);
         const [current] = await this.db
           .select({ folderPath: books.folderPath, libraryFolderId: books.libraryFolderId, libraryFolderPath: libraryFolders.path })
           .from(books)

@@ -128,6 +128,7 @@ describe('UploadService', () => {
   const pathPolicy = { assertWithinRoot: vi.fn() };
   const regexMetadata = { readIncomingVolume: vi.fn(), readIncomingIssue: vi.fn() };
   const bookChanges = { notify: vi.fn() };
+  const bookAccess = { verifyBookAccess: vi.fn() };
 
   let service: UploadService;
 
@@ -150,6 +151,7 @@ describe('UploadService', () => {
       new FileLockService(),
       regexMetadata as any,
       bookChanges as any,
+      bookAccess as any,
     );
 
     validator.sanitizeFilename.mockReturnValue('book.epub');
@@ -160,9 +162,12 @@ describe('UploadService', () => {
     storage.moveToPath.mockResolvedValue(undefined);
     storage.cleanup.mockResolvedValue(undefined);
     processor.createBookRecord.mockResolvedValue({ bookId: 99, created: true });
-    processor.withFolderBookLock.mockImplementation((_libraryId: number, _folderPath: string, work: () => Promise<unknown>) => work());
+    processor.withFolderBookLock.mockImplementation((_libraryId: number, _folderPath: string, work: (bookId: number | null) => Promise<unknown>) =>
+      work(null),
+    );
     libraryService.verifyAccess.mockResolvedValue(undefined);
     libraryService.verifyAccessLevel.mockResolvedValue(undefined);
+    bookAccess.verifyBookAccess.mockResolvedValue(undefined);
     appSettings.getUploadPattern.mockResolvedValue(null);
     appSettings.getUploadPatternBookPerFolder.mockResolvedValue(null);
     appSettings.isCrossPlatformPathSanitizationEnabled.mockResolvedValue(false);
@@ -357,13 +362,15 @@ describe('UploadService', () => {
       .mockReturnValueOnce(selectChain([{ id: 1, allowedFormats: ['epub'], fileNamingPattern: null }]))
       .mockReturnValueOnce(selectChain([{ id: 2, libraryId: 1, path: '/library' }]));
     const insideLock: string[] = [];
-    processor.withFolderBookLock.mockImplementation(async (_libraryId: number, _folderPath: string, work: () => Promise<unknown>) => {
-      expect(storage.moveToPath).not.toHaveBeenCalled();
-      const result = await work();
-      if (storage.moveToPath.mock.calls.length > 0) insideLock.push('move');
-      if (processor.createBookRecord.mock.calls.length > 0) insideLock.push('record');
-      return result;
-    });
+    processor.withFolderBookLock.mockImplementation(
+      async (_libraryId: number, _folderPath: string, work: (bookId: number | null) => Promise<unknown>) => {
+        expect(storage.moveToPath).not.toHaveBeenCalled();
+        const result = await work(null);
+        if (storage.moveToPath.mock.calls.length > 0) insideLock.push('move');
+        if (processor.createBookRecord.mock.calls.length > 0) insideLock.push('record');
+        return result;
+      },
+    );
 
     await service.upload(1, 2, 'raw.epub', {} as any, user);
 
@@ -1179,6 +1186,7 @@ describe('UploadService', () => {
         locks,
         regexMetadata as any,
         bookChanges as any,
+        bookAccess as any,
       );
       db.select
         .mockReturnValueOnce(selectJoinChain([makeBookRow()]))
@@ -1539,6 +1547,23 @@ describe('UploadService', () => {
 
       await expect(service.addFileToBook(999, 'book.epub', {} as any, user)).rejects.toBeInstanceOf(NotFoundException);
       expect(storage.streamToTemp).not.toHaveBeenCalled();
+    });
+
+    it('does not stage files for a book hidden by content filters', async () => {
+      db.select.mockReturnValueOnce(selectJoinChain([makeBookRow()]));
+      bookAccess.verifyBookAccess.mockRejectedValueOnce(new NotFoundException());
+
+      await expect(service.addFileToBook(10, 'book.epub', {} as any, user)).rejects.toBeInstanceOf(NotFoundException);
+      expect(storage.streamToTemp).not.toHaveBeenCalled();
+    });
+
+    it('rechecks book visibility after staging and before writing', async () => {
+      db.select.mockReturnValueOnce(selectJoinChain([makeBookRow()]));
+      bookAccess.verifyBookAccess.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new NotFoundException());
+
+      await expect(service.addFileToBook(10, 'book.epub', {} as any, user)).rejects.toBeInstanceOf(NotFoundException);
+      expect(storage.moveToPath).not.toHaveBeenCalled();
+      expect(storage.cleanup).toHaveBeenCalledWith('/tmp/upload.bin');
     });
 
     it('does not insert when the book is deleted while the file is being uploaded', async () => {

@@ -25,6 +25,7 @@ import {
   UPLOAD_SESSION_TTL_MS,
 } from '../../common/constants/upload.constants';
 import { AppSettingsService } from '../app-settings/app-settings.service';
+import { BookService } from '../book/book.service';
 import { LibraryService } from '../library/library.service';
 import { BookDockIngestService } from '../book-dock/book-dock-ingest.service';
 import { LibraryDockService } from '../book-dock/library-dock.service';
@@ -58,6 +59,7 @@ export class UploadSessionService implements OnApplicationBootstrap {
     private readonly processor: UploadProcessorService,
     private readonly moduleRef: ModuleRef,
     private readonly adoption: MetadataOnlyAdoptionService,
+    private readonly books: BookService,
   ) {
     this.stagingDirectory = join(storage.appDataPath, 'upload-sessions');
   }
@@ -217,6 +219,7 @@ export class UploadSessionService implements OnApplicationBootstrap {
           throw uploadError.invalidTarget('Selected book is not a metadata-only book in this library');
         }
         await this.libraryService.verifyAccess(user, target.libraryId);
+        await this.books.verifyBookAccess(bookId, user);
       }
       const updated = await this.repo.update(row.id, { targetBookId: bookId });
       if (!updated) throw uploadError.invalidTarget('Upload session no longer exists');
@@ -471,6 +474,7 @@ export class UploadSessionService implements OnApplicationBootstrap {
     const book = await this.repo.findBookTarget(target.bookId);
     if (!book) throw uploadError.invalidTarget('Book not found');
     await this.libraryService.verifyAccess(user, book.libraryId);
+    await this.books.verifyBookAccess(target.bookId, user);
     libraryFilePolicy.assertWritable(book.libraryId, book.readOnly);
     const metadataOnly = book.libraryFolderId === null && book.folderPath === null;
     if (book.organizationMode === 'book_per_file' && !metadataOnly) {

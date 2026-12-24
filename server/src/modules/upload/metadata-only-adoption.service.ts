@@ -56,7 +56,7 @@ export class MetadataOnlyAdoptionService {
           providerIdentifiers,
         },
       ],
-      { metadataOnly: true, includeSourceOnly: true },
+      { metadataOnly: true, includeSourceOnly: true, contentFilters: user.isSuperuser ? undefined : user.contentFilters },
     );
     if (!identity || identity.overflow) throw new ConflictException('Too many possible book matches; narrow the library before uploading');
 

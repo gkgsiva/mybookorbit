@@ -23,6 +23,7 @@ describe('UploadSessionService', () => {
   let libraryDocks: Record<string, any>;
   let receiver: Record<string, any>;
   let adoption: Record<string, any>;
+  let bookAccess: Record<string, any>;
   const validator = new UploadValidatorService();
   const user = { id: 7, isSuperuser: false, permissions: [Permission.LibraryUpload, Permission.BookDockAccess] } as any;
 
@@ -130,6 +131,7 @@ describe('UploadSessionService', () => {
     adoption = {
       findCandidates: vi.fn(() => ({ file: { title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020 }, candidates: [] })),
     };
+    bookAccess = { verifyBookAccess: vi.fn() };
     service = new UploadSessionService(
       { appDataPath: root } as any,
       repo as any,
@@ -145,6 +147,7 @@ describe('UploadSessionService', () => {
         ),
       } as any,
       adoption as any,
+      bookAccess as any,
     );
   });
 
@@ -228,6 +231,14 @@ describe('UploadSessionService', () => {
 
   it('accepts an existing_book target whose folder path is a directory', async () => {
     await expect(service.create({ ...createDto(), target: { kind: 'existing_book', bookId: 9 } } as any, user)).resolves.toBeDefined();
+  });
+
+  it('rejects a session targeting a hidden existing book before staging', async () => {
+    bookAccess.verifyBookAccess.mockRejectedValueOnce(new NotFoundException());
+    await expect(service.create({ ...createDto(), target: { kind: 'existing_book', bookId: 9 } } as any, user)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(repo.create).not.toHaveBeenCalled();
   });
 
   it('rejects idempotency-key reuse with different upload details', async () => {
@@ -395,6 +406,19 @@ describe('UploadSessionService', () => {
       response: { errorCode: UploadErrorCode.InvalidTarget },
     });
     await expect(service.selectAdoption(response.id, 10, { ...user, id: 8 })).rejects.toBeInstanceOf(NotFoundException);
+    expect(upload.addFileToBook).not.toHaveBeenCalled();
+  });
+
+  it('rechecks book visibility before saving an adoption choice', async () => {
+    const response = await service.create({ ...createDto(), sizeBytes: 9 }, user);
+    const row = rows.get(response.id);
+    await writeFile(row.stagingPath, '%PDF-1234');
+    rows.set(response.id, { ...row, receivedBytes: 9 });
+    adoption.findCandidates.mockReturnValue({ file: {}, candidates: [{ bookId: 10 }] });
+    bookAccess.verifyBookAccess.mockRejectedValueOnce(new NotFoundException());
+
+    await expect(service.selectAdoption(response.id, 10, user)).rejects.toBeInstanceOf(NotFoundException);
+    expect(rows.get(response.id).targetBookId).toBeNull();
     expect(upload.addFileToBook).not.toHaveBeenCalled();
   });
 
