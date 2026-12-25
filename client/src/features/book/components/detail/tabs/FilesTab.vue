@@ -19,6 +19,7 @@ import FilesHeroBar from '../files/FilesHeroBar.vue'
 import FileListCard from '../files/FileListCard.vue'
 import FileDetailCard from '../files/FileDetailCard.vue'
 import WriteBackCard from '../files/WriteBackCard.vue'
+import GetBookPanel from '@/features/book-sources/components/GetBookPanel.vue'
 import AddBookFileModal from './AddBookFileModal.vue'
 import ReadAloudDialog from '@/features/read-aloud/components/ReadAloudDialog.vue'
 import ReadAloudJobCard from '@/features/read-aloud/components/ReadAloudJobCard.vue'
@@ -54,6 +55,7 @@ const {
   toggleSort,
 } = useBookFileTree(book)
 
+const authorNames = computed(() => props.book.authors.map((author) => author.name))
 const canUpload = computed(() => !props.book?.libraryReadOnly && hasPermission(Permission.LibraryUpload))
 const canDownload = computed(() => hasPermission('library_download'))
 const canEdit = computed(() => canEditMetadata.value && !props.book?.libraryReadOnly)
@@ -411,6 +413,8 @@ async function confirmDelete() {
     />
 
     <BookCloudFolder :book-id="book.id" />
+
+    <GetBookPanel v-if="!book.libraryReadOnly" :book-id="book.id" :title="book.title ?? ''" :authors="authorNames" @added="onFilesAdded" />
 
     <ReadAloudJobCard
       v-if="readAloudCardJob"
