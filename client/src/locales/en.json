@@ -6189,6 +6189,39 @@
         "startingLibraries": "Starting libraries",
         "startingLibrariesHint": "Viewer access granted automatically to every new account."
       }
+    },
+    "signupInvites": {
+      "title": "Invite link",
+      "hint": "Share one link with anyone you want to invite. People who sign up through it wait in Pending requests until you approve them.",
+      "copyLink": "Copy link",
+      "copied": "Copied",
+      "newLink": "New link",
+      "turnOff": "Turn off",
+      "createLink": "Create invite link",
+      "pendingRequests": "Pending requests",
+      "noRequests": "No one is waiting for approval.",
+      "noEmail": "No email",
+      "requestedAt": "Requested {date}",
+      "approve": "Approve",
+      "reject": "Reject",
+      "approveUser": "Approve {name}",
+      "rejectUser": "Reject {name}",
+      "showingNewest": "Showing the newest {shown} of {total} requests.",
+      "approvedHint": "Approved people get the Starting libraries below and no other permissions. Open them in the user list to grant more.",
+      "resetDialog": {
+        "title": "Create a new invite link?",
+        "description": "The current link stops working right away. Requests already sent stay in the list.",
+        "confirm": "Create new link"
+      },
+      "disableDialog": {
+        "title": "Turn off the invite link?",
+        "description": "Nobody can sign up through the link until you create a new one. Requests already sent stay in the list."
+      },
+      "rejectDialog": {
+        "title": "Reject this request?",
+        "description": "{name} ({username}) will not get access, and their account will be deleted.",
+        "confirm": "Reject and delete"
+      }
     }
   },
   "annotations": {
@@ -7233,6 +7266,24 @@
           "unsafeCharacters": "Your name cannot contain hidden or text-direction characters.",
           "untrimmed": "Your name cannot start or end with a space."
         }
+      }
+    },
+    "join": {
+      "title": "Request an account",
+      "subtitle": "An admin reviews every request before you can sign in.",
+      "checking": "Checking your invite link...",
+      "invalidTitle": "Invite link not valid",
+      "invalid": "This invite link has expired or was turned off. Ask the person who invited you for a new link.",
+      "checkFailedTitle": "Could not check the invite link",
+      "checkFailed": "The server could not be reached. Reload the page to try again.",
+      "sentTitle": "Request sent",
+      "sent": "Your request is waiting for approval. You can sign in with your username and password once an admin approves it.",
+      "submit": "Send request",
+      "submitting": "Sending...",
+      "alreadyApproved": "Already approved?",
+      "errors": {
+        "linkInvalid": "This invite link is no longer valid. Ask for a new one.",
+        "failed": "The request could not be sent. Try again."
       }
     },
     "setup": {
@@ -20138,6 +20189,7 @@
     "signIn": "Sign In",
     "initialSetup": "Initial Setup",
     "register": "Create Account",
+    "joinWithInvite": "Request an Account",
     "forgotPassword": "Forgot Password",
     "resetPassword": "Reset Password",
     "completingSignIn": "Completing Sign In",

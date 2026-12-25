@@ -169,6 +169,20 @@ For the incremental Milestone 8 UI, also review changes to `LibraryStats`, colle
 
 The attachment dialog now uses Reka dialog primitives and labels its file controls; review upstream changes to `AddBookFileModal.vue` and its Files tab integration for focus restoration, upload progress, and dismissal behavior. Following review buttons have larger touch targets. The light-theme cover action uses a higher-contrast background, the metadata-only badge shares the top-right badge stack with the series badge, and the selected-cover marker and outline use a dark-theme contrasting tint. Recheck these interactions and cover contrast after syncing upstream. Production-build axe, keyboard/dialog behavior, and representative light/dark contrast were checked for Milestone 8; manual screen-reader testing was unavailable and remains a release follow-up.
 
+## Invite link with signup approval
+
+Custom code is isolated in `server/src/modules/signup-invite/`, `server/src/db/schema/signup-invites.ts`, `client/src/features/signup-invites/`, and `packages/types/src/signup-invite.ts`. Modified upstream integration points:
+
+- `server/src/modules/auth/auth.service.ts`: `register(dto, options)` can skip the open-registration check, create the account inactive, and run `afterCreate` inside the same transaction.
+- `server/src/app.module.ts` and `server/src/db/schema/index.ts` register the module and the schema.
+- `client/src/features/admin/UsersPage.vue` renders `SignupInvitesPanel`.
+- `client/src/router/index.ts`, `client/src/lib/theme-styles.ts`, and `client/public/theme-init.js` add `/join` as a standalone page.
+- `client/src/lib/__tests__/secret-input.spec.ts` lists the page's password fields.
+
+Migration `0195_signup_invites.sql` is additive. The fork's older `main` branch created the same two tables through its separate `cloud-migrations` folder (`0004_signup_invites`). On a database that `main` has migrated, `0195` stops because the tables already exist, so plan that data move before pointing this branch at such a database.
+
+After synchronization, run the `signup-invites` and `users-admin-lifecycle` end-to-end suites.
+
 ## Recovery
 
 Stop deployment if migration replay or compatibility tests fail.

@@ -22,6 +22,7 @@ import NewAccountDefaults from './components/NewAccountDefaults.vue'
 import UserAttentionBand from './components/UserAttentionBand.vue'
 import UserRosterCards from './components/UserRosterCards.vue'
 import UserRosterTable from './components/UserRosterTable.vue'
+import SignupInvitesPanel from '@/features/signup-invites/components/SignupInvitesPanel.vue'
 
 const HEADER_ACTIONS_TARGET = '#settings-header-actions'
 
@@ -393,6 +394,8 @@ async function saveDefaultLibraryAccess() {
         @send-reset-link="handleResetPassword"
         @open="openById"
       />
+
+      <SignupInvitesPanel v-if="canManageUserDefaults && passwordLoginEnabled" @changed="reload" />
 
       <p v-if="actionError" role="alert" class="settings-error-state">{{ actionError }}</p>
 

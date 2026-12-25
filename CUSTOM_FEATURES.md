@@ -195,3 +195,14 @@ Author and series collection pages reuse the shared collection browse view and b
 Modified frontend integration points in this slice include `client/src/features/library/components/LibrarySummaryPanel.vue`, `client/src/features/collection/components/LibraryCollectionsPanel.vue`, `client/src/features/collection/components/CollectionSourceOverview.vue`, `client/src/features/collection/components/AddToCollectionSheet.vue`, `client/src/features/book/components/list-page/BookListContent.vue`, `client/src/features/book/composables/useBookListPage.ts`, `client/src/views/HomeView.vue`, `client/src/views/CollectionView.vue`, and `client/src/locales/en.json`. No backend query, API contract, database schema, or migration changed. Full browser-based end-to-end/mobile checks and assistive-technology testing remain required before claiming complete Milestone 8 verification.
 
 The existing book-file attachment dialog uses the shared Reka dialog primitives for keyboard focus management and accessible names. Discovery review actions and upload dialog controls have larger touch targets. The light-theme cover action now maintains text contrast, the metadata-only badge shares the cover's top-right badge stack to prevent overlap with series position, and the selected-cover marker and outline retain 3:1 contrast against representative white and black artwork in both themes. Production-build axe scans found no violations in the audited states; focused keyboard, dialog, and representative light/dark contrast checks were also performed. Manual screen-reader testing was unavailable and remains a release follow-up; this targeted verification is not accessibility certification. These changes do not alter upload APIs.
+
+## Invite link with signup approval
+
+One shared link (`/join/<token>`) lets people ask for an account. Each account starts inactive and waits under **Pending requests** on the Users page until someone with the Manage users permission approves or rejects it. Steps for admins are in [INVITES.md](docs/INVITES.md).
+
+- `server/src/modules/signup-invite/` owns the routes under `/api/v1/signup-invites`, the link, and the requests.
+- `server/src/db/schema/signup-invites.ts` with migration `0195_signup_invites.sql` adds `signup_invite_links` (at most one row) and `signup_requests`.
+- `client/src/features/signup-invites/` holds the Users page card and the public `/join/<token>` page.
+- `packages/types/src/signup-invite.ts` holds the shared response types.
+
+Approval activates the account through `UserService.updateUser`; rejection deletes it through `UserService.deleteUser`. Permissions, library access, and content limits stay in the existing user editor.
