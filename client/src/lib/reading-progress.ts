@@ -1,5 +1,6 @@
 import type { ReadingProgressEntry, ReadingProgressListResponse, ReadingProgressWrite } from '@bookorbit/types'
 import { api } from '@/lib/api'
+import { loadFileProgressWithOffline, saveProgressWithOffline } from '@/features/offline-reading/lib/offline-progress'
 
 /** One file's saved position with every field at the top level, the form the readers work in. */
 export type FlatReadingProgress = {
@@ -51,7 +52,7 @@ async function fetchProgress(query: string): Promise<FlatReadingProgress[] | nul
 
 /** Null when the server would not answer. */
 export async function fetchFileProgress(fileId: number): Promise<FlatReadingProgress | null> {
-  return (await fetchProgress(`fileId=${fileId}`))?.[0] ?? null
+  return loadFileProgressWithOffline(fileId, async () => (await fetchProgress(`fileId=${fileId}`))?.[0] ?? null)
 }
 
 /** Every file of the book, with an empty position for one never opened; null when the server would not answer. */
@@ -60,11 +61,13 @@ export function fetchBookProgress(bookId: number): Promise<FlatReadingProgress[]
 }
 
 export function saveReadingProgress(write: ReadingProgressWrite): Promise<Response> {
-  return api('/api/v1/reading-progress', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ writes: [write] }),
-  })
+  return saveProgressWithOffline(write, () =>
+    api('/api/v1/reading-progress', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ writes: [write] }),
+    }),
+  )
 }
 
 export function clearReadingProgress(fileId: number): Promise<Response> {

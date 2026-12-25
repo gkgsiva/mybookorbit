@@ -8,6 +8,9 @@ import router from './router'
 import { i18n } from './i18n'
 import { useLocaleStore } from './stores/locale'
 import { bootstrapSession } from './features/auth/composables/useSessionBootstrap'
+import { installOfflineReading } from './features/offline-reading/install'
+// Loaded with the app because browsers offer installation once, soon after the page opens.
+import './features/pwa/composables/useInstallPrompt'
 
 // Chrome 124+ blocks aria-hidden from being applied to an element that contains
 // a focused descendant. Reka UI's dialog uses the aria-hidden package which sets
@@ -42,6 +45,8 @@ app.use(i18n)
 // so the first paint is already localized. Server-synced locale is applied later during auth.
 const localeStore = useLocaleStore()
 await localeStore.setLocale(localeStore.locale)
+
+installOfflineReading()
 
 // Resolve setup status/auth before installing router.
 // app.use(router) triggers initial navigation and guard execution.

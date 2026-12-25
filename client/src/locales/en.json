@@ -20185,6 +20185,7 @@
     }
   },
   "titles": {
+    "offlineBooks": "Offline books",
     "dashboard": "Dashboard",
     "libraries": "Libraries",
     "opds": "OPDS",
@@ -21879,6 +21880,92 @@
       "jump": "Jump through the chapter, 0% to 90%",
       "minimize": "Minimize the player",
       "help": "Show shortcuts"
+    }
+  },
+  "installApp": {
+    "action": "Install app",
+    "description": "Open BookOrbit from its own icon, in its own window.",
+    "iosTitle": "Add BookOrbit to your Home Screen",
+    "iosShare": "Open the Share menu of your browser.",
+    "iosAdd": "Choose Add to Home Screen, then Add.",
+    "iosSignIn": "Open BookOrbit from the new icon and sign in there. Books kept in the browser do not move to the app, so keep them again in the app."
+  },
+  "offlineReading": {
+    "link": "Offline books on this device",
+    "readOffline": "{count, plural, one {Read # offline book} other {Read # offline books}}",
+    "bookFallback": "Book {id}",
+    "errors": {
+      "unsupportedBrowser": "This browser cannot keep books offline",
+      "openStore": "Could not open the offline store",
+      "store": "Could not use the offline store",
+      "format": "Books in {format} cannot be kept offline yet",
+      "download": "Could not download the book ({status})",
+      "bookList": "Could not read the book list ({status})",
+      "signedOut": "Sign in to keep books offline"
+    },
+    "book": {
+      "noFile": "This book has no file yet, so there is nothing to keep offline",
+      "unsupported": "Only EPUB, MOBI, AZW3, FB2 and PDF books can be kept offline",
+      "saving": "Saving to this device",
+      "removing": "Removing from this device",
+      "kept": "Kept offline on this device. Click to remove it",
+      "keep": "Keep offline: read this book without a connection",
+      "removed": "Removed from this device",
+      "saved": "Kept offline. You can read it without a connection.",
+      "failed": "Could not keep this book offline"
+    },
+    "batch": {
+      "keep": "Keep offline",
+      "kept": "Kept offline",
+      "seriesTitle": "Keep this series offline",
+      "collectionTitle": "Keep this collection offline",
+      "description": "Saves every book on this device so the reader opens it without a connection.",
+      "progress": "{done} / {total}",
+      "saving": "Saving {done} of {total}",
+      "savingBook": "Saving {done} of {total}: {title}",
+      "removing": "Removing {done} of {total}",
+      "stop": "Stop",
+      "leavePage": "You can leave this page; saving goes on while the app stays open.",
+      "checking": "Checking the books",
+      "inSeries": "{count, plural, one {# book in this series} other {# books in this series}}",
+      "inCollection": "{count, plural, one {# book in this collection} other {# books in this collection}}",
+      "alreadyKept": "{count, plural, one {# already on this device} other {# already on this device}}",
+      "withoutFile": "{count, plural, one {# has no file yet} other {# have no file yet}}",
+      "unsupported": "{count, plural, one {# is a comic, an audiobook or another format that cannot be kept offline} other {# are comics, audiobooks or other formats that cannot be kept offline}}",
+      "busyElsewhere": "Another series or collection is being saved. Wait for it to finish.",
+      "keepCount": "{count, plural, one {Keep # book} other {Keep # books}}",
+      "keepCountSize": "{count, plural, one {Keep # book ({size})} other {Keep # books ({size})}}",
+      "allKept": "Every book that can be kept is on this device.",
+      "nothingToKeep": "There is no book here that can be kept offline.",
+      "remove": "Remove {count} from this device",
+      "confirmRemove": "Tap again to remove {count}",
+      "failures": "{count, plural, one {# book could not be saved} other {# books could not be saved}}",
+      "failuresNoSpace": "{count, plural, one {# book could not be saved: the device is out of space} other {# books could not be saved: the device is out of space}}",
+      "moreFailures": "and {count} more.",
+      "result": "{count, plural, one {# book of {name} kept offline.} other {# books of {name} kept offline.}}",
+      "resultNoSpace": "The device ran out of space for more.",
+      "resultStopped": "Stopped.",
+      "resultNone": "No book of {name} could be saved.",
+      "resultRemoved": "{count, plural, one {# book of {name} removed from this device.} other {# books of {name} removed from this device.}}"
+    },
+    "storage": {
+      "used": "This app uses {used} on this device.",
+      "usedOf": "This app uses {used} on this device of about {quota} the browser allows.",
+      "protected": "Kept books are protected from automatic clearing.",
+      "unprotected": "The browser may clear kept books if space runs low. Installing the app helps."
+    },
+    "page": {
+      "title": "Offline books",
+      "description": "Books kept on this device. They open without a connection; your reading position syncs when you are back online.",
+      "back": "Back to library",
+      "offline": "You are offline. Only the books below can be read.",
+      "pending": "{count, plural, one {# reading position is waiting to sync.} other {# reading positions are waiting to sync.}}",
+      "sync": "Sync now",
+      "empty": "No books kept offline yet. Open a book and press the cloud button next to Download to keep it on this device.",
+      "read": "Read",
+      "percentRead": "{percent}% read",
+      "removeBook": "Remove {title} from this device",
+      "total": "{count, plural, one {# book, {size} on this device} other {# books, {size} on this device}}"
     }
   }
 }

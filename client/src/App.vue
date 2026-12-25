@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, watch } from 'vue'
+import { computed, defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useChangePasswordDialog } from '@/composables/useChangePasswordDialog'
 import ChangePasswordDialog from '@/features/auth/ChangePasswordDialog.vue'
@@ -32,6 +32,8 @@ const { request: storyGuideBuildRequest, closeStoryGuideBuild } = useStoryGuideB
 const { request: readAloudMenuRequest, closeReadAloudMenu } = useReadAloudMenuRequest()
 
 const route = useRoute()
+// Fork: offline pages (kept books) stay usable while the server is out of reach.
+const offlinePage = computed(() => route.name === 'offline-books' || route.name === 'reader')
 const { user } = useAuth()
 const { unreachable: serverUnreachable } = useSessionBootstrap()
 const { popupOpen, evaluate, syncPopup } = useWhatsNew()
@@ -59,7 +61,7 @@ watch(
 
 <template>
   <TooltipProvider :delay-duration="0">
-    <ServerReconnectScreen v-if="serverUnreachable" />
+    <ServerReconnectScreen v-if="serverUnreachable && !offlinePage" />
     <router-view v-slot="{ Component, route: activeRoute }">
       <!-- A leaving viewer releases its image tiles immediately, before a CSS fade could finish. -->
       <component v-if="isPdfReader(activeRoute)" :is="Component" :key="resolveRouteViewKey(activeRoute)" />

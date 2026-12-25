@@ -47,6 +47,23 @@ const SEAMS = [
   ["client/src/features/library/components/LibraryCreatorModal.vue", "useLibraryCreator({ cloudStorage: inCloud })"],
   ["client/src/features/settings/LibrariesSettings.vue", "?deleteFiles=true"],
   ["client/src/features/book/components/detail/tabs/FilesTab.vue", "<BookCloudFolder"],
+  ["client/src/main.ts", "installOfflineReading()"],
+  ["client/src/main.ts", "useInstallPrompt"],
+  ["client/src/App.vue", "offlinePage"],
+  ["client/src/lib/reading-progress.ts", "loadFileProgressWithOffline("],
+  ["client/src/lib/reading-progress.ts", "saveProgressWithOffline("],
+  ["client/src/features/reader/ReaderView.vue", "fetchAllFonts().catch"],
+  ["client/src/features/reader/epub/composables/useFoliate.ts", "getOfflineFile("],
+  ["client/src/features/reader/pdf-v4/PdfV4ReaderView.vue", "fetchBookFileWithOffline("],
+  ["client/src/router/guards/auth.guard.ts", "opensWithoutServer(to)"],
+  ["client/src/features/auth/composables/useAuth.ts", "clearOfflineOwner()"],
+  ["client/src/features/auth/components/ServerReconnectScreen.vue", "<OfflineBooksLink"],
+  ["client/src/features/book/components/detail/tabs/DetailsTab.vue", "<OfflineKeepButton"],
+  ["client/src/features/series/views/SeriesDetailView.vue", "<OfflineKeepAllButton"],
+  ["client/src/views/CollectionView.vue", "<OfflineKeepAllButton"],
+  ["client/src/components/sidebar/SidebarFooterBar.vue", "<OfflineBooksSidebarLink"],
+  ["client/src/components/sidebar/SidebarFooterBar.vue", "<InstallAppButton"],
+  ["client/vite.config.ts", "cacheName: 'pdf-engine'"],
 ];
 
 let failed = false;
