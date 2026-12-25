@@ -22,6 +22,7 @@ export const appConfig = registerAs('app', () => ({
 
 export const dbConfig = registerAs('db', () => ({
   url: process.env.DATABASE_URL ?? 'postgres://bookorbit:bookorbit@localhost:5432/bookorbit',
+  poolMax: parsePositiveInteger(process.env.DATABASE_POOL_MAX, 20),
 }));
 
 export const authConfig = registerAs('auth', () => ({

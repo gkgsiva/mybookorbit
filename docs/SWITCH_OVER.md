@@ -2,7 +2,7 @@
 
 `server/src/scripts/switch-over.ts` clears the old library out of a database that the fork's `main` branch has used, so `main-new` starts with an empty library and the same people.
 
-**Status: not ready for the live app.** `main-new` does not have `main`'s Heroku, S3, and own-schema code yet. Bring that over first (see step 1).
+**Status: ready to rehearse.** `main-new` now has the Heroku, S3, and own-schema code. Rehearse on a copy of the live database before touching the live app (step 2).
 
 ## What stays and what goes
 
@@ -19,12 +19,12 @@ The full list is in `server/src/scripts/switch-over-tables.ts`. Settings that na
 
 The script never contacts S3. Two effects to know about:
 
-- `main`'s clean-up job deletes BookOrbit's own cover images from S3 when their book is gone from the database. It does not delete book files, because the script removes the rows that would tell it to.
+- Book files and covers of the old library stay in S3 under `bookorbit/`. The new library uses `siva/data/` and its clean-up never looks outside that folder. Delete `bookorbit/` by hand once you no longer need it.
 - New books never reuse the id of a wiped book, so they cannot overwrite files stored under an old id.
 
 ## Steps
 
-1. Merge `main`'s cloud code into `main-new`. Its release step must call `withSignupInvitesCarryover` (see [UPSTREAM_SYNC.md](../UPSTREAM_SYNC.md)), and its remaining tables must be listed in `switch-over-tables.ts`.
+1. Check that the S3 key of the live app may read, write, list, and delete under `siva/data/` (see [HEROKU.md](HEROKU.md)). Then try `main-new` with a throwaway library on the real bucket.
 2. Rehearse all of the steps below on a copy of the live database.
 3. Put the live app in maintenance mode.
 4. Make a backup. In the Heroku dashboard, open the Postgres add-on, then **Durability**, then **Create Manual Backup**, and note its id. Where `pg_dump` is installed, `--backup-file` can write one for you instead.
@@ -41,7 +41,14 @@ The script never contacts S3. Two effects to know about:
    node dist/scripts/switch-over.js --schema bookorbit --backup-done b001 --confirm <database name>
    ```
 
-8. Restart the app and turn maintenance mode off. Create the libraries and grant access again.
+8. Copy avatars, personal fonts, server fonts, and icons to the new folder. The first command only counts them; the originals stay:
+
+   ```sh
+   node dist/scripts/cloud/copy-user-files.js --from bookorbit
+   node dist/scripts/cloud/copy-user-files.js --from bookorbit --copy
+   ```
+
+9. Restart the app and turn maintenance mode off. Create the libraries and grant access again.
 
 From a source checkout, use `pnpm --filter server db:switch-over` with the same options. Leave `--schema` out if the tables are in `public`.
 

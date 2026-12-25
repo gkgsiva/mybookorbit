@@ -19,6 +19,8 @@ const ALLOWED: Record<string, string> = {
   'modules/book-move/book-move.repository.ts': 'fan-out: which readers lose access when books move',
   'modules/book-merge/book-merge.repository.ts': 'fan-out: which readers a merge affects',
   'modules/achievement/achievement.repository.ts': 'account-level achievement evaluation, which runs for the account, not a request',
+  'scripts/switch-over.ts': 'operator script that clears every grant',
+  'scripts/switch-over-tables.ts': 'table list of that script',
   'scripts/seed-apple-source-stats.ts': 'development seed script',
 };
 

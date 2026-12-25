@@ -51,6 +51,8 @@ RUN rm -rf /deploy/src /deploy/test /deploy/dist && cp -r /app/server/dist /depl
 # drizzle-kit generate inputs and make up most of this folder.
 RUN mkdir -p /deploy/migrations && cp -r /app/server/src/db/migrations/. /deploy/migrations/ && \
     rm -f /deploy/migrations/meta/*_snapshot.json
+RUN mkdir -p /deploy/cloud-migrations && cp -r /app/server/src/db/cloud-migrations/. /deploy/cloud-migrations/ && \
+    rm -f /deploy/cloud-migrations/meta/*_snapshot.json
 
 # Stage 3: Runtime image
 FROM ${NODE_IMAGE} AS runtime
@@ -75,6 +77,10 @@ RUN apk upgrade --no-cache && \
     apk del py3-pip && \
     rm -f /tmp/kobo-cloudscraper-requirements.txt && \
     rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
+# Fork: heroku.yml passes curl here so Heroku can stream the release phase output (docs/HEROKU.md).
+ARG EXTRA_APK_PACKAGES=""
+RUN if [ -n "$EXTRA_APK_PACKAGES" ]; then apk add --no-cache $EXTRA_APK_PACKAGES; fi
 
 ENV NODE_ENV=production
 ENV PORT=3000

@@ -28,6 +28,7 @@ import {
   isCustomBookCoverFileName,
   isExtractedBookCoverFileName,
 } from '../../common/book-cover-storage';
+import { cloudHooks } from '../../common/cloud-hooks';
 import { FileLockService } from '../../common/services/file-lock.service';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { isReadAlongBookFile } from '../../common/utils/primary-file-selection.utils';
@@ -102,6 +103,7 @@ export class BookCoverStore {
   }
 
   async resolve(bookId: number, options: CoverReadOptions & { variant: CoverVariant }): Promise<string | null> {
+    await cloudHooks.hydrateAppDataDir(bookCoverDirPath(this.appDataPath, bookId));
     const existing = await this.repository.findContext(bookId);
     if (!existing) return null;
     const context = await this.convertOnRead(existing);
@@ -347,6 +349,7 @@ export class BookCoverStore {
 
   /** The slots a book will hand over when it is merged into another book, read before it goes. */
   async slotsForAdoption(bookId: number): Promise<BookCoverSlotRow[]> {
+    await cloudHooks.hydrateAppDataDir(bookCoverDirPath(this.appDataPath, bookId));
     const context = await this.repository.findContext(bookId);
     if (!context) return [];
     return (await this.ensureConverted(context)).slots.filter((slot) => slot.dormantSince === null);
@@ -771,6 +774,7 @@ export class BookCoverStore {
   }
 
   private async requireContext(bookId: number): Promise<BookCoverContext> {
+    await cloudHooks.hydrateAppDataDir(bookCoverDirPath(this.appDataPath, bookId));
     const context = await this.repository.findContext(bookId);
     if (!context) throw new NotFoundException(`Book ${bookId} not found`);
     return context;

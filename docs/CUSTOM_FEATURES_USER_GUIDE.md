@@ -115,6 +115,16 @@ The collection does not invent missing volumes.
 
 Open **Users** in the admin settings and use the **Invite link** card to create one link that you can share. People who sign up through it cannot sign in until you choose **Approve** under **Pending requests**. Then open the person in the user list to set permissions and library access. See [INVITES.md](INVITES.md) for the steps.
 
+## Files in S3
+
+When BookOrbit runs with S3 storage, creating a library asks for no folder. Each library gets its own folder in S3, and each book gets a folder inside it as soon as it is added, even with metadata only. Collections and series never create folders or copies.
+
+- Open a book, then **Files**, to see its S3 folder and copy the path.
+- Add files on that tab, or copy them into the folder with an S3 tool and press **Scan** on the library.
+- Deleting a library keeps its files in S3 unless you tick **Also delete the files in S3**.
+
+See [HEROKU.md](HEROKU.md) for the folder layout and setup.
+
 ## Troubleshooting
 
 - **A collection is not listed:** Check that the selected library is the intended one and that you have access to it. Collections are library-scoped.

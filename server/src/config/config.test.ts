@@ -109,6 +109,7 @@ describe('config', () => {
 
   it('uses defaults for database, auth, email, and migration config', () => {
     expect(dbConfig().url).toBe('postgres://bookorbit:bookorbit@localhost:5432/bookorbit');
+    expect(dbConfig().poolMax).toBe(20);
     expect(authConfig()).toEqual({
       jwtSecret: 'change-me-in-production',
       jwtExpiresIn: '15m',

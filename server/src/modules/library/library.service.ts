@@ -1,3 +1,4 @@
+import { cloudHooks } from '../../common/cloud-hooks';
 import { libraryFilePolicy } from '../../common/services/library-file-policy';
 import { isDeepStrictEqual } from 'node:util';
 import { RegexMetadataService } from '../metadata/regex/regex-metadata.service';
@@ -171,7 +172,10 @@ export class LibraryService {
     const regexMetadata = resolveRegexMetadataConfig(dto.regexMetadata);
     await this.regexMetadata.validate(regexMetadata);
     await this.assertNameAvailable(dto.name);
-    const folderPaths = await this.assertFolderPathsWithinBrowseRoot(dto.folders);
+    if (cloudHooks.enabled()) this.assertCloudLibraryOptions(dto);
+    const requestedFolders = cloudHooks.enabled() ? [await cloudHooks.newLibraryPath(dto.name)] : dto.folders;
+    if (!requestedFolders?.length) throw new BadRequestException('At least one library folder is required');
+    const folderPaths = await this.assertFolderPathsWithinBrowseRoot(requestedFolders);
     await this.assertFoldersDoNotOverlap(folderPaths, undefined, dto.readOnly);
     const icon = normalizeIconValue(dto.icon);
     if (!icon) {
@@ -219,6 +223,7 @@ export class LibraryService {
     });
 
     const folders = await this.libraryRepo.insertFolders(folderPaths.map((path) => ({ libraryId: library.id, path })));
+    await cloudHooks.libraryCreated(library.id);
     this.scannerService.forgetLibraryRoots();
 
     if (library.watch) {
@@ -242,6 +247,10 @@ export class LibraryService {
         : null;
     const [existing] = await this.libraryRepo.findById(id);
     if (!existing) throw new NotFoundException('Library not found');
+    if (cloudHooks.enabled()) {
+      this.assertCloudLibraryOptions(dto);
+      if (dto.folders !== undefined) await this.assertCloudFoldersUnchanged(id, dto.folders);
+    }
 
     // Compared as the rules that would run: a preset runs its current rules whatever copy is stored,
     // so re-sending a preset is no change even after the preset itself was updated.
@@ -348,7 +357,25 @@ export class LibraryService {
     }
   }
 
-  async remove(id: number) {
+  /** Cloud storage keeps one folder per book, which BookOrbit itself has to be able to write to. */
+  private assertCloudLibraryOptions(dto: CreateLibraryDto | UpdateLibraryDto): void {
+    if (dto.organizationMode !== undefined && dto.organizationMode !== 'book_per_folder') {
+      throw new BadRequestException('Libraries in cloud storage keep one folder per book');
+    }
+    if (dto.readOnly) throw new BadRequestException('Libraries in cloud storage cannot be read-only');
+  }
+
+  private async assertCloudFoldersUnchanged(id: number, folders: string[]): Promise<void> {
+    const current = new Set((await this.libraryRepo.findFoldersByLibrary(id)).map((folder) => folder.path));
+    if (folders.length !== current.size || folders.some((folder) => !current.has(folder))) {
+      throw new BadRequestException('The folder of a library in cloud storage cannot be changed');
+    }
+  }
+
+  async remove(id: number, options: { deleteFiles?: boolean } = {}) {
+    if (options.deleteFiles && !cloudHooks.enabled()) {
+      throw new BadRequestException('Deleting the files with the library is only available with cloud storage');
+    }
     using roots = libraryFilePolicy.beginRootChange(id);
     const [existing] = await this.libraryRepo.findById(id);
     if (!existing) throw new NotFoundException('Library not found');
@@ -363,11 +390,11 @@ export class LibraryService {
     }
     const event = 'library.delete';
     const startedAt = Date.now();
-    this.logger.log(`[${event}] [start] libraryId=${id} - library deletion started`);
+    this.logger.log(`[${event}] [start] libraryId=${id} deleteFiles=${options.deleteFiles ?? false} - library deletion started`);
     try {
       await this.fileWatcherService.stopWatcher(id);
       const bookRows = await this.libraryRepo.findBookIdsByLibrary(id);
-      const afterDelete = await this.lifecycle.prepareLibraryDelete({ id, name: existing.name });
+      const afterDelete = await this.lifecycle.prepareLibraryDelete({ id, name: existing.name, deleteFiles: options.deleteFiles ?? false });
       await this.libraryRepo.delete(id);
       await afterDelete();
       this.scannerService.forgetLibraryRoots();

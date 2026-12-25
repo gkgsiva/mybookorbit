@@ -239,6 +239,16 @@ export const SERVER_FEATURES = [
 
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 
+export interface CloudStorageAppInfo {
+  /** Folder in the bucket that holds the library folders, ending in a slash. */
+  librariesFolder: string;
+}
+
+export interface CloudBookFolder {
+  /** The book's folder in the bucket, ending in a slash; null while it has none. */
+  path: string | null;
+}
+
 export interface AppInfoResponse {
   /** Stable installation identity, absent on older servers. */
   instanceId?: string;
@@ -256,6 +266,8 @@ export interface AppInfoResponse {
   readingHelp?: ReadingHelpAppInfo;
   /** Whether a read-aloud worker is set up; absent on servers older than the field. */
   readAloud?: ReadAloudAppInfo;
+  /** Present when book files live in cloud storage, where each library gets a folder of its own. */
+  cloudStorage?: CloudStorageAppInfo;
 }
 
 /** Public, credential-free identity check for explicitly enrolled connection aliases. */

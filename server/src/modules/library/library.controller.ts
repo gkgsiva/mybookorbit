@@ -14,6 +14,7 @@ import { BookQueryPipe, JumpBucketsQueryPipe } from '../book/pipes/book-query.pi
 import { BookService } from '../book/book.service';
 import { BulkRenameExecuteDto } from './dto/bulk-rename-execute.dto';
 import { BulkRenamePreviewQueryDto } from './dto/bulk-rename-preview-query.dto';
+import { DeleteLibraryDto } from './dto/delete-library.dto';
 import { CreateLibraryDto } from './dto/create-library.dto';
 import { GrantLibraryAccessDto } from './dto/grant-library-access.dto';
 import { PrescanLibraryDto } from './dto/prescan-library.dto';
@@ -135,8 +136,8 @@ export class LibraryController {
     getResourceId: (req) => parseInt(req.params['id'] as string, 10),
     description: (req) => `Deleted library #${req.params['id']}`,
   })
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.libraryService.remove(id);
+  remove(@Param('id', ParseIntPipe) id: number, @Query() query: DeleteLibraryDto) {
+    return this.libraryService.remove(id, { deleteFiles: query.deleteFiles });
   }
 
   @Post('prescan')

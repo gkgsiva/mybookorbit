@@ -1,5 +1,6 @@
 import { PathService } from '../path/path.service';
 import { BookChangesService } from '../../common/book-changes/book-changes.service';
+import { cloudHooks, type CloudBookNaming, type CloudObject, type StoredUpload } from '../../common/cloud-hooks';
 import { libraryFilePolicy } from '../../common/services/library-file-policy';
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
@@ -59,6 +60,10 @@ class BookHiddenFromUploaderError extends NotFoundException {
 }
 
 type StoredUploadResult = UploadResult & { absolutePath: string; created: boolean; libraryId: number; volume?: FiledSeriesVolume };
+
+function storageUnavailable(cause: unknown): ServiceUnavailableException {
+  return new ServiceUnavailableException('The file could not be saved to cloud storage. Try again in a moment.', { cause });
+}
 
 @Injectable()
 export class UploadService {
@@ -160,7 +165,7 @@ export class UploadService {
 
     try {
       await this.validator.validateContent(tempPath, format);
-      const { absolutePath, bookFolderPath, volume } = await this.resolveDestination(library, folder.path, tempPath, filename, format);
+      const { absolutePath, bookFolderPath, volume, naming } = await this.resolveDestination(library, folder.path, tempPath, filename, format);
       activePaths.use(await this.paths.beginFileWrites([absolutePath], [libraryId]));
       await this.pathPolicy.assertWithinRoot(absolutePath, folder.path);
       destinationPath = absolutePath;
@@ -189,15 +194,30 @@ export class UploadService {
         const persistedRelPath = relative(folder.path, persistedPath);
         destinationPath = persistedPath;
 
+        const upload =
+          folderBookId === null
+            ? null
+            : await cloudHooks.storeNewBookFile(folderBookId, persistedBookFolderPath, persistedPath).catch((error: unknown) => {
+                throw storageUnavailable(error);
+              });
+
         const createArgs = [libraryId, folder.id, persistedBookFolderPath, persistedPath, persistedRelPath, format, sizeBytes] as const;
         const contentFilters = user.isSuperuser ? undefined : user.contentFilters;
-        const record =
-          uploadSessionId || contentFilters
-            ? await this.processor.createBookRecord(...createArgs, {
-                ...(uploadSessionId ? { uploadSessionId } : {}),
-                ...(contentFilters ? { contentFilters } : {}),
-              })
-            : await this.processor.createBookRecord(...createArgs);
+        let record: { bookId: number; created: boolean };
+        try {
+          record =
+            uploadSessionId || contentFilters
+              ? await this.processor.createBookRecord(...createArgs, {
+                  ...(uploadSessionId ? { uploadSessionId } : {}),
+                  ...(contentFilters ? { contentFilters } : {}),
+                })
+              : await this.processor.createBookRecord(...createArgs);
+          await upload?.link();
+        } catch (error) {
+          await upload?.discard();
+          throw error;
+        }
+        if (record.created) await this.storeCreatedBook(record.bookId, naming);
         return { ...record, persistedAbsolutePath: persistedPath };
       });
 
@@ -233,7 +253,25 @@ export class UploadService {
     }
   }
 
-  async addFileToBook(bookId: number, rawFilename: string, fileStream: Readable, user: RequestUser): Promise<AddBookFileResult> {
+  /** A new book is only kept when cloud storage has its file; the caller removes the local copy. */
+  private async storeCreatedBook(bookId: number, naming: CloudBookNaming = {}): Promise<void> {
+    try {
+      await cloudHooks.storeUploadedBook(bookId, naming);
+    } catch (error) {
+      await this.processor.deleteUnitBookRecords({ bookIds: [bookId], createdBookIds: [bookId], attachedFileIds: [], replacedPrimaries: [] });
+      cloudHooks.bookFilesRemoved();
+      throw storageUnavailable(error);
+    }
+  }
+
+  /** `stored` is given when the file already sits in the book's cloud storage folder and stays there. */
+  async addFileToBook(
+    bookId: number,
+    rawFilename: string,
+    fileStream: Readable,
+    user: RequestUser,
+    stored?: CloudObject,
+  ): Promise<AddBookFileResult> {
     const event = 'book.add_file';
     const startedAt = Date.now();
     this.logger.log(
@@ -334,10 +372,11 @@ export class UploadService {
             filename,
             format,
           );
-          destination = absolutePath;
+          const cloudFolder = await cloudHooks.bookFolderName(bookId);
           libraryFolderId = folder.id;
           libraryFolderPath = folder.path;
-          bookFolderPath = resolvedBookFolderPath;
+          bookFolderPath = cloudFolder ? join(folder.path, cloudFolder) : resolvedBookFolderPath;
+          destination = cloudFolder ? join(bookFolderPath, filename) : absolutePath;
 
           const [folderOwner] = await this.db
             .select({ id: books.id })
@@ -375,8 +414,16 @@ export class UploadService {
           shouldCleanupDestination = false;
         }
 
+        let upload: StoredUpload | null;
         try {
-          return await this.registerBookFile({
+          upload = await cloudHooks.storeNewBookFile(bookId, bookFolderPath, destination, stored);
+        } catch (error) {
+          if (!alreadyInPlace) shouldCleanupDestination = true;
+          throw storageUnavailable(error);
+        }
+
+        try {
+          const added = await this.registerBookFile({
             bookId,
             libraryFolderId,
             libraryFolderPath,
@@ -387,7 +434,10 @@ export class UploadService {
             format,
             contentFilters: user.isSuperuser ? undefined : user.contentFilters,
           });
+          await upload?.link();
+          return added;
         } catch (error) {
+          await upload?.discard();
           // Left in place, the file would be scanned into the very book the user may not add to.
           if (error instanceof BookHiddenFromUploaderError && !alreadyInPlace) shouldCleanupDestination = true;
           throw error;
@@ -597,7 +647,7 @@ export class UploadService {
     tempPath: string,
     filename: string,
     format: string,
-  ): Promise<{ absolutePath: string; bookFolderPath: string; volume?: FiledSeriesVolume }> {
+  ): Promise<{ absolutePath: string; bookFolderPath: string; volume?: FiledSeriesVolume; naming?: CloudBookNaming }> {
     const pattern =
       library.fileNamingPattern ??
       (library.organizationMode === 'book_per_folder'
@@ -612,7 +662,7 @@ export class UploadService {
         : false;
       const volumeRules = patternReferencesPrimaryVolume(pattern) ? library.regexMetadata : null;
       const issue = await this.regexMetadata.readIncomingIssue(library.regexMetadata, { fileName: filename });
-      const { tokens, volume } = await this.buildUploadPatternTokens(
+      const { tokens, volume, naming } = await this.buildUploadPatternTokens(
         tempPath,
         format,
         filename,
@@ -625,7 +675,7 @@ export class UploadService {
 
       if (resolved) {
         const absolutePath = join(libraryFolderPath, resolved);
-        return { absolutePath, bookFolderPath: resolveSingleFileBookPath(absolutePath, libraryFolderPath, library.organizationMode), volume };
+        return { absolutePath, bookFolderPath: resolveSingleFileBookPath(absolutePath, libraryFolderPath, library.organizationMode), volume, naming };
       }
     }
 
@@ -647,7 +697,7 @@ export class UploadService {
     mediaOverlayAvailable = false,
     volumeRules?: RegexMetadataConfig | null,
     issue?: IncomingIssue | null,
-  ): Promise<{ tokens: Record<string, string>; volume?: FiledSeriesVolume }> {
+  ): Promise<{ tokens: Record<string, string>; volume?: FiledSeriesVolume; naming: CloudBookNaming }> {
     const stem = basename(filename, extname(filename));
     const fallback = {
       tokens: buildPatternTokens({
@@ -657,6 +707,7 @@ export class UploadService {
         libraryName,
         mediaOverlayAvailable,
       }),
+      naming: { title: stem },
     };
     const event = 'upload.pattern_tokens';
     const startedAt = Date.now();
@@ -717,7 +768,8 @@ export class UploadService {
         libraryName,
         mediaOverlayAvailable,
       });
-      return volume && parsed.seriesIndex ? { tokens, volume: { ...volume, seriesIndex: parsed.seriesIndex } } : { tokens };
+      const naming = { title: parsed.title?.trim() || stem, author: parsed.authors[0]?.name };
+      return volume && parsed.seriesIndex ? { tokens, naming, volume: { ...volume, seriesIndex: parsed.seriesIndex } } : { tokens, naming };
     } catch (err) {
       const { errorClass, errorMessage } = this.parseError(err);
       this.logger.warn(

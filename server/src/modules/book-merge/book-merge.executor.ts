@@ -6,6 +6,7 @@ import { dirname } from 'path';
 
 import type { BookMergeField, BookMergeSourceOutcome } from '@bookorbit/types';
 
+import { cloudHooks } from '../../common/cloud-hooks';
 import { FileLockService, bookOperationLockKey } from '../../common/services/file-lock.service';
 import { SelfWriteRegistry } from '../../common/services/self-write-registry.service';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
@@ -111,7 +112,10 @@ export class BookMergeExecutor {
       const suppression = this.suppressionPaths(plan);
       this.selfWrites.begin(suppression);
       try {
-        return await this.runSteps(job, plan, onProgress);
+        for (const id of ids) await cloudHooks.ensureBookLocal(id);
+        const result = await this.runSteps(job, plan, onProgress);
+        if (result.merged.length > 0) await cloudHooks.booksRearranged([plan.targetBookId]);
+        return result;
       } finally {
         this.selfWrites.end(suppression);
       }

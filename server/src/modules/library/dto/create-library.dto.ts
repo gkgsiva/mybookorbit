@@ -56,11 +56,13 @@ export class CreateLibraryDto {
   @Min(0)
   displayOrder?: number;
 
+  /** Required unless books live in cloud storage, where the library gets a folder of its own. */
+  @IsOptionalNotNull()
   @IsArray()
   @ArrayMinSize(1)
   @IsString({ each: true })
   @IsNotEmpty({ each: true })
-  folders: string[];
+  folders?: string[];
 
   @IsOptionalNotNull()
   @IsIn(LIBRARY_COVER_ASPECT_RATIOS)
