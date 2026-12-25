@@ -12,6 +12,8 @@ const { t } = useI18n()
 const props = withDefaults(
   defineProps<{
     readOnly?: boolean
+    /** BookOrbit has to be able to write to its folders in cloud storage. */
+    cloudStorage?: boolean
     fileRenameEnabled: boolean
     fileWriteEnabled: boolean
     fileWriteWriteCover: boolean
@@ -167,7 +169,7 @@ function updateSize(row: FamilyRow, event: Event) {
 
 <template>
   <section class="divide-y divide-border rounded-xl border border-border bg-card">
-    <div class="flex items-start gap-3.5 px-4 py-3.5">
+    <div v-if="!cloudStorage" class="flex items-start gap-3.5 px-4 py-3.5">
       <div class="min-w-0 flex-1">
         <p class="text-sm font-semibold text-foreground">{{ t('library.readOnly.title') }}</p>
         <p id="library-read-only-hint" class="mt-0.5 text-xs text-muted-foreground">{{ t('library.readOnly.hint') }}</p>

@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-import type { AppInfoResponse, ReadAloudAppInfo, ServerFeature, StoryGuidesAppInfo } from '@bookorbit/types'
+import type { AppInfoResponse, CloudStorageAppInfo, ReadAloudAppInfo, ServerFeature, StoryGuidesAppInfo } from '@bookorbit/types'
 
 import { api } from '@/lib/api'
 
@@ -14,6 +14,8 @@ const features = ref<readonly ServerFeature[]>([])
 const storyGuides = ref<StoryGuidesAppInfo | null>(null)
 /** Absent on servers older than the field. */
 const readAloud = ref<ReadAloudAppInfo | null>(null)
+/** Null when book files are on the server's own disk. */
+const cloudStorage = ref<CloudStorageAppInfo | null>(null)
 const loaded = ref(false)
 const isLoading = ref(false)
 const error = ref<string | null>(null)
@@ -34,6 +36,7 @@ async function fetchAppInfo(): Promise<void> {
     features.value = Array.isArray(data.features) ? data.features : []
     storyGuides.value = data.storyGuides ?? null
     readAloud.value = data.readAloud ?? null
+    cloudStorage.value = data.cloudStorage ?? null
     loaded.value = true
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Failed to load app info'
@@ -68,6 +71,7 @@ export function useAppInfo() {
     features,
     storyGuides,
     readAloud,
+    cloudStorage,
     loaded,
     isLoading,
     error,

@@ -34,6 +34,7 @@ import { api } from '@/lib/api'
 import { useLibraryAddedAt } from '../composables/useLibraryAddedAt'
 import { useRegexMetadataReapply } from '../composables/useRegexMetadataReapply'
 import { LIBRARY_ACCESS_KEY, useLibraryAccess } from '../composables/useLibraryAccess'
+import { useAppInfo } from '@/features/settings/composables/useAppInfo'
 import { useLibraryCreator, type LibraryCreatorSectionId } from '../composables/useLibraryCreator'
 import { writtenKindCount } from '../utils/library-summary'
 import LibraryCreatorAccess from './LibraryCreatorAccess.vue'
@@ -85,7 +86,9 @@ const SECTION_COMPONENTS: Record<LibraryCreatorSectionId, Component> = {
   access: LibraryCreatorAccess,
 }
 
-const creator = useLibraryCreator()
+const { cloudStorage, ensureAppInfo } = useAppInfo()
+const inCloud = computed(() => cloudStorage.value !== null)
+const creator = useLibraryCreator({ cloudStorage: inCloud })
 const { form, mode, editingLibraryId, loading, folderChecks, stats, error, validationErrors } = creator
 const access = useLibraryAccess(editingLibraryId)
 provide(LIBRARY_ACCESS_KEY, access)
@@ -115,6 +118,15 @@ const requiredSetupValid = computed(() => !validationErrors.value.details && !va
 const showActionsMenu = computed(() => Boolean(props.library) && !creating.value && !createdLibrary.value)
 
 const SECTION_IDS: LibraryCreatorSectionId[] = ['details', 'folders', 'scanner', 'metadata', 'reading', 'schedule', 'fileWrite', 'access']
+
+const sectionIds = computed(() => (inCloud.value ? SECTION_IDS.filter((id) => id !== 'folders') : SECTION_IDS))
+
+/** The library's folder in the bucket; the server may add a number when the name was used before. */
+const cloudFolder = computed(() => {
+  if (!cloudStorage.value) return null
+  const name = creating.value ? form.name.trim().replace(/[\\/<>:"|?*]/g, '_') : (form.folders[0]?.split(/[\\/]/).filter(Boolean).at(-1) ?? '')
+  return name ? `${cloudStorage.value.librariesFolder}${name}/` : cloudStorage.value.librariesFolder
+})
 
 const modeLabel = computed(() => {
   if (isMagazinesRegexMetadata(form.regexMetadata)) return t('library.creator.scanner.scanMode.magazines.title')
@@ -221,7 +233,7 @@ interface SectionEntry {
 }
 
 const sections = computed<SectionEntry[]>(() =>
-  SECTION_IDS.map((id) => ({
+  sectionIds.value.map((id) => ({
     id,
     label: t(`library.creator.nav.${id}`),
     summary: summaryFor(id),
@@ -244,7 +256,7 @@ const headerTitle = computed(() => {
   return form.name.trim() || props.library?.name || t('library.creator.sheet.editFallbackTitle')
 })
 const headerSubtitle = computed(() => {
-  if (creating.value) return t('library.creator.sheet.createHint')
+  if (creating.value) return inCloud.value ? t('library.creator.cloud.createHint') : t('library.creator.sheet.createHint')
   if (stats.value)
     return t('library.creator.sheet.editSubtitle', { books: stats.value.totalBooks, folders: form.folders.length, mode: modeLabel.value })
   return t('library.creator.sheet.editSubtitleNoBooks', { folders: form.folders.length, mode: modeLabel.value })
@@ -256,10 +268,13 @@ const displayedError = computed(() => {
   return validationErrors.value[activeSection.value] ?? null
 })
 
-const createHint = computed(() => (requiredSetupValid.value ? t('library.creator.sheet.readyHint') : t('library.creator.sheet.needsHint')))
+const createHint = computed(() => {
+  if (requiredSetupValid.value) return t('library.creator.sheet.readyHint')
+  return inCloud.value ? t('library.creator.cloud.needsHint') : t('library.creator.sheet.needsHint')
+})
 
 const sectionProps = computed(() => ({
-  details: { name: form.name, icon: form.icon, coverAspectRatio: form.coverAspectRatio },
+  details: { name: form.name, icon: form.icon, coverAspectRatio: form.coverAspectRatio, cloudFolder: cloudFolder.value },
   folders: {
     folders: form.folders,
     checks: folderChecks.value,
@@ -271,6 +286,7 @@ const sectionProps = computed(() => ({
     organizationModeLocked: !creating.value,
   },
   scanner: {
+    cloudStorage: inCloud.value,
     organizationMode: form.organizationMode,
     organizationModeLocked: !creating.value,
     allowedFormats: form.allowedFormats,
@@ -302,11 +318,9 @@ const sectionProps = computed(() => ({
     readingThreshold: form.readingThreshold,
     markAsFinishedPercentComplete: form.markAsFinishedPercentComplete,
   },
-  schedule: {
-    watch: form.watch,
-    autoScanCronExpression: form.autoScanCronExpression,
-  },
+  schedule: { cloudStorage: inCloud.value, watch: form.watch, autoScanCronExpression: form.autoScanCronExpression },
   fileWrite: {
+    cloudStorage: inCloud.value,
     fileRenameEnabled: form.fileRenameEnabled,
     readOnly: form.readOnly,
     fileWriteEnabled: form.fileWriteEnabled,
@@ -403,7 +417,7 @@ function requestClose() {
 }
 
 function goToFirstInvalidSection(): boolean {
-  const invalid = SECTION_IDS.find((id) => validationErrors.value[id])
+  const invalid = sectionIds.value.find((id) => validationErrors.value[id])
   if (!invalid) return false
   activeSection.value = invalid
   return true
@@ -559,14 +573,14 @@ async function initialize() {
 }
 
 function startingSection(): LibraryCreatorSectionId | null {
-  const requested = props.initialSection && SECTION_IDS.includes(props.initialSection) ? props.initialSection : null
+  const requested = props.initialSection && sectionIds.value.includes(props.initialSection) ? props.initialSection : null
   if (requested) return requested
   return isWide.value ? 'details' : null
 }
 
 onMounted(async () => {
   try {
-    await initialize()
+    await Promise.all([ensureAppInfo(), initialize()])
   } finally {
     activeSection.value = startingSection()
     initialFormSnapshot.value = JSON.stringify(form)

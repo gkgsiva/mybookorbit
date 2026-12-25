@@ -45,6 +45,17 @@ describe('useAppInfo', () => {
     expect(error.value).toBeNull()
   })
 
+  it('knows whether book files are in cloud storage', async () => {
+    const { cloudStorage, loadAppInfo } = useAppInfo()
+    mockApi.mockResolvedValueOnce(makeOkResponse({ version: '1.0.0', cloudStorage: { librariesFolder: 'siva/data/libraries/' } }))
+    await loadAppInfo()
+    expect(cloudStorage.value).toEqual({ librariesFolder: 'siva/data/libraries/' })
+
+    mockApi.mockResolvedValueOnce(makeOkResponse({ version: '1.0.0' }))
+    await loadAppInfo()
+    expect(cloudStorage.value).toBeNull()
+  })
+
   it('resolves with data from API response', async () => {
     mockApi.mockResolvedValue(
       makeOkResponse({

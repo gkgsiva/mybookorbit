@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Library as LibraryIcon } from '@lucide/vue'
+import { Check, Cloud, Library as LibraryIcon } from '@lucide/vue'
 import type { CoverAspectRatio } from '@bookorbit/types'
 import AppIcon from '@/components/AppIcon.vue'
 import IconPicker from '@/components/IconPicker.vue'
@@ -41,6 +41,8 @@ const props = defineProps<{
   name: string
   icon: string | null
   coverAspectRatio: CoverAspectRatio
+  /** Where the library's files go in cloud storage. */
+  cloudFolder?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -119,6 +121,14 @@ function updateCoverAspectRatio(event: Event) {
           />
         </div>
       </div>
+
+      <p v-if="cloudFolder" class="mt-3 flex items-start gap-2 text-xs text-muted-foreground" data-test="library-cloud-folder">
+        <Cloud :size="14" class="mt-px shrink-0" aria-hidden="true" />
+        <span class="min-w-0">
+          {{ t('library.creator.cloud.folder') }}
+          <bdi dir="ltr" class="break-all font-mono text-foreground">{{ cloudFolder }}</bdi>
+        </span>
+      </p>
 
       <div class="mt-4">
         <div class="mb-2 flex items-center gap-2">
