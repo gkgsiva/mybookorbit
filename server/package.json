@@ -31,6 +31,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/scripts/migrate.ts",
     "e2e:db:migrate": "DATABASE_URL=postgres://bookorbit:bookorbit@localhost:5432/bookorbit_e2e pnpm db:migrate",
     "db:migrate:runtime": "node dist/scripts/migrate.js",
+    "db:switch-over": "tsx --env-file-if-exists=.env src/scripts/switch-over.ts",
     "e2e:db:prepare": "tsx src/scripts/db-prepare-e2e.ts",
     "db:studio": "drizzle-kit studio",
     "predb:seed": "pnpm --filter @bookorbit/types build",

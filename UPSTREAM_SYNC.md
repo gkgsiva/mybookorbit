@@ -185,6 +185,10 @@ When the cloud code from `main` is merged, call `withSignupInvitesCarryover` in 
 
 After synchronization, run the `signup-invites` and `users-admin-lifecycle` end-to-end suites.
 
+## Switch-over from main
+
+`server/src/scripts/switch-over.ts` empties the library of a database that `main` has used and keeps the accounts and settings. Every new table, including those from upstream, needs a keep or wipe decision in `switch-over-tables.ts`; its unit test fails otherwise. See [SWITCH_OVER.md](docs/SWITCH_OVER.md). Remove the scripts once the live app has switched.
+
 ## Recovery
 
 Stop deployment if migration replay or compatibility tests fail.
