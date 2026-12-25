@@ -7,7 +7,7 @@ on:
   schedule:
     - cron: "17 4 * * *"
   pull_request:
-    branches: [main]
+    branches: [main, main-new]
   push:
     branches: [main]
 
@@ -94,7 +94,7 @@ jobs:
           echo "is_translation=$is_translation" >> "$GITHUB_OUTPUT"
 
       - name: Validate PR branch name
-        if: github.event.pull_request.user.login != 'dependabot[bot]' && steps.crowdin.outputs.is_crowdin != 'true' && steps.plugin_l10n.outputs.is_translation != 'true'
+        if: github.repository == 'bookorbit/bookorbit' && github.event.pull_request.user.login != 'dependabot[bot]' && steps.crowdin.outputs.is_crowdin != 'true' && steps.plugin_l10n.outputs.is_translation != 'true'
         shell: bash
         env:
           PR_BRANCH: ${{ github.head_ref }}
@@ -108,7 +108,7 @@ jobs:
           fi
 
       - name: Validate referenced issues exist
-        if: github.event.pull_request.user.login != 'dependabot[bot]' && steps.crowdin.outputs.is_crowdin != 'true' && steps.plugin_l10n.outputs.is_translation != 'true'
+        if: github.repository == 'bookorbit/bookorbit' && github.event.pull_request.user.login != 'dependabot[bot]' && steps.crowdin.outputs.is_crowdin != 'true' && steps.plugin_l10n.outputs.is_translation != 'true'
         shell: bash
         env:
           GH_REPO: ${{ github.repository }}
@@ -778,6 +778,7 @@ jobs:
     if: >
       always() &&
       github.event_name == 'pull_request' &&
+      github.base_ref == 'main' &&
       needs.ci-gate.result == 'success'
     permissions:
       contents: read
@@ -864,6 +865,7 @@ jobs:
     if: >
       always() &&
       github.event_name == 'pull_request' &&
+      github.base_ref == 'main' &&
       needs.ci-gate.result == 'success' &&
       needs.pr-image-scan.result == 'success' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
