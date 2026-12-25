@@ -179,7 +179,9 @@ Custom code is isolated in `server/src/modules/signup-invite/`, `server/src/db/s
 - `client/src/router/index.ts`, `client/src/lib/theme-styles.ts`, and `client/public/theme-init.js` add `/join` as a standalone page.
 - `client/src/lib/__tests__/secret-input.spec.ts` lists the page's password fields.
 
-Migration `0195_signup_invites.sql` is additive. The fork's older `main` branch created the same two tables through its separate `cloud-migrations` folder (`0004_signup_invites`). On a database that `main` has migrated, `0195` stops because the tables already exist, so plan that data move before pointing this branch at such a database.
+Migration `0195_signup_invites.sql` is additive. The fork's older `main` branch created the same two tables through its separate `cloud-migrations` folder (`0004_signup_invites`). `server/src/scripts/signup-invites-carryover.ts`, called from `server/src/scripts/migrate.ts`, handles a database that `main` has migrated: it sets those two tables aside, runs the migrations, and copies the rows into the new tables, so the link and pending requests are kept. If the migrations fail, it puts the tables back. Users need no special handling, because both branches share the same `users` table and migrations up to `0184`.
+
+When the cloud code from `main` is merged, call `withSignupInvitesCarryover` in `runUpstreamMigrationsInSchema` too, with `ledgerSchema` set to the app's schema, and drop `0004_signup_invites` from `cloud-migrations`. `server/test/signup-invites-carryover.test.ts` covers the upgrade; it is opt-in with `BOOKORBIT_RUN_MIGRATION_E2E=1` and a disposable PostgreSQL URL.
 
 After synchronization, run the `signup-invites` and `users-admin-lifecycle` end-to-end suites.
 
