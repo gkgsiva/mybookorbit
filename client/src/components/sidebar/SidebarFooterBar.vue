@@ -9,6 +9,8 @@ import SidebarAppLinks from '@/components/sidebar/SidebarAppLinks.vue'
 import { buildSidebarVersionUi } from '@/components/sidebar/versionUi'
 import { useAppInfo } from '@/features/settings/composables/useAppInfo'
 import { useWhatsNew } from '@/features/whats-new/composables/useWhatsNew'
+import OfflineBooksSidebarLink from '@/features/offline-reading/components/OfflineBooksSidebarLink.vue'
+import InstallAppButton from '@/features/pwa/components/InstallAppButton.vue'
 
 defineProps<{ isRail: boolean }>()
 
@@ -29,6 +31,10 @@ function handleNavigate() {
 
 <template>
   <SidebarFooter class="border-t border-sidebar-border px-4 py-1 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:py-2">
+    <div class="flex items-center justify-between gap-2 pt-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:pb-1">
+      <OfflineBooksSidebarLink @navigate="handleNavigate" />
+      <InstallAppButton compact />
+    </div>
     <div
       class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 group-data-[collapsible=icon]:grid-cols-1 group-data-[collapsible=icon]:justify-items-center group-data-[collapsible=icon]:gap-1"
     >

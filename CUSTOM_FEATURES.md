@@ -210,3 +210,7 @@ Approval activates the account through `UserService.updateUser`; rejection delet
 ## Book files in S3
 
 One S3 folder per library and one per book under `siva/data/libraries/`, for running on Heroku. See [docs/HEROKU.md](docs/HEROKU.md) for behaviour and setup, and [UPSTREAM_SYNC.md](UPSTREAM_SYNC.md) for the code and its hooks in upstream files.
+
+## Install button and offline reading
+
+An install button, and books kept on the device for reading without a connection: one book, or a whole series or collection. Client code only, in `client/src/features/offline-reading/` and `client/src/features/pwa/`. See [OFFLINE_READING.md](docs/OFFLINE_READING.md).

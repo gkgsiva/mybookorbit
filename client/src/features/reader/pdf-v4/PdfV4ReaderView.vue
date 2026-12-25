@@ -12,7 +12,7 @@ import { selectionPlugin } from '@embedpdf/vue/selection'
 import { stagePlugin } from '@embedpdf/vue/stage'
 import PdfLoading from './components/PdfLoading.vue'
 import type { PdfReaderSettings } from '@bookorbit/types'
-import { api } from '@/lib/api'
+import { fetchBookFileWithOffline } from '@/features/offline-reading/lib/offline-books'
 import { useReaderProgress } from '../shared/composables/useReaderProgress'
 import { useReadingSession } from '../shared/composables/useReadingSession'
 import { useReaderSettings } from '../shared/composables/useReaderSettings'
@@ -169,11 +169,7 @@ async function loadReader() {
   documentError.value = null
   readerReady.value = false
   try {
-    const [, , response] = await Promise.all([
-      bookSettings.load(),
-      progress.load(),
-      api(`/api/v1/books/files/${props.fileId}/serve`, { signal: abortController.signal }),
-    ])
+    const [, , response] = await Promise.all([bookSettings.load(), progress.load(), fetchBookFileWithOffline(props.fileId, abortController.signal)])
     if (!response.ok) throw new Error(t('reader.pdf.requestFailed', { status: response.status }))
     const buffer = await response.arrayBuffer()
     if (buffer.byteLength === 0) throw new Error(t('reader.pdf.emptyDocument'))

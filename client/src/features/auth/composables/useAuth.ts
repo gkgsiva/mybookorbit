@@ -25,6 +25,7 @@ import { resetSmartScopes } from '@/features/smart-scope/composables/useSmartSco
 import { resetCollections } from '@/features/collection/composables/useCollections'
 import { resetBrowseCounts } from '@/composables/useBrowseCounts'
 import { resetBookRequestSummary } from '@/features/book-requests/composables/useBookRequestSummary'
+import { clearOfflineOwner } from '@/features/offline-reading/lib/offline-owner'
 import { clearReleaseSearchCache } from '@/features/book-requests/composables/useReleasePicker'
 
 const SESSION_REFRESH_INTERVAL_MS = 5 * 60 * 1000
@@ -240,6 +241,7 @@ export function useAuth() {
     try {
       await fetchWithAuthProxyRecovery('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => undefined)
     } finally {
+      clearOfflineOwner()
       clearAuth()
       router.push('/login')
     }

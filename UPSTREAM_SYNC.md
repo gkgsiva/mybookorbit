@@ -209,6 +209,21 @@ The audit fails when a hook is gone, and lists new routes that take a book or fi
 
 The end-to-end test uses a local folder as the bucket. Set `E2E_STORAGE_DRIVER=s3` with `S3_ENDPOINT`, `S3_BUCKET_NAME` and keys to run it against an S3-compatible server instead.
 
+## Install button and offline reading
+
+See [docs/OFFLINE_READING.md](docs/OFFLINE_READING.md). It is client code only: no route, table or setting on the server.
+
+- Own files: `client/src/features/offline-reading/`, `client/src/features/pwa/components/`, `client/src/features/pwa/lib/`.
+- `client/src/main.ts` calls `installOfflineReading()` before the session starts and loads `useInstallPrompt`, which upstream has but does not use.
+- `client/src/lib/reading-progress.ts` passes position reads and saves through `offline-progress.ts`.
+- `useFoliate.ts` and `PdfV4ReaderView.vue` open the kept copy first; `ReaderView.vue` opens a book when the font list cannot be fetched.
+- `auth.guard.ts`, `App.vue` and `ServerReconnectScreen.vue` let the offline pages open while the server is out of reach; `useAuth.ts` forgets the offline user on sign-out.
+- `/offline` is in `router/index.ts` and in the standalone prefixes of `theme-styles.ts` and `theme-init.js`.
+- Buttons are in `DetailsTab.vue`, `SeriesDetailView.vue`, `CollectionView.vue` and `SidebarFooterBar.vue`.
+- `client/vite.config.ts` precaches the EPUB reader and caches the PDF engine.
+
+These calls are also in `SEAMS` in `scripts/cloud/audit-fs-coupling.mjs`.
+
 ## Switch-over from main
 
 `server/src/scripts/switch-over.ts` empties the library of a database that `main` has used and keeps the accounts and settings. Every new table, including those from upstream, needs a keep or wipe decision in `switch-over-tables.ts`; its unit test fails otherwise. See [SWITCH_OVER.md](docs/SWITCH_OVER.md). Remove the scripts once the live app has switched.

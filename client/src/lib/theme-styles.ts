@@ -115,6 +115,8 @@ export const STANDALONE_ROUTE_PREFIXES = [
   '/oauth2-callback',
   '/magic',
   '/join',
+  // Fork: the offline books page sits outside the app shell so it opens without the server.
+  '/offline',
 ] as const
 
 export function isAppShellPath(path: string): boolean {

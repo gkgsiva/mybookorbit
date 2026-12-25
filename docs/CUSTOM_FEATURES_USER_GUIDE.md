@@ -125,6 +125,16 @@ When BookOrbit runs with S3 storage, creating a library asks for no folder. Each
 
 See [HEROKU.md](HEROKU.md) for the folder layout and setup.
 
+## Install the app and read offline
+
+Use the install icon at the bottom of the sidebar to open BookOrbit from its own icon. On iPhone and iPad it shows the Add to Home Screen steps instead.
+
+- On a book's page, press the cloud button next to Download to keep the book on this device.
+- On a series or collection page, press **Keep offline** to keep every book in it. Books without a file are counted and skipped.
+- Open **Offline books** (at the bottom of the sidebar) to read or remove kept books, also without a connection.
+
+See [OFFLINE_READING.md](OFFLINE_READING.md) for formats and limits.
+
 ## Troubleshooting
 
 - **A collection is not listed:** Check that the selected library is the intended one and that you have access to it. Collections are library-scoped.
