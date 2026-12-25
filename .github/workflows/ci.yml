@@ -7,7 +7,7 @@ on:
   schedule:
     - cron: "17 4 * * *"
   pull_request:
-    branches: [main]
+    branches: [main, main-new]
   push:
     branches: [main]
 
@@ -778,6 +778,7 @@ jobs:
     if: >
       always() &&
       github.event_name == 'pull_request' &&
+      github.base_ref == 'main' &&
       needs.ci-gate.result == 'success'
     permissions:
       contents: read
@@ -864,6 +865,7 @@ jobs:
     if: >
       always() &&
       github.event_name == 'pull_request' &&
+      github.base_ref == 'main' &&
       needs.ci-gate.result == 'success' &&
       needs.pr-image-scan.result == 'success' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
