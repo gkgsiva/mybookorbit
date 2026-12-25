@@ -13589,6 +13589,46 @@
       "resultFailed": "{count, plural, =0 {Failed: 0} one {Failed: one} other {Failed: #}}",
       "resultReview": "{count, plural, =0 {Requiring review: 0} one {Requiring review: one} other {Requiring review: #}}",
       "previewFailed": "Failed to load discovery preview"
+    },
+    "sourceBooks": {
+      "title": "Choose books: {name}",
+      "authorHint": "Any author. They do not need to have a book in this library yet.",
+      "seriesHint": "Any series. It does not need to have a book in this library yet.",
+      "showBooks": "Show books",
+      "searching": "Looking for books in your library and online...",
+      "empty": "No books found. You can search for a title below.",
+      "libraryFailed": "Could not load the books in your library.",
+      "matchFailed": "Could not check the books found online against your library.",
+      "loadMore": "Show more library books",
+      "showUnnamed": "{count, plural, one {Show # result that does not name the series} other {Show # results that do not name the series}}",
+      "hideUnnamed": "Hide results that do not name the series",
+      "otherNames": "Did you mean:",
+      "missingLabel": "Search for a missing title",
+      "selectAll": "Select all shown",
+      "clearAll": "Clear all shown",
+      "filter": {
+        "all": "All",
+        "inLibrary": "In library",
+        "notInLibrary": "Not in library"
+      },
+      "status": {
+        "withFiles": "In library, has files",
+        "withoutFiles": "In library, no files",
+        "similar": "May be in library",
+        "notInLibrary": "Not in library"
+      },
+      "matchLabel": "How to add {title}",
+      "useWithFiles": "Use library book: {name}, has files",
+      "useWithoutFiles": "Use library book: {name}, no files",
+      "addAsNew": "Add as a new book, details only",
+      "selection": "{library} from the library, {created} to add with details only",
+      "next": "Next",
+      "nextWithout": "Continue without books",
+      "chosenCount": "{count, plural, =0 {No books chosen} one {# book chosen} other {# books chosen}}",
+      "adding": "Adding books: {done} of {total}",
+      "progress": "Books added",
+      "addFailed": "{count, plural, one {# book could not be added} other {# books could not be added}}",
+      "openCollection": "Open collection"
     }
   },
   "components": {

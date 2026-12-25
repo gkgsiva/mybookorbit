@@ -27,8 +27,14 @@ To remove books from a collection, open it, select the books, and use the collec
 
 1. From the selected library's **Collections in this library** panel, choose **Create collection**.
 2. Select **Author collection** or **Series collection** as the **Collection type**.
-3. Search for the existing author or series in that library and select the intended result.
-4. The selected source name is suggested as the collection name. Edit it if desired, then choose **Create**.
+3. Type the author or series and choose **Show books**. It does not need to have a book in the library yet. If it does, you can pick it from the list under the field.
+4. The next window lists the library's books by that author or in that series, together with the books the metadata providers know. Each one says **In library, has files**, **In library, no files**, or **Not in library**. Filter the list with **All**, **In library**, and **Not in library**.
+5. Tick the books you want and choose **Next**. If a book is missing, search for its title at the bottom of the window.
+6. The name and an icon are filled in. Change them if desired, then choose **Create**.
+
+A chosen book that is in the library is added to the collection as it is. A chosen book that is not in the library is created with metadata only and then added. **May be in library** means that the library has a similar book: choose that book or **Add as a new book, details only** under the title. If some books cannot be added, the window names them and offers **Retry**.
+
+In a series collection, providers sometimes return books without saying which series they are in. They are left out of the list until you choose to show them.
 
 New collections do not follow sources or automatically add books. Both settings remain off until an owner changes them.
 
@@ -88,19 +94,19 @@ The library's **Collections in this library** panel shows pending or failed disc
 
 1. Create a library named **Fantasy**, completing the required folder setup even if the folder is initially empty.
 2. Open **Fantasy** and choose **Create collection**.
-3. Select **Series collection**, search for **The Stormlight Archive**, and choose the correct series result. The series must already exist in the library, for example on a previously added book.
+3. Select **Series collection**, search for **The Stormlight Archive**, and choose **Show books**. Tick the volumes you want, choose **Next**, then **Create**.
 4. Keep following and automatic addition disabled unless you explicitly want them.
-5. Open the collection, choose **Add books**, and select wanted volumes already in the library. To add a volume that is not in the library yet, choose **Find new books**.
+5. To add more volumes later, open the collection and choose **Add books** for volumes already in the library, or **Find new books** for others.
 6. Use **With Files** or **Without Files** to browse the collection by attachment status. Attach files later from each book's **Files** tab.
 
 The collection does not invent missing volumes.
 
 ### 2. Brandon Sanderson author collection with metadata-only books
 
-1. Ensure **Brandon Sanderson** already exists in **Fantasy**, for example on a previously added book. Choose **Create collection**, select **Author collection**, search for the author, and select the match.
-2. Create the collection without enabling following or automatic addition.
-3. Open it and choose **Add books**. Search and select books already in the library.
-4. Confirm the selection. Books without a file appear as normal entries labeled **No File Attached**. Use **Find new books** to add books that are not in the library yet.
+1. In **Fantasy**, choose **Create collection**, select **Author collection**, type **Brandon Sanderson**, and choose **Show books**.
+2. Tick the books you want, choose **Next**, then **Create**.
+3. Leave following and automatic addition off.
+4. Open the collection. Books without a file appear as normal entries labeled **No File Attached**. Use **Find new books** to add books that are not in the library yet.
 5. To add an EPUB to one of these existing records later, open its details, go to **Files**, and choose **Add File**.
 
 ### 3. Follow a series and discover new volumes
@@ -150,7 +156,7 @@ See [OFFLINE_READING.md](OFFLINE_READING.md) for formats and limits.
 
 - Milestone 8 accessibility checks covered automated axe scans of audited production-build states, keyboard navigation, dialog focus behavior, cover badges and hover labels, and selected-cover indicators against representative white and black cover artwork in both themes. Manual screen-reader testing was not available in the test environment; before release, verify collection navigation, discovery review and match selection, Create Separate Book, file attachment, following controls, and error announcements with VoiceOver, NVDA, or Orca. These checks are targeted verification, not accessibility certification.
 - Author and series results depend on the metadata providers and are not guaranteed complete.
-- Creating an author or series collection requires an author or series already present in the selected library. The **Manage Collections** author and series searches also use library records.
+- The **Manage Collections** author and series searches use library records only.
 - Opening **Manage Collections** from library selection requires an existing selectable book. In an empty library, use **Find new books**.
 - Deleting a library keeps its collections. They are empty, stop following, and need a new library before books can be added.
 - Follow checks are bounded and periodic; they do not download book files.

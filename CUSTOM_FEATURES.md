@@ -48,7 +48,9 @@ The collection controller extends existing collection routes with:
 - `PATCH /api/v1/collections/:id/library-assignment`
 - `GET /api/v1/collections/:id/source-books`
 
-Collection create DTOs accept `libraryId`, `type`, `authorId`, and `seriesId`. Write operations require editor or owner access to the collection library. New memberships must belong to the collection library.
+Collection create DTOs accept `libraryId`, `type`, `authorId`, `seriesId`, and `sourceName`. `sourceName` names an author or series instead of its id; one that does not exist yet is created in the same transaction as the collection.
+
+`POST /api/v1/collections/match-books` takes up to 50 metadata items and returns the library books each one may be. The creation dialog uses it to say which books are in the library before anything is added. Items sent with `separateBook` are created next to similar titles, because the reader has seen those; a confirmed match (same provider record or ISBN) is still reused. Write operations require editor or owner access to the collection library. New memberships must belong to the collection library.
 
 Public collection read sharing is preserved. Assigned public collections remain subject to the viewer's library access.
 
