@@ -25,6 +25,11 @@ export interface ListPage {
   nextToken: string | null;
 }
 
+export interface FolderPage extends ListPage {
+  /** Folder names, without the prefix and the closing slash. */
+  folders: string[];
+}
+
 /**
  * Object storage behind BookOrbit's cloud mode. Keys are full keys: the configured prefix is
  * applied by the callers that build them (object-keys.ts), never here.
@@ -37,6 +42,8 @@ export interface StorageProvider {
   downloadToFile(key: string, destinationPath: string): Promise<StoredObject>;
   delete(keys: string[]): Promise<void>;
   list(prefix: string, continuationToken?: string | null, maxKeys?: number): Promise<ListPage>;
+  /** What sits directly under a prefix ending in "/" (or "" for the bucket root). */
+  listFolder(prefix: string, continuationToken?: string | null): Promise<FolderPage>;
   /** Makes an empty folder show up in the store. `key` ends in "/"; `delete` takes the same key. */
   createFolder(key: string): Promise<void>;
   copy(fromKey: string, toKey: string, contentType: string): Promise<StoredObject>;

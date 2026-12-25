@@ -209,6 +209,15 @@ The audit fails when a hook is gone, and lists new routes that take a book or fi
 
 The end-to-end test uses a local folder as the bucket. Set `E2E_STORAGE_DRIVER=s3` with `S3_ENDPOINT`, `S3_BUCKET_NAME` and keys to run it against an S3-compatible server instead.
 
+## Files for books from the bucket, IRC and scurry
+
+See [docs/GET_BOOK_FILES.md](docs/GET_BOOK_FILES.md). No tables and no stored settings.
+
+- Own files: `server/src/modules/book-sources/`, `server/src/modules/irc-download/`, `server/src/modules/cloud-storage/bucket-files.service.ts`, `client/src/features/book-sources/`.
+- Every file is added through `UploadService.addFileToBook`, like a file from the browser.
+- Used in `app.module.ts`, `FilesTab.vue`, `LibrarySummaryPanel.vue` and `router/index.ts`; the calls are in `SEAMS`.
+- Test: `cd server && npx vitest run -c vitest.config.e2e.ts test/book-sources.e2e-spec.ts` (it has its own IRC server; `E2E_STORAGE_DRIVER=s3` works as above).
+
 ## Install button and offline reading
 
 See [docs/OFFLINE_READING.md](docs/OFFLINE_READING.md). It is client code only: no route, table or setting on the server.

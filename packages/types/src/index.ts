@@ -131,3 +131,5 @@ export * from "./story-guide-fixes";
 export * from "./setup-overview";
 export * from "./same-name";
 export * from "./signup-invite";
+export * from "./book-sources";
+export * from "./irc-download";
