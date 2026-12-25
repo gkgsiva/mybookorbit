@@ -1,0 +1,45 @@
+# Temporary: the trial of the S3 storage on the real bucket. Removed once the trial is done.
+name: S3 storage trial
+
+on:
+  push:
+    branches: [claude/project-thread-xjjuvx]
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Which storage secrets exist
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: List the names that are set, never the values
+        env:
+          HAS_AWS_ACCESS_KEY_ID: ${{ (secrets.AWS_ACCESS_KEY_ID != '' && 'secret') || (vars.AWS_ACCESS_KEY_ID != '' && 'variable') || 'no' }}
+          HAS_AWS_SECRET_ACCESS_KEY: ${{ (secrets.AWS_SECRET_ACCESS_KEY != '' && 'secret') || (vars.AWS_SECRET_ACCESS_KEY != '' && 'variable') || 'no' }}
+          HAS_AWS_REGION: ${{ (secrets.AWS_REGION != '' && 'secret') || (vars.AWS_REGION != '' && 'variable') || 'no' }}
+          HAS_AWS_DEFAULT_REGION: ${{ (secrets.AWS_DEFAULT_REGION != '' && 'secret') || (vars.AWS_DEFAULT_REGION != '' && 'variable') || 'no' }}
+          HAS_S3_ACCESS_KEY_ID: ${{ (secrets.S3_ACCESS_KEY_ID != '' && 'secret') || (vars.S3_ACCESS_KEY_ID != '' && 'variable') || 'no' }}
+          HAS_S3_ACCESS_KEY: ${{ (secrets.S3_ACCESS_KEY != '' && 'secret') || (vars.S3_ACCESS_KEY != '' && 'variable') || 'no' }}
+          HAS_S3_SECRET_ACCESS_KEY: ${{ (secrets.S3_SECRET_ACCESS_KEY != '' && 'secret') || (vars.S3_SECRET_ACCESS_KEY != '' && 'variable') || 'no' }}
+          HAS_S3_SECRET_KEY: ${{ (secrets.S3_SECRET_KEY != '' && 'secret') || (vars.S3_SECRET_KEY != '' && 'variable') || 'no' }}
+          HAS_S3_REGION: ${{ (secrets.S3_REGION != '' && 'secret') || (vars.S3_REGION != '' && 'variable') || 'no' }}
+          HAS_S3_BUCKET: ${{ (secrets.S3_BUCKET != '' && 'secret') || (vars.S3_BUCKET != '' && 'variable') || 'no' }}
+          HAS_S3_BUCKET_NAME: ${{ (secrets.S3_BUCKET_NAME != '' && 'secret') || (vars.S3_BUCKET_NAME != '' && 'variable') || 'no' }}
+          HAS_AWS_S3_BUCKET: ${{ (secrets.AWS_S3_BUCKET != '' && 'secret') || (vars.AWS_S3_BUCKET != '' && 'variable') || 'no' }}
+          HAS_AWS_BUCKET: ${{ (secrets.AWS_BUCKET != '' && 'secret') || (vars.AWS_BUCKET != '' && 'variable') || 'no' }}
+          HAS_AWS_BUCKET_NAME: ${{ (secrets.AWS_BUCKET_NAME != '' && 'secret') || (vars.AWS_BUCKET_NAME != '' && 'variable') || 'no' }}
+          HAS_S3_ENDPOINT: ${{ (secrets.S3_ENDPOINT != '' && 'secret') || (vars.S3_ENDPOINT != '' && 'variable') || 'no' }}
+          HAS_S3_ENDPOINT_URL: ${{ (secrets.S3_ENDPOINT_URL != '' && 'secret') || (vars.S3_ENDPOINT_URL != '' && 'variable') || 'no' }}
+          HAS_BUCKETEER_AWS_ACCESS_KEY_ID: ${{ (secrets.BUCKETEER_AWS_ACCESS_KEY_ID != '' && 'secret') || (vars.BUCKETEER_AWS_ACCESS_KEY_ID != '' && 'variable') || 'no' }}
+          HAS_BUCKETEER_AWS_SECRET_ACCESS_KEY: ${{ (secrets.BUCKETEER_AWS_SECRET_ACCESS_KEY != '' && 'secret') || (vars.BUCKETEER_AWS_SECRET_ACCESS_KEY != '' && 'variable') || 'no' }}
+          HAS_BUCKETEER_BUCKET_NAME: ${{ (secrets.BUCKETEER_BUCKET_NAME != '' && 'secret') || (vars.BUCKETEER_BUCKET_NAME != '' && 'variable') || 'no' }}
+          HAS_BUCKETEER_AWS_REGION: ${{ (secrets.BUCKETEER_AWS_REGION != '' && 'secret') || (vars.BUCKETEER_AWS_REGION != '' && 'variable') || 'no' }}
+          HAS_TRIAL_S3_KEY_ID: ${{ (secrets.TRIAL_S3_KEY_ID != '' && 'secret') || (vars.TRIAL_S3_KEY_ID != '' && 'variable') || 'no' }}
+          HAS_TRIAL_S3_SECRET: ${{ (secrets.TRIAL_S3_SECRET != '' && 'secret') || (vars.TRIAL_S3_SECRET != '' && 'variable') || 'no' }}
+          HAS_TRIAL_S3_BUCKET: ${{ (secrets.TRIAL_S3_BUCKET != '' && 'secret') || (vars.TRIAL_S3_BUCKET != '' && 'variable') || 'no' }}
+          HAS_TRIAL_S3_REGION: ${{ (secrets.TRIAL_S3_REGION != '' && 'secret') || (vars.TRIAL_S3_REGION != '' && 'variable') || 'no' }}
+          HAS_HEROKU_API_KEY: ${{ (secrets.HEROKU_API_KEY != '' && 'secret') || (vars.HEROKU_API_KEY != '' && 'variable') || 'no' }}
+          HAS_HEROKU_APP_NAME: ${{ (secrets.HEROKU_APP_NAME != '' && 'secret') || (vars.HEROKU_APP_NAME != '' && 'variable') || 'no' }}
+        run: echo "::notice title=Storage secrets::$(env | grep '^HAS_' | grep -v '=no$' | sort | tr '\n' ' ')"
