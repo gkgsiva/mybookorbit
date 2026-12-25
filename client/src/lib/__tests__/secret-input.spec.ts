@@ -25,6 +25,7 @@ const BOOKORBIT_CREDENTIAL_FILES = [
   'features/auth/ResetPasswordPage.vue',
   'features/auth/SetupPage.vue',
   'features/settings/AccountSettings.vue',
+  'features/signup-invites/views/JoinWithInvitePage.vue',
 ]
 
 /** Matches a literal `type="password"` and a binding whose branch yields 'password'. */

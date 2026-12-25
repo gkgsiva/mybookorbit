@@ -43,6 +43,7 @@ import { MagicLinkRepository } from './magic-link.repository';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { OidcProviderService } from '../app-settings/oidc-provider.service';
 import { AuthenticationPolicyService } from '../../common/services/authentication-policy.service';
+import type { RegisterOptions } from '../signup-invite/register-options';
 
 function parseDurationMs(duration: string): number {
   const match = duration.match(/^(\d+)([smhd])$/);
@@ -100,16 +101,16 @@ export class AuthService {
     return (await this.appSettings.getValue(APP_SETTING_KEYS.ALLOW_REGISTRATION)) === 'true';
   }
 
-  async register(dto: RegisterDto) {
+  async register(dto: RegisterDto, options: RegisterOptions = {}) {
     this.authenticationPolicy.assertPasswordLoginEnabled();
-    if (!(await this.isRegistrationOpen())) {
+    if (!options.invited && !(await this.isRegistrationOpen())) {
       throw new ForbiddenException('Registration is not open');
     }
 
     const defaultLibraryIds = await this.appSettings.getDefaultLibraryAccessLibraryIds();
     const passwordHash = await hash(dto.password, 12);
     try {
-      return await this.registerInTransaction(dto, passwordHash, defaultLibraryIds);
+      return await this.registerInTransaction(dto, passwordHash, defaultLibraryIds, options);
     } catch (error) {
       // Two concurrent signups for the same identifier pass the pre-checks and collide on the
       // lower(username)/lower(email) unique indexes; report the loser as a conflict, not a 500.
@@ -118,7 +119,7 @@ export class AuthService {
     }
   }
 
-  private registerInTransaction(dto: RegisterDto, passwordHash: string, defaultLibraryIds: number[]) {
+  private registerInTransaction(dto: RegisterDto, passwordHash: string, defaultLibraryIds: number[], options: RegisterOptions) {
     return this.db.transaction(async (tx) => {
       const existingUsername = await tx.query.users.findFirst({
         where: eq(sql`lower(${schema.users.username})`, dto.username.toLowerCase()),
@@ -140,8 +141,10 @@ export class AuthService {
           email: dto.email,
           passwordHash,
           isDefaultPassword: false,
+          ...(options.pending ? { active: false } : {}),
         })
         .returning({ id: schema.users.id, username: schema.users.username, name: schema.users.name });
+      await options.afterCreate?.(tx, user.id);
 
       if (defaultLibraryIds.length > 0) {
         await tx

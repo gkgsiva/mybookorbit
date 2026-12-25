@@ -169,6 +169,26 @@ For the incremental Milestone 8 UI, also review changes to `LibraryStats`, colle
 
 The attachment dialog now uses Reka dialog primitives and labels its file controls; review upstream changes to `AddBookFileModal.vue` and its Files tab integration for focus restoration, upload progress, and dismissal behavior. Following review buttons have larger touch targets. The light-theme cover action uses a higher-contrast background, the metadata-only badge shares the top-right badge stack with the series badge, and the selected-cover marker and outline use a dark-theme contrasting tint. Recheck these interactions and cover contrast after syncing upstream. Production-build axe, keyboard/dialog behavior, and representative light/dark contrast were checked for Milestone 8; manual screen-reader testing was unavailable and remains a release follow-up.
 
+## Invite link with signup approval
+
+Custom code is isolated in `server/src/modules/signup-invite/`, `server/src/db/schema/signup-invites.ts`, `client/src/features/signup-invites/`, and `packages/types/src/signup-invite.ts`. Modified upstream integration points:
+
+- `server/src/modules/auth/auth.service.ts`: `register(dto, options)` can skip the open-registration check, create the account inactive, and run `afterCreate` inside the same transaction.
+- `server/src/app.module.ts` and `server/src/db/schema/index.ts` register the module and the schema.
+- `client/src/features/admin/UsersPage.vue` renders `SignupInvitesPanel`.
+- `client/src/router/index.ts`, `client/src/lib/theme-styles.ts`, and `client/public/theme-init.js` add `/join` as a standalone page.
+- `client/src/lib/__tests__/secret-input.spec.ts` lists the page's password fields.
+
+Migration `0195_signup_invites.sql` is additive. The fork's older `main` branch created the same two tables through its separate `cloud-migrations` folder (`0004_signup_invites`). `server/src/scripts/signup-invites-carryover.ts`, called from `server/src/scripts/migrate.ts`, handles a database that `main` has migrated: it sets those two tables aside, runs the migrations, and copies the rows into the new tables, so the link and pending requests are kept. If the migrations fail, it puts the tables back. Users need no special handling, because both branches share the same `users` table and migrations up to `0184`.
+
+When the cloud code from `main` is merged, call `withSignupInvitesCarryover` in `runUpstreamMigrationsInSchema` too, with `ledgerSchema` set to the app's schema, and drop `0004_signup_invites` from `cloud-migrations`. `server/test/signup-invites-carryover.test.ts` covers the upgrade; it is opt-in with `BOOKORBIT_RUN_MIGRATION_E2E=1` and a disposable PostgreSQL URL.
+
+After synchronization, run the `signup-invites` and `users-admin-lifecycle` end-to-end suites.
+
+## Switch-over from main
+
+`server/src/scripts/switch-over.ts` empties the library of a database that `main` has used and keeps the accounts and settings. Every new table, including those from upstream, needs a keep or wipe decision in `switch-over-tables.ts`; its unit test fails otherwise. See [SWITCH_OVER.md](docs/SWITCH_OVER.md). Remove the scripts once the live app has switched.
+
 ## Recovery
 
 Stop deployment if migration replay or compatibility tests fail.

@@ -111,6 +111,10 @@ The collection does not invent missing volumes.
 4. Choose **Add** for intended candidates, use **Dismiss** for irrelevant ones, and choose **Retry** for failed entries. If a candidate may match an existing library book, resolve that choice before adding.
 5. The collection and library review counts refresh after changes. Future checks are periodic while following remains enabled.
 
+## Invite people
+
+Open **Users** in the admin settings and use the **Invite link** card to create one link that you can share. People who sign up through it cannot sign in until you choose **Approve** under **Pending requests**. Then open the person in the user list to set permissions and library access. See [INVITES.md](INVITES.md) for the steps.
+
 ## Troubleshooting
 
 - **A collection is not listed:** Check that the selected library is the intended one and that you have access to it. Collections are library-scoped.

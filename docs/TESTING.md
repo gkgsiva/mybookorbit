@@ -141,6 +141,7 @@ check that your env vars match the values in `server/.env.example`.
 | `opds-auth-catalog`               | full  | dedicated-db | 45 min  | OPDS feed authentication and catalog structure                                                                        |
 | `email-lifecycle`                 | full  | dedicated-db | 45 min  | Email provider, template, and send lifecycle                                                                          |
 | `reader-state-isolation`          | full  | dedicated-db | 45 min  | Reading progress, bookmarks, and annotations isolated per user                                                        |
+| `signup-invites`                  | full  | dedicated-db | 30 min  | Invite link signup, admin approval, and rejection                                                                     |
 | `users-admin-lifecycle`           | full  | dedicated-db | 50 min  | User create/update/delete admin lifecycle                                                                             |
 
 JUnit XML output for each suite is written to `test-results/server/<suite-id>-e2e-junit.xml`.

@@ -9,6 +9,7 @@ import { createPostgresClientConfig } from '../db/postgres-connection-config';
 import { dropUnreleasedMigrationRows, reconcileMigrationLedgerTimestamps } from './migration-ledger-compatibility';
 import { installPostgresExtensions } from './postgres-extensions';
 import { prepareLegacySeriesIndexColumns } from './series-index-migration-compatibility';
+import { withSignupInvitesCarryover } from './signup-invites-carryover';
 
 function resolveMigrationsFolder(): string {
   const candidates = [
@@ -47,7 +48,7 @@ async function runMigrations() {
     await reconcileMigrationLedgerTimestamps(pool, migrationFiles);
     await prepareLegacySeriesIndexColumns(pool);
 
-    await migrate(drizzle(pool), { migrationsFolder });
+    await withSignupInvitesCarryover(pool, migrationFiles, () => migrate(drizzle(pool), { migrationsFolder }));
 
     console.log(`Migrations applied successfully from ${migrationsFolder}`);
   } finally {

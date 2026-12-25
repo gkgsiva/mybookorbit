@@ -130,3 +130,4 @@ export * from "./story-guide";
 export * from "./story-guide-fixes";
 export * from "./setup-overview";
 export * from "./same-name";
+export * from "./signup-invite";
