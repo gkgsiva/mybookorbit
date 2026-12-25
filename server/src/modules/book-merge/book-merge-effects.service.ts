@@ -6,6 +6,7 @@ import { dirname, join } from 'path';
 
 import type { ReadStatus } from '@bookorbit/types';
 
+import { cloudHooks } from '../../common/cloud-hooks';
 import { FileLockService, bookOperationLockKey } from '../../common/services/file-lock.service';
 import { SelfWriteRegistry } from '../../common/services/self-write-registry.service';
 import { computeContentHash, isInsideRoot, removeEmptyDirs } from '../../common/utils/file-move.utils';
@@ -160,6 +161,7 @@ export class BookMergeEffectsService {
           using _paths = await this.paths.beginFileWrites([path], [plan.libraryId]);
           const survivorPath = await this.repository.findFilePath(pair.survivorFileId, plan.targetBookId);
           // The pair was proved identical at preview time, and the merge's own locks are gone since.
+          await cloudHooks.ensureBookLocal(plan.targetBookId);
           const changed = survivorPath ? await this.copyChanged(path, survivorPath) : 'survivor_missing';
           if (changed) {
             this.logger.warn(
@@ -180,6 +182,7 @@ export class BookMergeEffectsService {
           } finally {
             this.selfWrites.end(suppressed);
           }
+          cloudHooks.bookFilesRemoved();
           retired += 1;
         });
       }

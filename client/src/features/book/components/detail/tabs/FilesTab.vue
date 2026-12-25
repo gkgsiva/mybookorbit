@@ -14,6 +14,7 @@ import { useLibraryPermissions } from '@/features/library/composables/useLibrary
 import { useAuth } from '@/features/auth/composables/useAuth'
 import { useBookFileTree, type SortKey, type TreeFile } from '@/features/book/composables/useBookFileTree'
 import { findFileWriteTarget } from '@/features/book/lib/file-write-targets'
+import BookCloudFolder from '../files/BookCloudFolder.vue'
 import FilesHeroBar from '../files/FilesHeroBar.vue'
 import FileListCard from '../files/FileListCard.vue'
 import FileDetailCard from '../files/FileDetailCard.vue'
@@ -408,6 +409,8 @@ async function confirmDelete() {
       @generate-read-aloud="openReadAloudDialog"
       @retry-read-aloud="retryReadAloudCheck"
     />
+
+    <BookCloudFolder :book-id="book.id" />
 
     <ReadAloudJobCard
       v-if="readAloudCardJob"

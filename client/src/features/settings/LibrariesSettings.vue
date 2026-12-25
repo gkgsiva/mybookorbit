@@ -13,6 +13,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
 import { apiError, jsonBody } from '@/lib/api-json'
 import { usePermissions } from '@/features/auth/composables/usePermissions'
+import { useAppInfo } from '@/features/settings/composables/useAppInfo'
 import LibraryCreatorModal from '@/features/library/components/LibraryCreatorModal.vue'
 import type { LibraryCreatorSectionId } from '@/features/library/composables/useLibraryCreator'
 import { useLibraries } from '@/features/library/composables/useLibraries'
@@ -60,6 +61,8 @@ const savingAutomation = ref<Set<number>>(new Set())
 const justFinished = ref<Set<number>>(new Set())
 const deletingLibrary = ref<LibraryType | null>(null)
 const deleteConfirmName = ref('')
+const deleteCloudFiles = ref(false)
+const { cloudStorage, ensureAppInfo } = useAppInfo()
 const deleting = ref(false)
 const fileSyncingMap = ref<Record<number, boolean>>({})
 const confirmSyncLibrary = ref<LibraryType | null>(null)
@@ -404,6 +407,8 @@ function removeFromEditor(lib: LibraryType) {
 function openDelete(lib: LibraryType) {
   deletingLibrary.value = lib
   deleteConfirmName.value = ''
+  deleteCloudFiles.value = false
+  void ensureAppInfo()
 }
 
 function cancelLibraryDelete() {
@@ -415,7 +420,7 @@ async function confirmDelete() {
   if (!lib) return
   deleting.value = true
   try {
-    const res = await api(`/api/v1/libraries/${lib.id}`, { method: 'DELETE' })
+    const res = await api(`/api/v1/libraries/${lib.id}${deleteCloudFiles.value ? '?deleteFiles=true' : ''}`, { method: 'DELETE' })
     if (res.ok) {
       toast.success(t('settings.admin.libraries.libraryDeleted', { name: lib.name }))
       deletingLibrary.value = null
@@ -578,6 +583,15 @@ async function confirmDelete() {
       <label class="mt-4 block">
         <span class="text-sm text-foreground">{{ t('settings.admin.libraries.deleteConfirmTypeName') }}</span>
         <input v-model="deleteConfirmName" type="text" class="input-field mt-2 w-full" :placeholder="deletingLibrary.name" />
+      </label>
+      <label v-if="cloudStorage" class="mt-4 flex cursor-pointer items-start gap-2.5" data-test="delete-cloud-files">
+        <input v-model="deleteCloudFiles" type="checkbox" class="mt-0.5 size-4 shrink-0 accent-primary" />
+        <span class="min-w-0">
+          <span class="block text-sm text-foreground">{{ t('settings.admin.libraries.deleteCloudFiles') }}</span>
+          <span class="mt-0.5 block text-xs text-muted-foreground">{{
+            deleteCloudFiles ? t('settings.admin.libraries.deleteCloudFilesOn') : t('settings.admin.libraries.deleteCloudFilesOff')
+          }}</span>
+        </span>
       </label>
     </ConfirmDialog>
 

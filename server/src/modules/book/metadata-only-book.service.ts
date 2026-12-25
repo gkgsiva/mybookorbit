@@ -9,6 +9,7 @@ import type { LibraryScopeSubject } from '../../common/library-scope/library-sco
 import type { ContentFilterRules } from '@bookorbit/types';
 import { authors, bookAuthors, bookMetadata, bookProviderIds, bookSeries, bookSeriesMemberships } from '../../db/schema';
 import { refreshSortTitlesForBooks } from '../../db/book-sort-title';
+import { cloudHooks } from '../../common/cloud-hooks';
 import { readBoundedBytes } from '../../common/utils/bounded-response';
 import { normalizeMetadataTextKey } from '../../common/utils/metadata-text-normalize.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
@@ -111,6 +112,7 @@ export class MetadataOnlyBookService {
   }
 
   async finishCreate(dto: CreateMetadataOnlyBookDto, result: MetadataOnlyCreateSummary): Promise<void> {
+    if (result.outcome === 'added') await cloudHooks.bookCreated(result.bookId);
     if (result.outcome === 'added' && dto.coverUrl) await this.downloadCover(result.bookId, dto.coverUrl);
   }
 

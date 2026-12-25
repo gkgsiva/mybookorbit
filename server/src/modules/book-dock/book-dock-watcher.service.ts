@@ -5,6 +5,7 @@ import { Dirent } from 'fs';
 import { mkdir, readdir, realpath, stat, unlink } from 'fs/promises';
 import { dirname, join, resolve, sep } from 'path';
 
+import { cloudHooks } from '../../common/cloud-hooks';
 import { waitForStability } from '../../common/utils/fs-stability.utils';
 import { normalizeWatchEvent, waitForWatcherReady, type WatchEventType as EventType } from '../../common/utils/fs-watch.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
@@ -67,6 +68,7 @@ export class BookDockWatcherService implements OnApplicationBootstrap, OnModuleD
   }
 
   async onApplicationBootstrap(): Promise<void> {
+    if (cloudHooks.enabled()) return;
     this.closed = false;
     await this.startWatcher();
     this.rescan().catch((err) => this.logger.warn(`Initial Book Dock rescan failed: ${(err as Error).message}`));

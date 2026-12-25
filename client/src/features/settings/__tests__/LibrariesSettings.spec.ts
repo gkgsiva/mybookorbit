@@ -145,6 +145,7 @@ function makeRouter() {
   })
 }
 
+import { useAppInfo } from '../composables/useAppInfo'
 import LibrariesSettings from '../LibrariesSettings.vue'
 import LibraryAutomationList from '../libraries/components/LibraryAutomationList.vue'
 import LibraryDetailPanel from '../libraries/components/LibraryDetailPanel.vue'
@@ -194,6 +195,8 @@ describe('LibrariesSettings ledger', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    useAppInfo().loaded.value = true
+    useAppInfo().cloudStorage.value = null
     librariesRef.value = []
     progressRef.value = new Map()
     overviewRef.value = []
@@ -885,6 +888,31 @@ describe('LibrariesSettings ledger', () => {
 
       wrapper.unmount()
       headerTarget.remove()
+    })
+
+    it.each([
+      { ticked: false, url: '/api/v1/libraries/5' },
+      { ticked: true, url: '/api/v1/libraries/5?deleteFiles=true' },
+    ])('keeps the stored files unless the box is ticked (ticked: $ticked)', async ({ ticked, url }) => {
+      useAppInfo().cloudStorage.value = { librariesFolder: 'siva/data/libraries/' }
+      librariesRef.value = [makeLibrary({ id: 5, name: 'Novels' })]
+      const wrapper = await mountLoaded({ realTeleport: true })
+      wrapper.findComponent(LibraryRowActions).vm.$emit('remove', librariesRef.value[0]!)
+      await flushPromises()
+
+      const dialog = document.querySelector('[role="dialog"]')!
+      const name = dialog.querySelector<HTMLInputElement>('input[type="text"]')!
+      name.value = 'Novels'
+      name.dispatchEvent(new Event('input'))
+      const box = dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+      expect(box.checked).toBe(false)
+      if (ticked) box.click()
+      await flushPromises()
+      ;[...dialog.querySelectorAll('button')].find((button) => button.textContent?.includes('Delete Library'))!.click()
+      await flushPromises()
+
+      const deletes = apiMock.mock.calls.filter((call) => (call[1] as RequestInit | undefined)?.method === 'DELETE')
+      expect(deletes.map((call) => call[0])).toEqual([url])
     })
 
     it('says the library is busy when a scan, move, rename or merge holds it, and keeps the dialog open', async () => {

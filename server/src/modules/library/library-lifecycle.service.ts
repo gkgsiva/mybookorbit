@@ -5,6 +5,13 @@ import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 /** Runs once the change it was prepared for has been made. */
 export type LibraryLifecycleFollowUp = () => Promise<void>;
 
+export interface DeletedLibrary {
+  id: number;
+  name: string;
+  /** The files in cloud storage are to be deleted as well. */
+  deleteFiles?: boolean;
+}
+
 /**
  * What a module that keeps its own state about libraries needs to hear, without the library module
  * depending on it. A module registers itself when it starts.
@@ -13,7 +20,7 @@ export interface LibraryLifecycleListener {
   /** Throws an HTTP exception when a folder about to be added to a library may not be used. Paths are canonical. */
   assertFolderPathsAllowed?(paths: string[]): Promise<void>;
   /** Called before a library is deleted. The follow-up runs only once the delete succeeded. */
-  prepareLibraryDelete?(library: { id: number; name: string }): Promise<LibraryLifecycleFollowUp | void>;
+  prepareLibraryDelete?(library: DeletedLibrary): Promise<LibraryLifecycleFollowUp | void>;
   /** Called before folders are removed from a library. The follow-up runs once they are gone. */
   prepareFoldersRemove?(libraryId: number, folderIds: number[]): Promise<LibraryLifecycleFollowUp | void>;
 }
@@ -32,7 +39,7 @@ export class LibraryLifecycleService {
     for (const listener of this.listeners) await listener.assertFolderPathsAllowed?.(paths);
   }
 
-  async prepareLibraryDelete(library: { id: number; name: string }): Promise<LibraryLifecycleFollowUp> {
+  async prepareLibraryDelete(library: DeletedLibrary): Promise<LibraryLifecycleFollowUp> {
     const followUps: LibraryLifecycleFollowUp[] = [];
     for (const listener of this.listeners) {
       const followUp = await listener.prepareLibraryDelete?.(library);

@@ -12,6 +12,8 @@ const CUSTOM = '__custom__'
 const NEVER = '__never__'
 
 const props = defineProps<{
+  /** Files copied into the bucket are found by a scan; there is no folder to watch. */
+  cloudStorage?: boolean
   watch: boolean
   autoScanCronExpression: string | null
 }>()
@@ -71,7 +73,7 @@ function handleCronInput(event: Event) {
 
 <template>
   <section class="divide-y divide-border rounded-xl border border-border bg-card">
-    <div class="flex items-start gap-3.5 px-4 py-3.5">
+    <div v-if="!cloudStorage" class="flex items-start gap-3.5 px-4 py-3.5">
       <Eye :size="17" class="mt-0.5 shrink-0 text-foreground" aria-hidden="true" />
       <div class="min-w-0 flex-1">
         <p class="text-sm font-semibold text-foreground">{{ t('library.creator.schedule.watchFolders.title') }}</p>
@@ -119,6 +121,7 @@ function handleCronInput(event: Event) {
           <p v-if="!isCronValid" id="library-scan-cron-help" class="mt-1 text-xs text-destructive">{{ t('library.creator.schedule.cronInvalid') }}</p>
           <p v-else id="library-scan-cron-help" class="mt-1 text-xs text-muted-foreground">{{ t('library.creator.schedule.cronFormat') }}</p>
         </div>
+        <p v-if="cloudStorage" class="mt-2 text-xs text-muted-foreground">{{ t('library.creator.cloud.scanHint') }}</p>
         <p class="mt-2 text-xs text-muted-foreground">{{ t('library.creator.schedule.timezoneHint') }}</p>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Library } from '@bookorbit/types'
 import { i18n } from '@/i18n'
+import { useAppInfo } from '@/features/settings/composables/useAppInfo'
 import { useLibraryCreator } from '../../composables/useLibraryCreator'
 import LibraryCreatorDetails from '../LibraryCreatorDetails.vue'
 import LibraryCreatorFolders from '../LibraryCreatorFolders.vue'
@@ -66,6 +67,8 @@ describe('LibraryCreatorModal', () => {
     i18n.global.locale.value = 'en'
     stubViewport(true)
     apiMock.mockImplementation(async () => jsonResponse(null))
+    useAppInfo().loaded.value = true
+    useAppInfo().cloudStorage.value = null
   })
 
   afterEach(() => {
@@ -85,6 +88,30 @@ describe('LibraryCreatorModal', () => {
     expect(navButton(wrapper, 'Library').text()).toContain('Needs a name')
     expect(navButton(wrapper, 'Folders').text()).toContain('Needs a folder')
     expect(footerButton(wrapper, 'Create library').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('names the storage folder instead of asking for one when books are in cloud storage', async () => {
+    useAppInfo().cloudStorage.value = { librariesFolder: 'siva/data/libraries/' }
+    const wrapper = await mountCreator()
+
+    expect(wrapper.findAll('nav button').some((button) => button.text().startsWith('Folders'))).toBe(false)
+    const details = wrapper.getComponent(LibraryCreatorDetails)
+    details.vm.$emit('update:name', 'Fantasy')
+    details.vm.$emit('update:icon', 'Swords')
+    await flushPromises()
+
+    expect(wrapper.getComponent(LibraryCreatorDetails).props('cloudFolder')).toBe('siva/data/libraries/Fantasy/')
+    expect(footerButton(wrapper, 'Create library').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('keeps showing the folder a renamed library was created with', async () => {
+    useAppInfo().cloudStorage.value = { librariesFolder: 'siva/data/libraries/' }
+    const library = makeLibrary({ name: 'New name', folders: [{ id: 1, path: '/app/libraries/Fantasy', createdAt: '2026-01-01T00:00:00.000Z' }] })
+    const wrapper = await mountCreator({ library, initialSection: 'folders' })
+
+    expect(wrapper.getComponent(LibraryCreatorDetails).props('cloudFolder')).toBe('siva/data/libraries/Fantasy/')
     wrapper.unmount()
   })
 

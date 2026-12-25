@@ -1,3 +1,4 @@
+import { cloudHooks } from '../../common/cloud-hooks';
 import { libraryFilePolicy } from '../../common/services/library-file-policy';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
@@ -562,6 +563,7 @@ export class BookMergePlanner {
 
     const onDisk = new Map<number, DiskInfo | null>();
     for (const book of [target, ...sources]) {
+      await cloudHooks.ensureBookLocal(book.id);
       for (const file of book.files) {
         try {
           const info = await stat(file.absolutePath);

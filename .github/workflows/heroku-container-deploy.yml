@@ -1,0 +1,115 @@
+# Alternative to Heroku's own build of heroku.yml (Deploy tab, GitHub method; see docs/HEROKU.md),
+# which uses no Actions minutes. Deploys without the Heroku CLI: builds the image here, switches the app to the container stack,
+# pushes web and release images to the Heroku Container Registry and releases them on one Basic
+# web dyno. The release image runs the migrations first. Needs repository secrets HEROKU_API_KEY
+# and HEROKU_APP_NAME. Runs only by hand, from the Actions tab.
+name: Deploy to Heroku (container registry)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+      APP: ${{ secrets.HEROKU_APP_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+      # Heroku's registry rejects the OCI image indexes that Docker 29's containerd image store
+      # pushes ("error from registry: unsupported"), so switch the runner to the classic store,
+      # which pushes Docker v2 manifests and gives image IDs the release API accepts.
+      - name: Use Docker's classic image store
+        run: |
+          echo '{"features":{"containerd-snapshotter":false}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info -f 'storage driver: {{.Driver}}'
+      - name: Log in to the Heroku registry
+        run: echo "$HEROKU_API_KEY" | docker login --username=_ --password-stdin registry.heroku.com
+      - name: Build the BookOrbit image
+        run: docker build --platform linux/amd64 --provenance=false --build-arg APP_VERSION=${GITHUB_SHA::7} -t bookorbit:base .
+      # Registry releases run the image CMD, so the Heroku start and release commands are baked in.
+      - name: Build and push web and release images
+        run: |
+          printf 'FROM bookorbit:base\nENV NODE_OPTIONS="--max-old-space-size=256 --max-semi-space-size=4"\nCMD ["node", "dist/scripts/cloud/heroku-start.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/web -
+          # curl lets Heroku stream the release output to the dashboard.
+          printf 'FROM bookorbit:base\nRUN apk add --no-cache curl\nENV NODE_OPTIONS="--max-old-space-size=256 --max-semi-space-size=4"\nCMD ["node", "dist/scripts/cloud/heroku-release.js"]\n' | docker build --provenance=false -t registry.heroku.com/$APP/release -
+          docker push registry.heroku.com/$APP/web
+          docker push registry.heroku.com/$APP/release
+      - name: Use the container stack
+        run: |
+          curl -sf -X PATCH https://api.heroku.com/apps/$APP \
+            -H "Authorization: Bearer $HEROKU_API_KEY" \
+            -H "Accept: application/vnd.heroku+json; version=3" \
+            -H "Content-Type: application/json" \
+            -d '{"build_stack":"container"}' > /dev/null
+      # APP_URL and JWT_SECRET have no safe in-app default, so fill them in once when they are missing.
+      # A config var set in the dashboard always wins; values are never printed.
+      - name: Set missing APP_URL and JWT_SECRET
+        run: |
+          api() { curl -sf -H "Authorization: Bearer $HEROKU_API_KEY" -H "Accept: application/vnd.heroku+json; version=3" "$@"; }
+          VARS=$(api https://api.heroku.com/apps/$APP/config-vars)
+          UPDATES='{}'
+          if [ -z "$(echo "$VARS" | jq -r '.APP_URL // empty')" ]; then
+            WEB_URL=$(api https://api.heroku.com/apps/$APP | jq -r '.web_url' | sed 's#/*$##')
+            UPDATES=$(echo "$UPDATES" | jq --arg v "$WEB_URL" '. + {APP_URL: $v}')
+            echo "APP_URL was not set: using the app's Heroku URL"
+          fi
+          if [ -z "$(echo "$VARS" | jq -r '.JWT_SECRET // empty')" ]; then
+            UPDATES=$(echo "$UPDATES" | jq --arg v "$(openssl rand -hex 32)" '. + {JWT_SECRET: $v}')
+            echo "JWT_SECRET was not set: generated a random one"
+          fi
+          if [ "$UPDATES" != '{}' ]; then
+            echo "$UPDATES" | api -X PATCH -H "Content-Type: application/json" -d @- https://api.heroku.com/apps/$APP/config-vars > /dev/null
+          fi
+      - name: Release
+        run: |
+          WEB_ID=$(docker inspect registry.heroku.com/$APP/web --format '{{.Id}}')
+          RELEASE_ID=$(docker inspect registry.heroku.com/$APP/release --format '{{.Id}}')
+          curl -sf -X PATCH https://api.heroku.com/apps/$APP/formation \
+            -H "Authorization: Bearer $HEROKU_API_KEY" \
+            -H "Accept: application/vnd.heroku+json; version=3.docker-releases" \
+            -H "Content-Type: application/json" \
+            -d "{\"updates\":[{\"type\":\"web\",\"docker_image\":\"$WEB_ID\"},{\"type\":\"release\",\"docker_image\":\"$RELEASE_ID\"}]}"
+      # Heroku runs the release image (migrations) after the formation update. Wait for it and print
+      # its output and the release dyno's log here, so a failed release is visible in this run.
+      - name: Wait for the release phase and show its log
+        run: |
+          api() { curl -sf -H "Authorization: Bearer $HEROKU_API_KEY" -H "Accept: application/vnd.heroku+json; version=3" "$@"; }
+          for i in $(seq 1 60); do
+            RELEASE=$(api -H "Range: version ..; order=desc, max=1" https://api.heroku.com/apps/$APP/releases | jq '.[0]')
+            STATUS=$(echo "$RELEASE" | jq -r .status)
+            [ "$STATUS" != "pending" ] && break
+            sleep 10
+          done
+          echo "Release v$(echo "$RELEASE" | jq -r .version): $STATUS"
+          STREAM=$(echo "$RELEASE" | jq -r '.output_stream_url // empty')
+          if [ -n "$STREAM" ]; then echo "--- release output ---"; curl -s --max-time 30 "$STREAM" || true; fi
+          LOGS=$(api -X POST -H "Content-Type: application/json" -d '{"lines":300,"tail":false}' https://api.heroku.com/apps/$APP/log-sessions | jq -r .logplex_url)
+          # Only the release dyno and Heroku's own platform lines: the repository's run logs may be public.
+          echo "--- release and platform log ---"
+          curl -s --max-time 30 "$LOGS" | grep -E 'app\[release\.|heroku\[' || true
+          [ "$STATUS" = "succeeded" ]
+      # Scaling while the release phase is still pending can be dropped, so scale once it succeeded.
+      - name: Run one web dyno (keeps the dyno type chosen in the dashboard)
+        run: |
+          curl -sf -X PATCH https://api.heroku.com/apps/$APP/formation/web \
+            -H "Authorization: Bearer $HEROKU_API_KEY" \
+            -H "Accept: application/vnd.heroku+json; version=3" \
+            -H "Content-Type: application/json" \
+            -d '{"quantity":1}' > /dev/null
+      - name: Wait for the web dyno to start
+        run: |
+          api() { curl -sf -H "Authorization: Bearer $HEROKU_API_KEY" -H "Accept: application/vnd.heroku+json; version=3" "$@"; }
+          for i in $(seq 1 30); do
+            STATE=$(api https://api.heroku.com/apps/$APP/dynos | jq -r '[.[] | select(.type=="web") | .state] | join(",")')
+            echo "web dynos: ${STATE:-none}"
+            case "$STATE" in up*) break;; crashed*) break;; esac
+            sleep 10
+          done
+          LOGS=$(api -X POST -H "Content-Type: application/json" -d '{"lines":100,"tail":false}' https://api.heroku.com/apps/$APP/log-sessions | jq -r .logplex_url)
+          curl -s --max-time 30 "$LOGS" | grep -E 'heroku\[web\.' || true
+          case "$STATE" in up*) ;; *) exit 1;; esac

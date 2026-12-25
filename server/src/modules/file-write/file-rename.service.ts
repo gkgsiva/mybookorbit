@@ -8,6 +8,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep 
 
 import type { FileRenameResult } from '@bookorbit/types';
 import { NotificationType, resolveUploadPath, sanitizePathSegment } from '@bookorbit/types';
+import { cloudHooks } from '../../common/cloud-hooks';
 import { SelfWriteRegistry } from '../../common/services/self-write-registry.service';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { pathsReferToSameEntry } from '../../common/utils/path-identity.utils';
@@ -276,6 +277,7 @@ export class FileRenameService implements OnModuleDestroy {
     const suppressPaths = this.buildSuppressedRenamePaths(allFiles, fileTargets, currentFolderPath, newFolderPath, data.libraryFolderPath);
     this.selfWriteRegistry.begin(suppressPaths);
     try {
+      for (const file of allFiles) await cloudHooks.ensureBookFileLocal(file.id);
       if (mergeTargetBookId !== null) {
         const targetBookId = mergeTargetBookId;
         // The lock is not re-entrant and this rename already holds its own book's, so waiting for
@@ -320,6 +322,7 @@ export class FileRenameService implements OnModuleDestroy {
       `[${FILE_RENAME_EVENT}] [end] bookId=${bookId} userId=${userId} durationMs=${Date.now() - startedAt} status=success oldPath="${sanitizeLogValue(currentAbsolutePath)}" newPath="${sanitizeLogValue(newAbsolutePath)}" - file rename completed`,
     );
 
+    await cloudHooks.uploadChangedBookFiles(bookId);
     await this.notifySuccess(userId, bookId, currentAbsolutePath, newAbsolutePath, suppressNotification);
     return { status: 'success', oldPath: currentAbsolutePath, newPath: newAbsolutePath, durationMs: Date.now() - startedAt };
   }

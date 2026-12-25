@@ -3,6 +3,7 @@ import { ConfigService, type ConfigType } from '@nestjs/config';
 
 import { SERVER_FEATURES, type AppInfoResponse } from '@bookorbit/types';
 
+import { cloudHooks } from '../../common/cloud-hooks';
 import { readBoundedText } from '../../common/utils/bounded-response';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { readAloudConfig } from '../../config/config';
@@ -53,6 +54,8 @@ export class AppInfoService implements OnApplicationBootstrap {
     const maxUploadSizeMb = await this.appSettingsService.getMaxUploadSizeMb();
     const [instanceId, aiInfo] = await Promise.all([this.instanceId(), this.aiInfo()]);
 
+    const librariesFolder = cloudHooks.librariesFolder();
+
     return {
       ...(instanceId ? { instanceId } : {}),
       version,
@@ -61,6 +64,7 @@ export class AppInfoService implements OnApplicationBootstrap {
       maxUploadSizeMb,
       features: [...SERVER_FEATURES],
       ...aiInfo,
+      ...(librariesFolder ? { cloudStorage: { librariesFolder } } : {}),
       readAloud: { workerConfigured: Boolean(this.readAloud.workerUrl && this.readAloud.workerToken) },
     };
   }

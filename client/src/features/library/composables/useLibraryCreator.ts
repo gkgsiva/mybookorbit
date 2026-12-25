@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { api } from '@/lib/api'
 import {
   DEFAULT_FORMAT_PRIORITY,
@@ -70,7 +70,9 @@ function blankForm() {
   }
 }
 
-export function useLibraryCreator() {
+/** With `cloudStorage` the server gives each library a folder of its own, so none is asked for or sent. */
+export function useLibraryCreator(options: { cloudStorage?: MaybeRefOrGetter<boolean> } = {}) {
+  const inCloud = computed(() => toValue(options.cloudStorage) ?? false)
   const t = (key: string) => i18n.global.t(key)
   const form = reactive(blankForm())
   const mode = ref<'create' | 'edit'>('create')
@@ -91,11 +93,8 @@ export function useLibraryCreator() {
     const errors: Partial<Record<LibraryCreatorSectionId, string>> = {}
     if (!form.name.trim()) errors.details = t('library.creator.errors.nameRequired')
     else if (!form.icon?.trim()) errors.details = t('library.creator.errors.iconRequired')
-    if (form.folders.length === 0) errors.folders = t('library.creator.errors.folderRequired')
-    else {
-      const overlap = folderOverlapError()
-      if (overlap) errors.folders = overlap
-    }
+    const folderError = inCloud.value ? null : findFolderError()
+    if (folderError) errors.folders = folderError
     if (form.autoScanCronExpression && !isFiveFieldCronExpression(form.autoScanCronExpression)) {
       errors.schedule = t('library.creator.errors.cronInvalid')
     }
@@ -122,7 +121,8 @@ export function useLibraryCreator() {
     return errors
   })
 
-  function folderOverlapError(): string | null {
+  function findFolderError(): string | null {
+    if (form.folders.length === 0) return t('library.creator.errors.folderRequired')
     const original = new Set(originalFolders.value)
     // Compared as the save sends them: trimmed, each once.
     const folders = [...new Set(form.folders.map((path) => path.trim()))]
@@ -276,11 +276,12 @@ export function useLibraryCreator() {
     error.value = null
     loading.value = true
     try {
+      const { folders, ...settings } = form
       const payload = {
-        ...form,
+        ...settings,
         name: form.name.trim(),
         icon: form.icon!.trim(),
-        folders: [...new Set(form.folders.map((path) => path.trim()))],
+        ...(inCloud.value ? {} : { folders: [...new Set(folders.map((path) => path.trim()))] }),
         formatPriority: withoutImplicitReadAlongFormatPriority(form.formatPriority),
       }
       const res =

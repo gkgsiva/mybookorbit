@@ -2,6 +2,7 @@ import { PathService } from '../path/path.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { dirname, relative } from 'path';
 
+import { cloudHooks } from '../../common/cloud-hooks';
 import { SelfWriteRegistry } from '../../common/services/self-write-registry.service';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { BookConsolidationService } from '../book-consolidation/book-consolidation.service';
@@ -92,6 +93,7 @@ export class BookMoveExecutorService {
           [target.libraryId],
         ),
       );
+      await cloudHooks.ensureBookLocal(plan.bookId);
       for (const file of plan.files) {
         if (!(await pathExists(file.from))) {
           await this.rollback(completed, plan.bookId);
@@ -146,6 +148,7 @@ export class BookMoveExecutorService {
       }
 
       await this.cleanupSourceDirectories(plan);
+      await cloudHooks.booksRearranged([plan.bookId]);
 
       this.logger.log(
         `[${MOVE_EVENT}] [end] bookId=${plan.bookId} fromLibraryId=${plan.sourceLibraryId} toLibraryId=${target.libraryId} ` +

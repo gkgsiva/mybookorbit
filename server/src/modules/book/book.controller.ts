@@ -457,7 +457,11 @@ export class BookController {
 
     reply.header('Content-Disposition', contentDispositionHeader('inline', file.originalFilename, 'download'));
     reply.type(resolveBookMimeType(file.format));
-    sendFileResponse(reply, { id: fileId, path: file.path, size: file.size, mtimeMs: file.mtimeMs }, { range: rangeHeader, ifRange, ifNoneMatch });
+    return sendFileResponse(
+      reply,
+      { id: fileId, path: file.path, size: file.size, mtimeMs: file.mtimeMs },
+      { range: rangeHeader, ifRange, ifNoneMatch },
+    );
   }
 
   @Get('files/:fileId/download')
@@ -486,7 +490,7 @@ export class BookController {
 
       reply.header('Content-Disposition', contentDispositionHeader('attachment', filename, 'download'));
       reply.type(mimeType);
-      sendFileResponse(reply, { id: fileId, path, size, mtimeMs }, { range: rangeHeader, ifRange, ifNoneMatch });
+      await sendFileResponse(reply, { id: fileId, path, size, mtimeMs }, { range: rangeHeader, ifRange, ifNoneMatch });
       this.logger.log(
         `[${event}] [end] fileId=${fileId} userId=${user.id} durationMs=${Date.now() - startedAt} sizeBytes=${size} - download file completed`,
       );

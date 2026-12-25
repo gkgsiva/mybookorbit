@@ -26,6 +26,8 @@ import LibrarySeriesPreview from './LibrarySeriesPreview.vue'
 const { t } = useI18n()
 
 const props = defineProps<{
+  /** Cloud storage always keeps one folder per book and has no folder scan to skip files in. */
+  cloudStorage?: boolean
   organizationMode: OrganizationMode
   organizationModeLocked?: boolean
   allowedFormats: string[]
@@ -252,7 +254,7 @@ async function confirmRecompute() {
 
 <template>
   <div class="flex flex-col gap-3.5">
-    <LibraryCreatorCard :label="t('library.creator.scanner.mode.title')" label-id="organization-mode-title">
+    <LibraryCreatorCard v-if="!cloudStorage" :label="t('library.creator.scanner.mode.title')" label-id="organization-mode-title">
       <template v-if="organizationModeLocked" #meta>
         <span class="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
           <Lock :size="10" aria-hidden="true" />
@@ -409,7 +411,7 @@ async function confirmRecompute() {
       </template>
     </LibraryCreatorCard>
 
-    <LibraryCreatorCard :label="t('library.creator.scanner.skip.title')">
+    <LibraryCreatorCard v-if="!cloudStorage" :label="t('library.creator.scanner.skip.title')">
       <template #meta>{{
         excludePatterns.length ? t('library.creator.scanner.skip.count', { count: excludePatterns.length }) : t('library.creator.optional')
       }}</template>

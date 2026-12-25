@@ -173,6 +173,7 @@ import { computeFileHash } from '../scanner/lib/hash';
 import { compareCfi } from '../position-converter/cfi.utils';
 import { PositionConverterService } from '../position-converter/position-converter.service';
 import { BookAliasService } from '../book-alias/book-alias.service';
+import { cloudHooks } from '../../common/cloud-hooks';
 
 type SeriesCollapseQueryOptions = {
   seriesSelectionFilter: GroupRule | undefined;
@@ -1842,7 +1843,7 @@ export class BookService {
     let size: number;
     let mtimeMs: number;
     try {
-      ({ size, mtimeMs } = await stat(file.absolutePath));
+      ({ size, mtimeMs } = (await cloudHooks.describeBookFile(file.id)) ?? (await stat(file.absolutePath)));
     } catch (err) {
       if (this.isMissingFilesystemEntry(err)) {
         throw new NotFoundException(`File ${fileId} not found on disk`);
@@ -2065,6 +2066,7 @@ export class BookService {
       const wasPrimary = book?.primaryFileId === fileId;
 
       await this.bookRepo.deleteBookFile(fileId);
+      cloudHooks.bookFilesRemoved();
 
       const allFiles = await this.bookRepo.findFilesForBook(file.bookId);
       // deleteBookFile already removes it, but just in case
@@ -2144,6 +2146,7 @@ export class BookService {
         await this.bookRepo.deleteByIdsAndInvalidateScanState(deletedBookIds);
         this.readingAttemptEvents?.notifyChanged(null);
       });
+      cloudHooks.bookFilesRemoved();
       // Cover cleanup cannot resurrect a book and must not turn a committed deletion into a
       // failure. Leave covers alone until the database transaction has succeeded.
       const failedDeletes = await this.removeCoverCacheDirs(deletedBookIds, event, user, startedAt);

@@ -206,3 +206,7 @@ One shared link (`/join/<token>`) lets people ask for an account. Each account s
 - `packages/types/src/signup-invite.ts` holds the shared response types.
 
 Approval activates the account through `UserService.updateUser`; rejection deletes it through `UserService.deleteUser`. Permissions, library access, and content limits stay in the existing user editor.
+
+## Book files in S3
+
+One S3 folder per library and one per book under `siva/data/libraries/`, for running on Heroku. See [docs/HEROKU.md](docs/HEROKU.md) for behaviour and setup, and [UPSTREAM_SYNC.md](UPSTREAM_SYNC.md) for the code and its hooks in upstream files.

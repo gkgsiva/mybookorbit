@@ -38,6 +38,20 @@ describe('useLibraryCreator', () => {
     expect(apiMock).not.toHaveBeenCalled()
   })
 
+  it('neither asks for nor sends a folder when books are in cloud storage', async () => {
+    const { useLibraryCreator } = await import('../useLibraryCreator')
+    const creator = useLibraryCreator({ cloudStorage: true })
+    apiMock.mockResolvedValue(jsonResponse({ id: 1 }))
+
+    creator.form.name = 'Science Fiction'
+    creator.form.icon = 'Rocket'
+    creator.form.folders = ['/app/libraries/Science Fiction']
+
+    expect(creator.validationErrors.value).toEqual({})
+    await expect(creator.save()).resolves.toEqual({ id: 1 })
+    expect(JSON.parse(String(apiMock.mock.calls[0][1]?.body))).not.toHaveProperty('folders')
+  })
+
   it('does not check folders when there are none', async () => {
     const { useLibraryCreator } = await import('../useLibraryCreator')
     const creator = useLibraryCreator()

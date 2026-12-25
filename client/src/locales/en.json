@@ -1677,7 +1677,10 @@
         "scanFinished": "Scan finished for \"{name}\": {outcome}",
         "scanFinishedFailed": "Scan failed for \"{name}\"",
         "viewChanges": "View changes",
-        "duplicateSettings": "Duplicate settings"
+        "duplicateSettings": "Duplicate settings",
+        "deleteCloudFiles": "Also delete the files in S3",
+        "deleteCloudFilesOff": "The library's folder and its files stay in S3.",
+        "deleteCloudFilesOn": "The files of all its books are deleted from S3 for good."
       },
       "authorEnrichment": {
         "configuration": "Configuration",
@@ -9591,6 +9594,12 @@
           "failed": "Write failed",
           "indexed": "{name} indexed",
           "indexedMany": "{count} {format} files indexed"
+        },
+        "cloudFolder": {
+          "title": "S3 folder",
+          "hint": "Files you copy here are added to this book by the next library scan.",
+          "copy": "Copy folder path",
+          "copied": "Folder path copied"
         }
       },
       "chapters": {
@@ -15712,7 +15721,13 @@
         "saveFailed": "Failed to save library.",
         "connection": "Could not connect to the server. Check your connection and try again."
       },
-      "copyName": "{name} copy"
+      "copyName": "{name} copy",
+      "cloud": {
+        "createHint": "Name it and pick an icon. It gets its own folder in cloud storage.",
+        "needsHint": "Needs a name and an icon.",
+        "folder": "Files are stored in",
+        "scanHint": "A scan attaches files you copied into a book's folder in cloud storage."
+      }
     },
     "folderPicker": {
       "title": "Browse server folders",
