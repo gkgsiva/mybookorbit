@@ -62,7 +62,7 @@ function retryRecentBooks() {
 }
 
 watch(
-  () => props.libraryId,
+  () => [props.libraryId, props.stats.totalKnownBooks],
   () => void loadRecentBooks(),
   { immediate: true },
 )

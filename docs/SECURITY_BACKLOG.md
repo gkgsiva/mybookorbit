@@ -18,21 +18,25 @@ This fork is a development baseline, not an approved production release. The app
 - **Root cause and impact:** Adoption could reveal hidden candidate metadata or attach a file to a hidden book. A normal library upload could also join an existing folder-backed book without checking its visibility.
 - **Correction:** Adoption applies the requester's filters before candidate limits and linked-edition expansion, validates library access and visibility at selection and attachment, and preserves the superuser exemption. Folder joins check visibility under the folder-book lock and check content-filter clauses again during the database transaction before insertion. Content filtering does not replace library authorization.
 - **Coverage:** [upload-adoption-visibility.e2e-spec.ts](../server/test/upload-adoption-visibility.e2e-spec.ts), [upload-adoption.e2e-spec.ts](../server/test/upload-adoption.e2e-spec.ts), [attachment-authorization.e2e-spec.ts](../server/test/attachment-authorization.e2e-spec.ts), and upload service unit tests. Previous targeted runs passed 216 unit and seven PostgreSQL-backed tests; see the handover for scope and commands.
-- **Required action / deployment impact:** Reassess races and authorization on all attachment paths. SEC-04 remains open; do not interpret this fix as a complete closure of attachment security.
+- **Required action / deployment impact:** Reassess races and authorization on all attachment paths. SEC-04 is fixed separately below; do not interpret either fix as a complete closure of attachment security.
 
 ## SEC-03: Identity-resolution content-filter bypass
 
-- **Severity:** Medium. **Confidence:** 9/10 from the local review. **Status:** Open; remediation and independent confirmation required.
+- **Severity:** Medium. **Status:** Fixed and regression-tested; independent confirmation still required.
 - **Affected:** [metadata-only-book.service.ts](../server/src/modules/book/metadata-only-book.service.ts), [collection-following.service.ts](../server/src/modules/collection/collection-following.service.ts), [collection.service.ts](../server/src/modules/collection/collection.service.ts).
-- **Root cause and impact:** `createInTransaction` calls the shared matcher without the caller's content filters. Collection/discovery paths can therefore reuse a hidden existing book or expose its identity or metadata. Discovery listing also calls the matcher without filters. A user needs the relevant collection/library access and a matching candidate; assess each affected endpoint and scheduled-owner context separately.
-- **Required action / deployment impact:** Investigate and enforce visibility and authorization consistently across direct creation, batch creation, discovery listing, confirmation, auto-add and retry without weakening deduplication or superuser behavior. Add real PostgreSQL and HTTP regression tests. **Blocks production deployment.**
+- **Root cause and impact:** `createInTransaction` called the shared matcher without the caller's content filters, and so did discovery listing. Collection and discovery paths could therefore reuse a hidden existing book or expose its identity or metadata.
+- **Correction:** Direct creation, batch creation, discovery listing, confirmation, auto-add and retry match only books the requester can see. Scheduled checks use the filters of the collection's owner. When a hidden book is a confirmed match, the add is refused with `METADATA_ONLY_BOOK_UNAVAILABLE` and no book id, so the library does not gain a duplicate; superusers keep their exemption. The refusal does tell the requester that this title cannot be added, which is accepted.
+- **Coverage:** [metadata-only-library.e2e-spec.ts](../server/test/metadata-only-library.e2e-spec.ts), `collection-following.service.test.ts` and `metadata-only-book.service.test.ts`.
+- **Required action / deployment impact:** Confirm independently before production deployment.
 
 ## SEC-04: Attachment visibility change after lock-time check
 
-- **Severity:** Medium. **Confidence:** 8/10 from the local review. **Status:** Open; remediation and independent confirmation required.
+- **Severity:** Medium. **Status:** Fixed and regression-tested; independent confirmation still required.
 - **Affected:** [upload.service.ts](../server/src/modules/upload/upload.service.ts).
-- **Root cause and impact:** Direct `addFileToBook` checks visibility under the file-operation lock, but `registerBookFile` does not recheck content-filter visibility inside its database transaction. A concurrent change to relevant book tags or genres after the check can allow an attachment to a newly hidden book.
-- **Required action / deployment impact:** Review transaction and concurrency semantics, perform the necessary authorization check in the registration transaction, and add a controlled race regression without breaking generated-file callers or recovery. **Blocks production deployment.**
+- **Root cause and impact:** Direct `addFileToBook` checked visibility under the file-operation lock, but `registerBookFile` did not check it again inside its database transaction. A concurrent change to the book's tags or genres could allow an attachment to a newly hidden book.
+- **Correction:** `registerBookFile` takes the uploader's content filters and checks them again in the registration transaction, after locking the book row. A refused file that was just moved into place is removed. Generated-file callers pass no filters and behave as before.
+- **Coverage:** The race cases in [upload-adoption-visibility.e2e-spec.ts](../server/test/upload-adoption-visibility.e2e-spec.ts).
+- **Required action / deployment impact:** Confirm independently before production deployment.
 
 ## SEC-05: Publication and deployment verification
 

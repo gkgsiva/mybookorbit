@@ -214,6 +214,7 @@ overrides:
 
 patchedDependencies:
   '@storyteller/ghost-story@0.3.5': 91a1ebe59a4b361b5132765b589a803d2a9de1dff815f4f40ec7c1079d4df4e2
+  unzipper@0.12.5: 3c37eeb6b1e94fffa099731b8dfa11e2b83bd714054b3da16db37da6907864f9
 
 importers:
 
@@ -658,7 +659,7 @@ importers:
         version: 8.14.1
       unzipper:
         specifier: ^0.12.5
-        version: 0.12.5
+        version: 0.12.5(patch_hash=3c37eeb6b1e94fffa099731b8dfa11e2b83bd714054b3da16db37da6907864f9)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -18231,7 +18232,7 @@ snapshots:
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
       webpack: 5.113.0(@swc/core@1.16.31(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.6(@types/node@26.6.12))
 
-  unzipper@0.12.5:
+  unzipper@0.12.5(patch_hash=3c37eeb6b1e94fffa099731b8dfa11e2b83bd714054b3da16db37da6907864f9):
     dependencies:
       bluebird: 3.7.2
       duplexer2: 0.1.4

@@ -25,8 +25,8 @@ function makeService(providerRows: Array<{ bookId: number }> = []) {
           isbn10: null,
           isbn13: null,
           has_files: false,
-          provider_match: true,
-          provider_conflict: false,
+          provider_ids: { hardcoverId: 'book-42' },
+          external_ids: null,
         })),
       }),
     transaction: vi.fn(async (callback: (tx: never) => Promise<unknown>) => callback(db as never)),
@@ -98,8 +98,8 @@ describe('MetadataOnlyBookService', () => {
           isbn10: null,
           isbn13: null,
           has_files: false,
-          provider_match: false,
-          provider_conflict: false,
+          provider_ids: {},
+          external_ids: null,
         })),
       })
       .mockResolvedValueOnce({ rows: [] });

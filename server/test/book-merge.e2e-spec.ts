@@ -191,6 +191,19 @@ describe('Book merge (e2e)', () => {
         .values({ userId: adminId, name: `merge-${randomUUID()}` })
         .returning();
       await ctx.db.insert(schema.collectionBooks).values({ collectionId: shelf.id, bookId: sourceId });
+      await ctx.db.insert(schema.collectionHierarchy).values({ collectionId: shelf.id, libraryId: library.libraryId });
+      const [discovery] = await ctx.db
+        .insert(schema.collectionDiscoveries)
+        .values({
+          collectionId: shelf.id,
+          provider: 'goodreads',
+          providerId: 'merged',
+          identityKey: 'merged',
+          candidate: { provider: 'goodreads', providerId: 'merged', title: 'Dune' },
+          status: 'added',
+          addedBookId: sourceId,
+        })
+        .returning({ id: schema.collectionDiscoveries.id });
       await ctx.db.insert(schema.readingAttempts).values({ userId: reader.userId, bookId: sourceId, startedOn: '2024-05-01', origin: 'manual' });
       await ctx.db.insert(schema.userBookStatus).values({ userId: reader.userId, bookId: sourceId, status: 'reading', source: 'auto' });
       await ctx.db.insert(schema.bookmarks).values({ clientId: randomUUID(), userId: reader.userId, bookId: sourceId, title: 'Chapter 2' });
@@ -236,6 +249,11 @@ describe('Book merge (e2e)', () => {
       expect(previewed.userData.otherReadersAffected).toBe(true);
       expect(job.status).toBe('done');
       expect(job.outcomes).toEqual([{ sourceBookId: sourceId, status: 'merged', errorCode: null }]);
+      const [mergedDiscovery] = await ctx.db
+        .select({ addedBookId: schema.collectionDiscoveries.addedBookId })
+        .from(schema.collectionDiscoveries)
+        .where(eq(schema.collectionDiscoveries.id, discovery.id));
+      expect(mergedDiscovery.addedBookId).toBe(keptId);
 
       const remaining = await ctx.db
         .select({ id: schema.books.id })

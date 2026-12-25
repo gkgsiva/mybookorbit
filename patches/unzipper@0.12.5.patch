@@ -1,0 +1,78 @@
+diff --git a/lib/Open/directory.js b/lib/Open/directory.js
+index 53ed12ba5b30ffd56527f92f39f18f3228538056..081049f4a0c83d223d54cdb0962b84847d20da50 100644
+--- a/lib/Open/directory.js
++++ b/lib/Open/directory.js
+@@ -12,7 +12,7 @@ const signature = Buffer.alloc(4);
+ signature.writeUInt32LE(0x06054b50, 0);
+ 
+ function getCrxHeader(source) {
+-  const sourceStream = source.stream(0).pipe(PullStream());
++  const sourceStream = PullStream.from(source.stream(0), PullStream());
+ 
+   return sourceStream.pull(4).then(function(data) {
+     const signature = data.readUInt32LE(0);
+@@ -50,7 +50,7 @@ function getZip64CentralDirectory(source, zip64CDL) {
+   }
+ 
+   const dir64 = PullStream();
+-  source.stream(d64loc.offsetToStartOfCentralDirectory).pipe(dir64);
++  PullStream.from(source.stream(d64loc.offsetToStartOfCentralDirectory), dir64);
+ 
+   return dir64.pull(56);
+ }
+@@ -129,7 +129,7 @@ module.exports = function centralDirectory(source, options) {
+         const zip64CDLOffset = sourceSize - (tailSize - endDir.match + zip64CDLSize);
+         const zip64CDLStream = PullStream();
+ 
+-        source.stream(zip64CDLOffset).pipe(zip64CDLStream);
++        PullStream.from(source.stream(zip64CDLOffset), zip64CDLStream);
+ 
+         return zip64CDLStream.pull(zip64CDLSize)
+           .then(function (d) { return getZip64CentralDirectory(source, d); })
+@@ -146,7 +146,7 @@ module.exports = function centralDirectory(source, options) {
+       });
+     })
+     .then(function() {
+-      source.stream(vars.offsetToStartOfCentralDirectory).pipe(records);
++      PullStream.from(source.stream(vars.offsetToStartOfCentralDirectory), records);
+ 
+       vars.extract = function(opts) {
+         if (!opts || !opts.path) throw new Error('PATH_MISSING');
+diff --git a/lib/Open/unzip.js b/lib/Open/unzip.js
+index b8d55bfaa42f1e232de2d6eca7c2f3b21aab95c2..2131928cc2408648cd04bdbbfd8082e538788e27 100644
+--- a/lib/Open/unzip.js
++++ b/lib/Open/unzip.js
+@@ -11,7 +11,7 @@ module.exports = function unzip(source, offset, _password, directoryVars, length
+     entry = Stream.PassThrough();
+ 
+   const req = source.stream(offset, length);
+-  req.pipe(file).on('error', function(e) {
++  PullStream.from(req, file).on('error', function(e) {
+     entry.emit('error', e);
+   });
+ 
+diff --git a/lib/PullStream.js b/lib/PullStream.js
+index 93f18e47d9aa24003d3806e2c583d67087310063..71371344d9b64ce249cbc06aa4f2f0062295ae36 100644
+--- a/lib/PullStream.js
++++ b/lib/PullStream.js
+@@ -92,6 +92,7 @@ PullStream.prototype.stream = function(eof, includeEof) {
+ 
+ PullStream.prototype.pull = function(eof, includeEof) {
+   if (eof === 0) return Promise.resolve('');
++  if (this.sourceError) return Promise.reject(this.sourceError);
+ 
+   // If we already have the required data in buffer
+   // we can resolve the request immediately
+@@ -136,4 +137,12 @@ PullStream.prototype.pull = function(eof, includeEof) {
+ 
+ PullStream.prototype._read = function(){};
+ 
++// pipe() does not forward errors, so a file that disappears while it is being read would be an
++// uncaught exception. The error is also kept, because it can arrive between two pulls.
++PullStream.from = function(source, target) {
++  target.on('error', function(e) { target.sourceError = target.sourceError || e; });
++  source.on('error', function(e) { target.emit('error', e); });
++  return source.pipe(target);
++};
++
+ module.exports = PullStream;

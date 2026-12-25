@@ -505,4 +505,36 @@ describe('AddToCollectionSheet', () => {
     expect(toastSuccess).not.toHaveBeenCalled()
     expect(wrapper.emitted('done')).toBeUndefined()
   })
+
+  it('adds a provider result to an author collection only when the book is by that author', async () => {
+    fetchCollectionsWithMembershipMock.mockResolvedValue([makeCollection({ type: 'author', authorId: 12 })])
+    metadataSearchResults.value = [
+      { provider: 'google', providerId: 'mine', title: 'Mine', authors: ['J.K. Rowling'] },
+      { provider: 'google', providerId: 'other', title: 'Other', authors: ['Jane Author'] },
+    ]
+    apiMock.mockImplementation(async (url, options) => {
+      if (url.startsWith('/api/v1/books/search')) return new Response('[]', { status: 200 })
+      if (url === '/api/v1/authors/12') return new Response(JSON.stringify({ id: 12, name: 'J. K. Rowling' }), { status: 200 })
+      if (url === '/api/v1/collections/10/discover-books' && options?.method === 'POST') {
+        return new Response(JSON.stringify({ added: 1, ambiguous: 0, failed: 0 }), { status: 201 })
+      }
+      throw new Error(`Unexpected API request: ${url}`)
+    })
+
+    const wrapper = mountSheet({ selectionPayload: { query: { libraryId: 5 } } })
+    await flushPromises()
+    await wrapper.find('input[placeholder="Search metadata"]').setValue('Rowling')
+    await findButtonByText(wrapper, 'Search').trigger('click')
+    await flushPromises()
+
+    const addButtons = wrapper.findAll('button').filter((button) => button.text() === 'Add Individual Book')
+    expect(addButtons.map((button) => button.attributes('disabled') !== undefined)).toEqual([false, true])
+    expect(wrapper.text()).toContain('Not by J. K. Rowling')
+    await addButtons[0]!.trigger('click')
+    await flushPromises()
+
+    const call = apiMock.mock.calls.find(([url]) => url === '/api/v1/collections/10/discover-books')
+    expect(JSON.parse(String(call![1]!.body))).toMatchObject({ libraryId: 5, authorId: 12, items: [{ title: 'Mine' }] })
+    expect(wrapper.emitted('done')).toHaveLength(1)
+  })
 })

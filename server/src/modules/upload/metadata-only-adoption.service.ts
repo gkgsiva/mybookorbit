@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { UploadAdoptionPreview } from '@bookorbit/types';
+import { MetadataProviderKey, type UploadAdoptionPreview } from '@bookorbit/types';
 
 import type { RequestUser } from '../../common/types/request-user';
 import { MetadataOnlyBookService } from '../book/metadata-only-book.service';
@@ -27,7 +27,7 @@ export class MetadataOnlyAdoptionService {
 
     const providerIdentifiers = Object.fromEntries(
       [
-        ['googleBooks', extracted.googleBooksId],
+        [MetadataProviderKey.GOOGLE, extracted.googleBooksId],
         ['goodreads', extracted.goodreadsId],
         ['amazon', extracted.amazonId],
         ['hardcover', extracted.hardcoverId],

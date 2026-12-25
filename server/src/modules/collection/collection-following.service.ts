@@ -2,23 +2,28 @@ import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
-import type { MetadataCandidate } from '@bookorbit/types';
+import { isSameName, type ContentFilterRules, type MetadataCandidate } from '@bookorbit/types';
 import { lastValueFrom, toArray } from 'rxjs';
 
-import type { LibraryScopeSubject } from '../../common/library-scope/library-scope.service';
 import { mapWithConcurrency } from '../../common/utils/batch.utils';
 import { normalizeMetadataText } from '../../common/utils/metadata-text-normalize.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { MAX_OFFSET_ROWS, isOffsetWithinLimit } from '../../common/constants/pagination.constants';
 import { authorsAgree } from '../../common/text-match/author-match';
 import type { CreateMetadataOnlyBookDto } from '../book/dto/create-metadata-only-book.dto';
-import { MetadataOnlyBookService } from '../book/metadata-only-book.service';
+import {
+  METADATA_ONLY_BOOK_UNAVAILABLE,
+  MetadataOnlyBookService,
+  requesterContentFilters,
+  type MetadataOnlyRequester,
+} from '../book/metadata-only-book.service';
 import { BookChangesService } from '../../common/book-changes/book-changes.service';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { AudibleDiscoveryService } from '../metadata-fetch/audible-discovery.service';
 import { MetadataFetchService } from '../metadata-fetch/metadata-fetch.service';
 import type { MetadataSearchEvent } from '../metadata-fetch/metadata-fetch.service';
 import { LibraryService } from '../library/library.service';
+import { ContentFilterRepository } from '../user/content-filter.repository';
 import { CollectionRepository } from './collection.repository';
 
 const DISCOVERY_POLL_INTERVAL_MS = 60_000;
@@ -27,6 +32,7 @@ const DISCOVERY_CONCURRENCY = 2;
 const DEFAULT_DISCOVERY_INTERVAL_HOURS = 24;
 const FAILURE_RETRY_DELAY_MS = 60 * 60 * 1_000;
 const AMBIGUOUS_MATCH_MESSAGE = 'An existing book match needs review';
+const UNAVAILABLE_MESSAGE = 'This book cannot be added to this library';
 
 type CollectionSource = {
   collectionId: number;
@@ -43,6 +49,19 @@ type CollectionSource = {
   ownerActive: boolean;
 };
 
+type AddCandidateOptions = {
+  contentFilters: ContentFilterRules | undefined;
+  confirmedBookId?: number;
+  automaticallyAdded?: boolean;
+  separateFromBookIds?: number[];
+  expectedStatus?: 'pending' | 'failed';
+};
+
+function conflictCode(error: ConflictException): unknown {
+  const response = error.getResponse();
+  return typeof response === 'object' && response !== null && 'errorCode' in response ? response.errorCode : undefined;
+}
+
 @Injectable()
 export class CollectionFollowingService {
   private readonly logger = new Logger(CollectionFollowingService.name);
@@ -57,6 +76,7 @@ export class CollectionFollowingService {
     private readonly appSettings: AppSettingsService,
     private readonly config: ConfigService,
     private readonly bookChanges: BookChangesService,
+    private readonly contentFilters: ContentFilterRepository,
   ) {}
 
   @Interval(DISCOVERY_POLL_INTERVAL_MS)
@@ -93,13 +113,13 @@ export class CollectionFollowingService {
     }
   }
 
-  async checkNow(collectionId: number, user: LibraryScopeSubject) {
+  async checkNow(collectionId: number, user: MetadataOnlyRequester) {
     const result = await this.checkCollection(collectionId, user, false);
     if (result.outcome === 'locked') throw new ConflictException('A discovery check is already running for this collection');
     return result;
   }
 
-  async list(collectionId: number, libraryId: number, status: string | undefined, limit: number, offset: number) {
+  async list(collectionId: number, libraryId: number, user: MetadataOnlyRequester, status: string | undefined, limit: number, offset: number) {
     if (status && !['pending', 'added', 'dismissed', 'failed'].includes(status)) {
       throw new BadRequestException('Invalid discovery status');
     }
@@ -115,7 +135,10 @@ export class CollectionFollowingService {
       const input = this.toMetadataInput(source, item.candidate);
       return input ? [{ discoveryId: item.id, input }] : [];
     });
-    const results = await this.metadataOnlyBooks.findIdentityMatches(inputs.map(({ input }) => input));
+    const results = await this.metadataOnlyBooks.findIdentityMatches(
+      inputs.map(({ input }) => input),
+      { contentFilters: requesterContentFilters(user) },
+    );
     const matchById = new Map(inputs.map(({ discoveryId }, index) => [discoveryId, results[index]!]));
     return {
       ...page,
@@ -140,13 +163,13 @@ export class CollectionFollowingService {
   async approve(
     collectionId: number,
     discoveryIds: number[],
-    user: LibraryScopeSubject,
+    user: MetadataOnlyRequester,
     confirmations?: Array<{ discoveryId: number; bookId?: number; separateFromBookIds?: number[] }>,
   ) {
     return this.processSelected(collectionId, discoveryIds, user, 'pending', confirmations);
   }
 
-  async retry(collectionId: number, discoveryIds: number[], user: LibraryScopeSubject) {
+  async retry(collectionId: number, discoveryIds: number[], user: MetadataOnlyRequester) {
     return this.processSelected(collectionId, discoveryIds, user, 'failed');
   }
 
@@ -166,7 +189,7 @@ export class CollectionFollowingService {
     return locked.result;
   }
 
-  private async checkCollection(collectionId: number, user: LibraryScopeSubject | undefined, scheduled: boolean) {
+  private async checkCollection(collectionId: number, user: MetadataOnlyRequester | undefined, scheduled: boolean) {
     const startedAt = Date.now();
     const locked = await this.repo.withDiscoveryLock(collectionId, async () => {
       const [source] = await this.repo.findCollectionSourceAndOwner(collectionId);
@@ -177,7 +200,11 @@ export class CollectionFollowingService {
       if (scheduled && !source.followingEnabled) return { outcome: 'disabled' as const };
       if (!source.ownerActive) return this.recordFailure(source, 'Collection owner is inactive');
 
-      const identity = user ?? { id: source.userId, isSuperuser: source.ownerIsSuperuser };
+      const identity = user ?? {
+        id: source.userId,
+        isSuperuser: source.ownerIsSuperuser,
+        contentFilters: await this.contentFilters.findByUserId(source.userId),
+      };
       try {
         await this.libraryService.verifyAccessLevel(identity, source.libraryId, 'editor');
       } catch (error) {
@@ -208,7 +235,10 @@ export class CollectionFollowingService {
         if (row.status === 'dismissed' || row.status === 'added') continue;
         discovered += 1;
         if (source.followingEnabled && source.autoAddEnabled) {
-          const outcome = await this.addCandidate(source, row.id, normalizedCandidate, undefined, true);
+          const outcome = await this.addCandidate(source, row.id, normalizedCandidate, {
+            contentFilters: requesterContentFilters(identity),
+            automaticallyAdded: true,
+          });
           if (outcome === 'added') autoAdded += 1;
         }
       }
@@ -274,9 +304,7 @@ export class CollectionFollowingService {
       return authorsAgree(source.authorName, candidate.authors ?? []) === true;
     }
     if (source.type === 'series' && source.seriesName) {
-      const expected = normalizeMetadataText(source.seriesName);
-      const actual = normalizeMetadataText(candidate.seriesName);
-      return expected != null && actual === expected;
+      return isSameName(source.seriesName, candidate.seriesName);
     }
     return false;
   }
@@ -291,12 +319,10 @@ export class CollectionFollowingService {
     const title = candidate.title?.trim() || candidate.displayTitle?.trim();
     if (!title || source.libraryId == null) return null;
     const authors = candidate.authors?.filter((name) => name.trim()) ?? [];
-    if (
-      source.type === 'author' &&
-      source.authorName &&
-      !authors.some((name) => normalizeMetadataText(name) === normalizeMetadataText(source.authorName))
-    ) {
-      authors.unshift(source.authorName);
+    if (source.type === 'author' && source.authorName && !authors.includes(source.authorName)) {
+      const spelledOtherwise = authors.findIndex((name) => isSameName(name, source.authorName));
+      if (spelledOtherwise >= 0) authors[spelledOtherwise] = source.authorName;
+      else authors.unshift(source.authorName);
     }
     const seriesName = source.type === 'series' ? source.seriesName : candidate.seriesName;
     return {
@@ -329,10 +355,7 @@ export class CollectionFollowingService {
     source: CollectionSource,
     discoveryId: number,
     candidate: MetadataCandidate,
-    confirmedBookId?: number,
-    automaticallyAdded = false,
-    separateFromBookIds?: number[],
-    expectedStatus?: 'pending' | 'failed',
+    { contentFilters, confirmedBookId, automaticallyAdded = false, separateFromBookIds, expectedStatus }: AddCandidateOptions,
   ): Promise<'added' | 'pending' | 'failed'> {
     const startedAt = Date.now();
     let committed = false;
@@ -360,11 +383,7 @@ export class CollectionFollowingService {
           return { outcome: 'pending' as const };
         }
         if (confirmedBookId != null) item.confirmedBookId = confirmedBookId;
-        const summary = await this.metadataOnlyBooks.createInTransaction(
-          tx,
-          item,
-          separateFromBookIds === undefined ? undefined : { separateFromBookIds },
-        );
+        const summary = await this.metadataOnlyBooks.createInTransaction(tx, item, { separateFromBookIds, contentFilters });
         const bookIds = [summary.bookId];
         const linked =
           source.type === 'author' && source.authorId != null && source.libraryId != null
@@ -373,7 +392,7 @@ export class CollectionFollowingService {
               ? await this.repo.findSeriesBookIdsForBooks(source.seriesId, source.libraryId, bookIds, tx)
               : [];
         if (!linked.some(({ bookId }) => bookId === summary.bookId)) {
-          throw new ConflictException({ code: 'AMBIGUOUS_METADATA_ONLY_BOOK', message: AMBIGUOUS_MATCH_MESSAGE });
+          throw new ConflictException({ errorCode: 'AMBIGUOUS_METADATA_ONLY_BOOK', message: AMBIGUOUS_MATCH_MESSAGE });
         }
         const memberships = await this.repo.addBooks(source.collectionId, bookIds, tx);
         await this.repo.updateDiscovery(
@@ -401,10 +420,12 @@ export class CollectionFollowingService {
     } catch (error) {
       if (committed) throw error;
       if (error instanceof ConflictException) {
-        const response = error.getResponse();
-        if (typeof response !== 'object' || response === null || !('code' in response) || response.code !== 'AMBIGUOUS_METADATA_ONLY_BOOK') {
-          throw error;
+        const code = conflictCode(error);
+        if (code === METADATA_ONLY_BOOK_UNAVAILABLE) {
+          await this.repo.updateDiscovery(discoveryId, { status: 'failed', autoAdded: false, error: UNAVAILABLE_MESSAGE });
+          return 'failed';
         }
+        if (code !== 'AMBIGUOUS_METADATA_ONLY_BOOK') throw error;
         await this.repo.updateDiscovery(discoveryId, { status: 'pending', error: AMBIGUOUS_MATCH_MESSAGE });
         return 'pending';
       }
@@ -434,7 +455,7 @@ export class CollectionFollowingService {
   private async processSelected(
     collectionId: number,
     discoveryIds: number[],
-    user: LibraryScopeSubject,
+    user: MetadataOnlyRequester,
     expectedStatus: 'pending' | 'failed',
     confirmations: Array<{ discoveryId: number; bookId?: number; separateFromBookIds?: number[] }> = [],
   ) {
@@ -472,15 +493,12 @@ export class CollectionFollowingService {
           !confirmation && discovery.status === 'failed' && discovery.resolutionType === 'separate' && !discovery.resolvedAt
             ? (discovery.resolutionConflictBookIds ?? undefined)
             : undefined;
-        const outcome = await this.addCandidate(
-          source,
-          discoveryId,
-          discovery.candidate,
-          confirmation?.bookId,
-          false,
-          confirmation?.separateFromBookIds ?? savedSeparateDecision,
+        const outcome = await this.addCandidate(source, discoveryId, discovery.candidate, {
+          contentFilters: requesterContentFilters(user),
+          confirmedBookId: confirmation?.bookId,
+          separateFromBookIds: confirmation?.separateFromBookIds ?? savedSeparateDecision,
           expectedStatus,
-        );
+        });
         if (outcome === 'added') added += 1;
         else if (outcome === 'failed') failed += 1;
         else pending += 1;

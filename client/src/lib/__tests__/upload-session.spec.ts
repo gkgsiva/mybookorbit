@@ -226,7 +226,7 @@ describe('uploadWithSession', () => {
       file: { title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020 },
       candidates: [{ bookId: 10, title: 'Book', authors: ['Author'], seriesName: null, publishedYear: 2020, confidence: 'high', reasons: ['title'] }],
     }
-    const chooseMatch = vi.fn(async () => 10)
+    const chooseMatch = vi.fn<() => Promise<number>>(async () => 10)
 
     const outcome = await settled(upload({ kind: 'library', libraryId: 3 }, '0123456789', chooseMatch).pending)
 

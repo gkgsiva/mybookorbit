@@ -8,6 +8,7 @@ import { basename, dirname, extname, join, relative } from 'path';
 import { Readable } from 'stream';
 import { and, asc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { buildContentFilterClauses } from '../../common/utils/content-filter-sql.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { splitMetadataIsbn } from '../../common/text-match/isbn-normalize';
 import {
@@ -32,7 +33,7 @@ import { UploadStorageService } from './upload-storage.service';
 import { UploadProcessorService } from './upload-processor.service';
 import { FileRenameService } from '../file-write/file-rename.service';
 import { isAudioFormat, resolveUploadPath } from '@bookorbit/types';
-import type { AddBookFileResult, RegexMetadataConfig, UploadResult } from '@bookorbit/types';
+import type { AddBookFileResult, ContentFilterRules, RegexMetadataConfig, UploadResult } from '@bookorbit/types';
 import { extractEpubMetadata } from '../metadata/lib/epub';
 import { extractCbzMetadata, extractCbrMetadata, extractCb7Metadata } from '../metadata/lib/cbz-metadata';
 import { parseMobiFile } from '../metadata/lib/mobi-parser';
@@ -49,6 +50,14 @@ import { UploadDestinationExistsError } from './upload-storage.service';
 import { uploadError } from './upload-errors';
 
 type Db = NodePgDatabase<typeof schema>;
+
+/** The book became hidden from the uploader after the first check. Reads like any other unseen book. */
+class BookHiddenFromUploaderError extends NotFoundException {
+  constructor(bookId: number) {
+    super(`Book ${bookId} not found`);
+  }
+}
+
 type StoredUploadResult = UploadResult & { absolutePath: string; created: boolean; libraryId: number; volume?: FiledSeriesVolume };
 
 @Injectable()
@@ -352,7 +361,8 @@ export class UploadService {
         await this.pathPolicy.assertWithinRoot(destination, libraryFolderPath);
         await this.pathPolicy.assertWithinRoot(destination, bookFolderPath);
 
-        if (await this.destinationExists(destination)) {
+        const alreadyInPlace = await this.destinationExists(destination);
+        if (alreadyInPlace) {
           if ((await computeFileHash(destination)) !== fileHash) {
             throw uploadError.destinationConflict(`A file named "${filename}" already exists in this book's folder`);
           }
@@ -365,16 +375,23 @@ export class UploadService {
           shouldCleanupDestination = false;
         }
 
-        return this.registerBookFile({
-          bookId,
-          libraryFolderId,
-          libraryFolderPath,
-          folderPath: metadataOnly ? bookFolderPath : undefined,
-          destination,
-          sizeBytes,
-          fileHash,
-          format,
-        });
+        try {
+          return await this.registerBookFile({
+            bookId,
+            libraryFolderId,
+            libraryFolderPath,
+            folderPath: metadataOnly ? bookFolderPath : undefined,
+            destination,
+            sizeBytes,
+            fileHash,
+            format,
+            contentFilters: user.isSuperuser ? undefined : user.contentFilters,
+          });
+        } catch (error) {
+          // Left in place, the file would be scanned into the very book the user may not add to.
+          if (error instanceof BookHiddenFromUploaderError && !alreadyInPlace) shouldCleanupDestination = true;
+          throw error;
+        }
       });
 
       this.logger.log(
@@ -414,8 +431,10 @@ export class UploadService {
     sizeBytes: number;
     fileHash: string;
     format: string;
+    /** Rules of the user attaching the file; a book they hide by commit time is refused. */
+    contentFilters?: ContentFilterRules;
   }): Promise<AddBookFileResult> {
-    const { bookId, libraryFolderId, libraryFolderPath, folderPath, destination, sizeBytes, fileHash, format } = params;
+    const { bookId, libraryFolderId, libraryFolderPath, folderPath, destination, sizeBytes, fileHash, format, contentFilters } = params;
     const fileStat = await stat(destination, { bigint: true });
     const ino = fileStat.ino;
     const relPath = relative(libraryFolderPath, destination);
@@ -435,6 +454,17 @@ export class UploadService {
         .limit(1);
 
       if (!lockedBook) throw new NotFoundException(`Book ${bookId} not found`);
+
+      // Under the row lock no tag or genre can be added until this commits, so the answer holds.
+      const filterClauses = contentFilters ? buildContentFilterClauses(contentFilters, this.db) : [];
+      if (filterClauses.length > 0) {
+        const [visible] = await tx
+          .select({ id: books.id })
+          .from(books)
+          .where(and(eq(books.id, bookId), ...filterClauses))
+          .limit(1);
+        if (!visible) throw new BookHiddenFromUploaderError(bookId);
+      }
 
       if (folderPath) {
         await tx

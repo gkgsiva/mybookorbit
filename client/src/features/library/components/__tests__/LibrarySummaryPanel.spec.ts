@@ -70,4 +70,15 @@ describe('LibrarySummaryPanel', () => {
 
     expect(api).toHaveBeenLastCalledWith('/api/v1/libraries/20/books', expect.any(Object))
   })
+
+  it('loads the recent books again when the library gains a book', async () => {
+    const wrapper = mount(LibrarySummaryPanel, { props: { libraryId: 7, stats } })
+    await flushPromises()
+    const calls = api.mock.calls.length
+
+    await wrapper.setProps({ stats: { ...stats, totalKnownBooks: (stats.totalKnownBooks ?? 0) + 1 } })
+    await flushPromises()
+
+    expect(api.mock.calls).toHaveLength(calls + 1)
+  })
 })

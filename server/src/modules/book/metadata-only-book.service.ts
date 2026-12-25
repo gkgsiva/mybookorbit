@@ -4,12 +4,13 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
 import * as schema from '../../db/schema';
+import type { RequestUser } from '../../common/types/request-user';
 import type { LibraryScopeSubject } from '../../common/library-scope/library-scope.service';
 import type { ContentFilterRules } from '@bookorbit/types';
 import { authors, bookAuthors, bookMetadata, bookProviderIds, bookSeries, bookSeriesMemberships } from '../../db/schema';
 import { refreshSortTitlesForBooks } from '../../db/book-sort-title';
 import { readBoundedBytes } from '../../common/utils/bounded-response';
-import { normalizeMetadataText } from '../../common/utils/metadata-text-normalize.utils';
+import { normalizeMetadataTextKey } from '../../common/utils/metadata-text-normalize.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { safeFetchFollowingRedirects } from '../../common/utils/safe-fetch';
 import { withDeadline } from '../../common/utils/with-deadline.utils';
@@ -18,15 +19,26 @@ import { BookCoverStore } from '../book-cover-store/book-cover-store.service';
 import { openCoverImage } from '../metadata/lib/cover';
 import type { CreateMetadataOnlyBookDto } from './dto/create-metadata-only-book.dto';
 import { findMetadataOnlyIdentityMatches, type IdentityResult } from './metadata-only-identity';
+import { splitProviderIdentifiers } from './metadata-only-provider-ids';
 
 type Db = NodePgDatabase<typeof schema>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+/** Who a metadata-only book is added for: their library access and the books they may not see. */
+export type MetadataOnlyRequester = LibraryScopeSubject & Pick<RequestUser, 'contentFilters'>;
+type CreateOptions = { separateFromBookIds?: number[]; contentFilters?: ContentFilterRules };
 type ResolvedMetadataOnlyBook = { bookId: number; outcome: 'added' | 'reused' };
 export type MetadataOnlyCreateSummary = {
   bookId: number;
   outcome: 'added' | 'reused' | 'skipped' | 'failed' | 'ambiguous';
   candidates?: number[];
 };
+
+export const METADATA_ONLY_BOOK_UNAVAILABLE = 'METADATA_ONLY_BOOK_UNAVAILABLE';
+
+/** The rules that hide books from this requester; none for a superuser. */
+export function requesterContentFilters(user: MetadataOnlyRequester): ContentFilterRules | undefined {
+  return user.isSuperuser ? undefined : user.contentFilters;
+}
 
 const BATCH_SIZE = 50;
 const COVER_TIMEOUT_MS = 10_000;
@@ -87,11 +99,13 @@ export class MetadataOnlyBookService {
 
   async create(
     dto: CreateMetadataOnlyBookDto,
-    user: LibraryScopeSubject,
-    options?: { separateFromBookIds: number[] },
+    user: MetadataOnlyRequester,
+    options?: Pick<CreateOptions, 'separateFromBookIds'>,
   ): Promise<MetadataOnlyCreateSummary> {
     await this.libraryService.verifyAccessLevel(user, dto.libraryId, 'editor');
-    const result = await this.db.transaction((tx) => this.createInTransaction(tx, dto, options));
+    const result = await this.db.transaction((tx) =>
+      this.createInTransaction(tx, dto, { ...options, contentFilters: requesterContentFilters(user) }),
+    );
     await this.finishCreate(dto, result);
     return result;
   }
@@ -100,13 +114,17 @@ export class MetadataOnlyBookService {
     if (result.outcome === 'added' && dto.coverUrl) await this.downloadCover(result.bookId, dto.coverUrl);
   }
 
-  /** The caller must verify editor access to dto.libraryId before opening the transaction. */
-  async createInTransaction(tx: Tx, dto: CreateMetadataOnlyBookDto, options?: { separateFromBookIds: number[] }): Promise<ResolvedMetadataOnlyBook> {
+  /**
+   * The caller must verify editor access to dto.libraryId before opening the transaction, and pass
+   * the content filters of whoever the book is added for, so no hidden book is matched or named.
+   */
+  async createInTransaction(tx: Tx, dto: CreateMetadataOnlyBookDto, options?: CreateOptions): Promise<ResolvedMetadataOnlyBook> {
     const title = dto.title.trim();
     if (!title) throw new BadRequestException('title is required');
 
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('bookorbit.metadata_only'), ${dto.libraryId})`);
-    const identity = (await findMetadataOnlyIdentityMatches(tx, [dto]))[0]!;
+    const contentFilters = options?.contentFilters;
+    const identity = (await findMetadataOnlyIdentityMatches(tx, [dto], { contentFilters }))[0]!;
     const potentialMatches = identity.matches.map((match) => match.bookId);
     const confirmed = identity.matches.filter((match) => match.confirmed);
     if (dto.confirmedBookId != null) {
@@ -124,7 +142,7 @@ export class MetadataOnlyBookService {
       potentialMatches.every((bookId) => separateIds.includes(bookId));
     if (separateIds !== undefined && !separateConfirmed) {
       throw new ConflictException({
-        code: 'AMBIGUOUS_METADATA_ONLY_BOOK',
+        errorCode: 'AMBIGUOUS_METADATA_ONLY_BOOK',
         message: 'Existing matches changed; review them again',
         candidates: potentialMatches,
         overflow: identity.overflow,
@@ -138,13 +156,16 @@ export class MetadataOnlyBookService {
       (potentialMatches.length > 0 && !separateConfirmed && !(potentialMatches.length === 1 && dto.confirmAmbiguous === true))
     ) {
       throw new ConflictException({
-        code: 'AMBIGUOUS_METADATA_ONLY_BOOK',
+        errorCode: 'AMBIGUOUS_METADATA_ONLY_BOOK',
         message: 'Ambiguous existing book match',
         candidates: potentialMatches,
         overflow: identity.overflow,
       });
     }
 
+    if (contentFilters) await this.assertNoHiddenDuplicate(tx, dto);
+
+    const providerIds = splitProviderIdentifiers(dto.providerIdentifiers);
     const result = await tx.execute(
       sql<{
         id: number;
@@ -156,7 +177,7 @@ export class MetadataOnlyBookService {
 
     let seriesId: number | null = null;
     if (dto.series?.name) {
-      const normalizedName = normalizeMetadataText(dto.series.name) ?? dto.series.name.trim().toLowerCase();
+      const normalizedName = normalizeMetadataTextKey(dto.series.name) ?? dto.series.name;
       const [series] = await tx
         .insert(bookSeries)
         .values({ name: dto.series.name.trim(), normalizedName })
@@ -188,6 +209,7 @@ export class MetadataOnlyBookService {
       seriesName: dto.series?.name.trim() ?? null,
       seriesIndex: dto.series?.position ?? null,
       coverSource: dto.coverUrl ? 'extracted' : null,
+      ...providerIds.columns,
     });
     await refreshSortTitlesForBooks(tx, [book.id]);
 
@@ -217,24 +239,28 @@ export class MetadataOnlyBookService {
       });
     }
 
-    const providerEntries = Object.entries(dto.providerIdentifiers ?? {}).filter(([, value]) => value.trim());
+    const providerEntries = Object.entries(providerIds.external);
     if (providerEntries.length > 0) {
-      await tx.insert(bookProviderIds).values(
-        providerEntries.map(([provider, externalId]) => ({
-          bookId: book.id,
-          provider: provider.slice(0, 32),
-          externalId: externalId.trim().slice(0, 512),
-        })),
-      );
+      await tx.insert(bookProviderIds).values(providerEntries.map(([provider, externalId]) => ({ bookId: book.id, provider, externalId })));
     }
 
     return { bookId: book.id, outcome: 'added' as const };
   }
 
+  /**
+   * Runs once nothing visible matched, so any confirmed match left is one the requester may not see.
+   * The book is refused rather than duplicated, and the answer says nothing about the hidden one.
+   */
+  private async assertNoHiddenDuplicate(tx: Tx, dto: CreateMetadataOnlyBookDto): Promise<void> {
+    const [all] = await findMetadataOnlyIdentityMatches(tx, [dto]);
+    if (!all!.matches.some((match) => match.confirmed)) return;
+    throw new ConflictException({ errorCode: METADATA_ONLY_BOOK_UNAVAILABLE, message: 'This book cannot be added to this library' });
+  }
+
   async createBatch(
     items: CreateMetadataOnlyBookDto[],
-    user: LibraryScopeSubject,
-    options?: { separateFromBookIds: number[] },
+    user: MetadataOnlyRequester,
+    options?: Pick<CreateOptions, 'separateFromBookIds'>,
   ): Promise<MetadataOnlyCreateSummary[]> {
     const summaries: MetadataOnlyCreateSummary[] = [];
     for (let index = 0; index < items.length; index += BATCH_SIZE) {
@@ -246,8 +272,8 @@ export class MetadataOnlyBookService {
           if (error instanceof ConflictException) {
             const response = error.getResponse();
             if (typeof response === 'object' && response !== null) {
-              const { code, candidates, overflow } = response as { code?: string; candidates?: number[]; overflow?: boolean };
-              if (code === 'AMBIGUOUS_METADATA_ONLY_BOOK' || candidates?.length || overflow) {
+              const { errorCode, candidates, overflow } = response as { errorCode?: string; candidates?: number[]; overflow?: boolean };
+              if (errorCode === 'AMBIGUOUS_METADATA_ONLY_BOOK' || candidates?.length || overflow) {
                 summaries.push({ bookId: 0, outcome: 'ambiguous', candidates });
                 continue;
               }

@@ -8,6 +8,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import CollectionMembershipList from './CollectionMembershipList.vue'
 import { useCollections } from '../composables/useCollections'
+import { useAddProviderBook } from '../composables/useAddProviderBook'
+import { useCollectionSourceName } from '../composables/useCollectionSourceName'
+import { providerBookMismatch } from '../lib/provider-book'
 import IconPicker from '@/components/IconPicker.vue'
 import type { BookCard, BookSelectionPayload, Collection } from '@bookorbit/types'
 import { useVirtualKeyboard } from '@/composables/useVirtualKeyboard'
@@ -81,6 +84,9 @@ const previewResult = ref<{
   ambiguous: number
 } | null>(null)
 const metadataSearch = useMetadataSearch()
+const providerBooks = useAddProviderBook()
+const previewCollection = computed(() => localCollections.value.find((collection) => collection.id === previewCollectionId.value) ?? null)
+const { sourceName: previewSourceName } = useCollectionSourceName(previewCollection)
 const DISCOVERY_BOOKS_PAGE_SIZE = 100
 const DISCOVERY_BATCH_SIZE = 100
 
@@ -308,15 +314,14 @@ function handleDeselectAll() {
 
 function isPreviewCollectionCompatible(collection: Collection): boolean {
   if (collection.libraryId !== selectedLibraryId.value) return false
-  if (collection.type === 'custom') return true
+  if (collection.type === 'custom' || previewMode.value === 'book') return true
   if (previewMode.value === 'author') return collection.type === 'author' && collection.authorId === previewSelectedEntityId.value
   if (previewMode.value === 'series') return collection.type === 'series' && collection.seriesId === previewSelectedEntityId.value
   return false
 }
 
 function isSelectedPreviewCollectionCompatible(): boolean {
-  const collection = localCollections.value.find((item) => item.id === previewCollectionId.value)
-  return collection != null && isPreviewCollectionCompatible(collection)
+  return previewCollection.value !== null && isPreviewCollectionCompatible(previewCollection.value)
 }
 
 function newPreviewResult(selected: number) {
@@ -466,51 +471,32 @@ function existingMatch(candidate: MetadataCandidate) {
   return existingBooks.value.find((book) => book.title?.trim().toLowerCase() === title && book.libraryId === selectedLibraryId.value) ?? null
 }
 
+function candidateMismatch(candidate: MetadataCandidate): string | null {
+  const collection = previewCollection.value
+  if (!collection || !previewSourceName.value) return null
+  const mismatch = providerBookMismatch(candidate, collection.type, previewSourceName.value)
+  if (!mismatch) return null
+  return t(`collection.providerBooks.${mismatch === 'author' ? 'notByAuthor' : 'notInSeries'}`, { name: previewSourceName.value })
+}
+
+function canAddCandidate(candidate: MetadataCandidate): boolean {
+  if (!isSelectedPreviewCollectionCompatible() || providerBooks.stateOf(candidate) === 'adding') return false
+  return previewCollection.value?.type === 'custom' || (previewSourceName.value !== null && candidateMismatch(candidate) === null)
+}
+
 async function handleAddPreviewCandidate(candidate: MetadataCandidate) {
-  if (previewCollectionId.value == null || selectedLibraryId.value == null) return
-  const providerIdentifiers: Record<string, string> = {}
-  if (candidate.providerId) providerIdentifiers[candidate.provider] = candidate.providerId
-  try {
-    const response = await api(`/api/v1/collections/${previewCollectionId.value}/discover-books`, {
-      method: 'POST',
-      body: JSON.stringify({
-        libraryId: selectedLibraryId.value,
-        items: [
-          {
-            libraryId: selectedLibraryId.value,
-            title: candidate.title ?? candidate.displayTitle ?? '',
-            authors: candidate.authors ?? [],
-            series: candidate.seriesName ? { name: candidate.seriesName, position: candidate.seriesIndex } : undefined,
-            description: candidate.description,
-            publishedYear: candidate.publishedYear,
-            publisher: candidate.publisher,
-            language: candidate.language,
-            isbns: candidate.isbn13 ? [candidate.isbn13] : [],
-            providerIdentifiers,
-            coverUrl: candidate.coverUrl,
-          },
-        ],
-      }),
-    })
-    if (!response.ok) throw new Error('Bulk discovery addition failed')
-    const result = (await response.json()) as { ambiguous?: number; alreadyInCollection?: number; failed?: number }
-    if (result.ambiguous) {
-      toast.error(t('collection.preview.resultReview', { count: result.ambiguous }))
-      return
-    }
-    if (result.failed) {
-      toast.error(t('collection.preview.resultFailed', { count: result.failed }))
-      return
-    }
-    if (result.alreadyInCollection) {
-      toast.success(t('collection.preview.resultAlready', { count: result.alreadyInCollection }))
-    } else {
-      toast.success(t('collection.preview.addIndividual'))
-    }
-    emit('done')
-  } catch {
-    toast.error(t('collection.addToSheet.addFailed'))
+  if (!canAddCandidate(candidate) || selectedLibraryId.value == null) return
+  const state = await providerBooks.add(candidate, selectedLibraryId.value, previewCollection.value)
+  if (state === 'similar' || state === 'duplicate') {
+    toast.error(t('collection.preview.resultReview', { count: 1 }))
+    return
   }
+  if (state === 'failed') {
+    toast.error(t('collection.addToSheet.addFailed'))
+    return
+  }
+  toast.success(state === 'existing' ? t('collection.preview.resultAlready', { count: 1 }) : t('collection.providerBooks.added'))
+  emit('done')
 }
 
 function membershipCount(collection: Collection): number {
@@ -719,12 +705,13 @@ function handleFocusOut(e: FocusEvent) {
                       : t('collection.preview.notInLibrary')
                   }}
                 </p>
+                <p v-if="candidateMismatch(candidate)" class="mt-1 text-xs">{{ candidateMismatch(candidate) }}</p>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
                   class="mt-2"
-                  :disabled="previewCollectionId == null"
+                  :disabled="!canAddCandidate(candidate)"
                   @click="handleAddPreviewCandidate(candidate)"
                 >
                   {{ t('collection.preview.addIndividual') }}

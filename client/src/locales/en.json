@@ -13308,6 +13308,28 @@
       "loadFailed": "Could not load source details.",
       "addBooks": "Add books"
     },
+    "providerBooks": {
+      "action": "Find new books",
+      "title": "Find new books",
+      "description": "Search online providers and add books to {name}. They are added without files.",
+      "searchLabel": "Search providers",
+      "searchPlaceholder": "Title or ISBN",
+      "searching": "Searching providers...",
+      "noResults": "No provider found a match for this search.",
+      "interrupted": "No answer from {names}. Try again later.",
+      "noProviders": "No metadata provider is turned on.",
+      "sourceFailed": "Could not load what this collection follows.",
+      "add": "Add",
+      "addAnyway": "Add anyway",
+      "adding": "Adding...",
+      "added": "Added",
+      "existing": "Already here",
+      "similar": "A similar book is already in this library.",
+      "duplicate": "Several similar books are already in this library, so this one was not added.",
+      "failed": "Could not add this book.",
+      "notByAuthor": "Not by {name}",
+      "notInSeries": "Not listed in the series {name}"
+    },
     "addBooksDialog": {
       "title": "Add books to collection",
       "description": "Search available books, select them, and add them to {name}.",

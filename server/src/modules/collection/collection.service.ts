@@ -1,7 +1,14 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { and, type SQL } from 'drizzle-orm';
 
-import { normalizeCoverAspectRatio, type BookQuery, type BooksPage, type JumpBucketsQuery, type JumpBucketsResponse } from '@bookorbit/types';
+import {
+  isSameName,
+  normalizeCoverAspectRatio,
+  type BookQuery,
+  type BooksPage,
+  type JumpBucketsQuery,
+  type JumpBucketsResponse,
+} from '@bookorbit/types';
 import { BookChangesService } from '../../common/book-changes/book-changes.service';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { resolveTimeZone } from '../../common/utils/timezone.utils';
@@ -19,6 +26,7 @@ import { UpdateCollectionDto } from './dto/update-collection.dto';
 import { AssignCollectionLibraryDto } from './dto/assign-collection-library.dto';
 import { CollectionRepository } from './collection.repository';
 import { MetadataOnlyBookService } from '../book/metadata-only-book.service';
+import type { CreateMetadataOnlyBookDto } from '../book/dto/create-metadata-only-book.dto';
 import type { DiscoverBooksDto } from './dto/discover-books.dto';
 import type { UpdateCollectionFollowingDto } from './dto/update-collection-following.dto';
 import { CollectionFollowingService } from './collection-following.service';
@@ -143,7 +151,7 @@ export class CollectionService {
   async listDiscoveries(id: number, user: RequestUser, status: string | undefined, limit: number, offset: number) {
     const collection = await this.getWritableCollectionOrThrow(id, user);
     this.assertFollowableCollection(collection);
-    return this.getFollowingService().list(id, collection.libraryId!, status, limit, offset);
+    return this.getFollowingService().list(id, collection.libraryId!, user, status, limit, offset);
   }
 
   async approveDiscoveries(
@@ -459,6 +467,31 @@ export class CollectionService {
     }
   }
 
+  /**
+   * Providers spell a name their own way ("J. K. Rowling", "J.K. Rowling"). An item of an author or
+   * series collection must name its source, and takes the library's spelling so it links to it.
+   */
+  private async withCollectionSource(collection: CollectionWithHierarchy, items: CreateMetadataOnlyBookDto[]): Promise<CreateMetadataOnlyBookDto[]> {
+    if (collection.type === 'author' && collection.authorId != null) {
+      const [author] = await this.collectionRepo.findAuthorById(collection.authorId);
+      return items.map((item) => {
+        const index = author ? item.authors.findIndex((name) => isSameName(name, author.name)) : -1;
+        if (index < 0) throw new BadRequestException('Discovered books must include the collection author');
+        return { ...item, authors: item.authors.map((name, position) => (position === index ? author!.name : name)) };
+      });
+    }
+    if (collection.type === 'series' && collection.seriesId != null) {
+      const [series] = await this.collectionRepo.findSeriesById(collection.seriesId);
+      return items.map((item) => {
+        if (!series || !item.series || !isSameName(item.series.name, series.name)) {
+          throw new BadRequestException('Discovered books must belong to the collection series');
+        }
+        return { ...item, series: { ...item.series, name: series.name } };
+      });
+    }
+    return items;
+  }
+
   async addDiscoveredBooks(id: number, dto: DiscoverBooksDto, user: RequestUser) {
     const collection = await this.getWritableCollectionOrThrow(id, user);
     if (collection.libraryId == null) {
@@ -479,7 +512,7 @@ export class CollectionService {
 
     if (dto.bookIds) {
       const bookIds = [...new Set(dto.bookIds)];
-      const libraryRows = await this.collectionRepo.findBookLibraryIds(bookIds);
+      const libraryRows = await this.collectionRepo.findBookLibraryIds(bookIds, await this.buildViewerBookWhere(user));
       if (libraryRows.length !== bookIds.length || libraryRows.some((row) => row.libraryId !== collection.libraryId)) {
         throw new BadRequestException('Discovered books must belong to the collection library');
       }
@@ -519,22 +552,8 @@ export class CollectionService {
       throw new BadRequestException('Metadata-only book creation is unavailable');
     }
 
-    if (collection.type === 'author' && collection.authorId != null) {
-      const [author] = await this.collectionRepo.findAuthorById(collection.authorId);
-      const normalizedAuthor = author?.name.trim().toLocaleLowerCase();
-      if (!normalizedAuthor || dto.items.some((item) => !item.authors.some((name) => name.trim().toLocaleLowerCase() === normalizedAuthor))) {
-        throw new BadRequestException('Discovered books must include the collection author');
-      }
-    }
-    if (collection.type === 'series' && collection.seriesId != null) {
-      const [series] = await this.collectionRepo.findSeriesById(collection.seriesId);
-      const normalizedSeries = series?.name.trim().toLocaleLowerCase();
-      if (!normalizedSeries || dto.items.some((item) => item.series?.name.trim().toLocaleLowerCase() !== normalizedSeries)) {
-        throw new BadRequestException('Discovered books must belong to the collection series');
-      }
-    }
-
-    const items = dto.items.map((item) => ({ ...item, libraryId: collection.libraryId! }));
+    const sourced = await this.withCollectionSource(collection, dto.items);
+    const items = sourced.map((item) => ({ ...item, libraryId: collection.libraryId! }));
     let summaries = await this.metadataOnlyBookService.createBatch(items, user);
     const resolvedBookIds = [...new Set(summaries.filter((summary) => summary.bookId > 0).map((summary) => summary.bookId))];
     if (collection.type === 'author' && collection.authorId != null && resolvedBookIds.length > 0) {
@@ -615,12 +634,13 @@ export class CollectionService {
   async getSourceBookIds(id: number, user: RequestUser): Promise<number[]> {
     const collection = await this.getReadableCollectionOrThrow(id, user);
     if (collection.libraryId == null) return [];
+    const visibleBooksWhere = await this.buildViewerBookWhere(user);
     if (collection.type === 'author' && collection.authorId != null) {
-      const rows = await this.collectionRepo.findAuthorBookIds(collection.authorId, collection.libraryId);
+      const rows = await this.collectionRepo.findAuthorBookIds(collection.authorId, collection.libraryId, visibleBooksWhere);
       return rows.map((row) => row.bookId);
     }
     if (collection.type === 'series' && collection.seriesId != null) {
-      const rows = await this.collectionRepo.findSeriesBookIds(collection.seriesId, collection.libraryId);
+      const rows = await this.collectionRepo.findSeriesBookIds(collection.seriesId, collection.libraryId, visibleBooksWhere);
       return rows.map((row) => row.bookId);
     }
     return [];
