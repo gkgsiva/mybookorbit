@@ -8,38 +8,84 @@ on:
 permissions:
   contents: read
 
+env:
+  E2E_DATABASE_URL: postgres://bookorbit:bookorbit@localhost:5432/bookorbit_e2e
+  NODE_ENV: test
+  JWT_SECRET: scanner-e2e-secret-1234
+  JWT_EXPIRES_IN: 15m
+  JWT_REFRESH_EXPIRES_IN: 7d
+  BOOKS_PATH: ../local/data
+  APP_URL: http://localhost:6263
+
 jobs:
-  secrets:
-    name: Which storage secrets exist
+  trial:
+    name: Try the storage on the real bucket
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: List the names that are set, never the values
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18-trixie
         env:
-          HAS_AWS_ACCESS_KEY_ID: ${{ (secrets.AWS_ACCESS_KEY_ID != '' && 'secret') || (vars.AWS_ACCESS_KEY_ID != '' && 'variable') || 'no' }}
-          HAS_AWS_SECRET_ACCESS_KEY: ${{ (secrets.AWS_SECRET_ACCESS_KEY != '' && 'secret') || (vars.AWS_SECRET_ACCESS_KEY != '' && 'variable') || 'no' }}
-          HAS_AWS_REGION: ${{ (secrets.AWS_REGION != '' && 'secret') || (vars.AWS_REGION != '' && 'variable') || 'no' }}
-          HAS_AWS_DEFAULT_REGION: ${{ (secrets.AWS_DEFAULT_REGION != '' && 'secret') || (vars.AWS_DEFAULT_REGION != '' && 'variable') || 'no' }}
-          HAS_S3_ACCESS_KEY_ID: ${{ (secrets.S3_ACCESS_KEY_ID != '' && 'secret') || (vars.S3_ACCESS_KEY_ID != '' && 'variable') || 'no' }}
-          HAS_S3_ACCESS_KEY: ${{ (secrets.S3_ACCESS_KEY != '' && 'secret') || (vars.S3_ACCESS_KEY != '' && 'variable') || 'no' }}
-          HAS_S3_SECRET_ACCESS_KEY: ${{ (secrets.S3_SECRET_ACCESS_KEY != '' && 'secret') || (vars.S3_SECRET_ACCESS_KEY != '' && 'variable') || 'no' }}
-          HAS_S3_SECRET_KEY: ${{ (secrets.S3_SECRET_KEY != '' && 'secret') || (vars.S3_SECRET_KEY != '' && 'variable') || 'no' }}
-          HAS_S3_REGION: ${{ (secrets.S3_REGION != '' && 'secret') || (vars.S3_REGION != '' && 'variable') || 'no' }}
-          HAS_S3_BUCKET: ${{ (secrets.S3_BUCKET != '' && 'secret') || (vars.S3_BUCKET != '' && 'variable') || 'no' }}
-          HAS_S3_BUCKET_NAME: ${{ (secrets.S3_BUCKET_NAME != '' && 'secret') || (vars.S3_BUCKET_NAME != '' && 'variable') || 'no' }}
-          HAS_AWS_S3_BUCKET: ${{ (secrets.AWS_S3_BUCKET != '' && 'secret') || (vars.AWS_S3_BUCKET != '' && 'variable') || 'no' }}
-          HAS_AWS_BUCKET: ${{ (secrets.AWS_BUCKET != '' && 'secret') || (vars.AWS_BUCKET != '' && 'variable') || 'no' }}
-          HAS_AWS_BUCKET_NAME: ${{ (secrets.AWS_BUCKET_NAME != '' && 'secret') || (vars.AWS_BUCKET_NAME != '' && 'variable') || 'no' }}
-          HAS_S3_ENDPOINT: ${{ (secrets.S3_ENDPOINT != '' && 'secret') || (vars.S3_ENDPOINT != '' && 'variable') || 'no' }}
-          HAS_S3_ENDPOINT_URL: ${{ (secrets.S3_ENDPOINT_URL != '' && 'secret') || (vars.S3_ENDPOINT_URL != '' && 'variable') || 'no' }}
-          HAS_BUCKETEER_AWS_ACCESS_KEY_ID: ${{ (secrets.BUCKETEER_AWS_ACCESS_KEY_ID != '' && 'secret') || (vars.BUCKETEER_AWS_ACCESS_KEY_ID != '' && 'variable') || 'no' }}
-          HAS_BUCKETEER_AWS_SECRET_ACCESS_KEY: ${{ (secrets.BUCKETEER_AWS_SECRET_ACCESS_KEY != '' && 'secret') || (vars.BUCKETEER_AWS_SECRET_ACCESS_KEY != '' && 'variable') || 'no' }}
-          HAS_BUCKETEER_BUCKET_NAME: ${{ (secrets.BUCKETEER_BUCKET_NAME != '' && 'secret') || (vars.BUCKETEER_BUCKET_NAME != '' && 'variable') || 'no' }}
-          HAS_BUCKETEER_AWS_REGION: ${{ (secrets.BUCKETEER_AWS_REGION != '' && 'secret') || (vars.BUCKETEER_AWS_REGION != '' && 'variable') || 'no' }}
-          HAS_TRIAL_S3_KEY_ID: ${{ (secrets.TRIAL_S3_KEY_ID != '' && 'secret') || (vars.TRIAL_S3_KEY_ID != '' && 'variable') || 'no' }}
-          HAS_TRIAL_S3_SECRET: ${{ (secrets.TRIAL_S3_SECRET != '' && 'secret') || (vars.TRIAL_S3_SECRET != '' && 'variable') || 'no' }}
-          HAS_TRIAL_S3_BUCKET: ${{ (secrets.TRIAL_S3_BUCKET != '' && 'secret') || (vars.TRIAL_S3_BUCKET != '' && 'variable') || 'no' }}
-          HAS_TRIAL_S3_REGION: ${{ (secrets.TRIAL_S3_REGION != '' && 'secret') || (vars.TRIAL_S3_REGION != '' && 'variable') || 'no' }}
-          HAS_HEROKU_API_KEY: ${{ (secrets.HEROKU_API_KEY != '' && 'secret') || (vars.HEROKU_API_KEY != '' && 'variable') || 'no' }}
-          HAS_HEROKU_APP_NAME: ${{ (secrets.HEROKU_APP_NAME != '' && 'secret') || (vars.HEROKU_APP_NAME != '' && 'variable') || 'no' }}
-        run: echo "::notice title=Storage secrets::$(env | grep '^HAS_' | grep -v '=no$' | sort | tr '\n' ' ')"
+          POSTGRES_USER: bookorbit
+          POSTGRES_PASSWORD: bookorbit
+          POSTGRES_DB: bookorbit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U bookorbit"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: "26"
+
+      - name: Install media tools
+        run: |
+          sudo apt-get update || true
+          sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils
+
+      - name: Prepare the throwaway database
+        working-directory: server
+        run: |
+          npx tsx src/scripts/db-prepare-e2e.ts
+          DATABASE_URL=$E2E_DATABASE_URL npx tsx src/scripts/migrate.ts
+          DATABASE_URL=$E2E_DATABASE_URL npx tsx src/scripts/cloud/migrate.ts
+
+      # Reads the app's settings and keeps only the S3 ones, in this step's memory. Changes nothing in Heroku.
+      - name: Run the trial
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          APP: ${{ secrets.HEROKU_APP_NAME }}
+          APP_DATA_PATH: ${{ runner.temp }}/bookorbit-data
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          settings=$(curl -sf "https://api.heroku.com/apps/$APP/config-vars" \
+            -H "Authorization: Bearer $HEROKU_API_KEY" -H "Accept: application/vnd.heroku+json; version=3" \
+            | jq -c '{
+                S3_BUCKET_NAME: (.S3_BUCKET_NAME // .S3_BUCKET // .BUCKETEER_BUCKET_NAME),
+                AWS_ACCESS_KEY_ID: (.AWS_ACCESS_KEY_ID // .BUCKETEER_AWS_ACCESS_KEY_ID),
+                AWS_SECRET_ACCESS_KEY: (.AWS_SECRET_ACCESS_KEY // .BUCKETEER_AWS_SECRET_ACCESS_KEY),
+                AWS_REGION: (.AWS_REGION // .AWS_DEFAULT_REGION // .BUCKETEER_AWS_REGION),
+                S3_ENDPOINT: (.S3_ENDPOINT // .S3_ENDPOINT_URL),
+                S3_FORCE_PATH_STYLE: .S3_FORCE_PATH_STYLE
+              } | with_entries(select(.value != null and .value != ""))')
+          unset HEROKU_API_KEY APP
+          for name in S3_BUCKET_NAME AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_ENDPOINT; do
+            value=$(jq -r --arg n "$name" '.[$n] // empty' <<<"$settings")
+            if [ -n "$value" ]; then echo "::add-mask::$value"; fi
+          done
+          echo "S3 settings found: $(jq -r 'keys | join(", ")' <<<"$settings")"
+          eval "$(jq -r 'to_entries[] | "export \(.key)=\(.value | tostring | @sh)"' <<<"$settings")"
+          bash scripts/cloud/s3-trial.sh | tee "$RUNNER_TEMP/result.txt" && ok=1 || ok=0
+          echo "::notice title=Trial result::$(grep -E '^(PASS|FAIL|INFO)| ✓ | × |Tests ' "$RUNNER_TEMP/result.txt" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          [ "$ok" = 1 ]
