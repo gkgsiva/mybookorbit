@@ -20337,7 +20337,8 @@
     "importedGuides": "Imported story guides",
     "magazines": "Magazines",
     "magazineItem": "Magazine",
-    "discover": "Discover"
+    "discover": "Discover",
+    "bucketFiles": "Match Bucket Files"
   },
   "tts": {
     "readerControls": {
@@ -22006,6 +22007,69 @@
       "percentRead": "{percent}% read",
       "removeBook": "Remove {title} from this device",
       "total": "{count, plural, one {# book, {size} on this device} other {# books, {size} on this device}}"
+    }
+  },
+  "bookSources": {
+    "title": "Get a file for this book",
+    "bucket": {
+      "choose": "Choose from bucket",
+      "search": "Search the bucket by author or title",
+      "browse": "Browse folders",
+      "hideBrowser": "Hide folders",
+      "up": "Up one folder",
+      "root": "Top of the bucket",
+      "use": "Use",
+      "useNamed": "Use {name}",
+      "score": "{score}%",
+      "scoreHint": "How well the file name fits the title and author",
+      "looking": "Looking for files that fit this book",
+      "noSuggestions": "No file in the bucket looks like this book.",
+      "noResults": "No files match.",
+      "emptyFolder": "No folders or book files here.",
+      "truncated": "Only part of this folder is shown. Use the search to find other files.",
+      "loadFailed": "The bucket could not be read. Try again.",
+      "copying": "Copying the file into this book's folder. The original stays where it is.",
+      "copyFailed": "The file was not added: {reason}"
+    },
+    "irc": {
+      "open": "Get from IRC",
+      "query": "Words to search for on IRC",
+      "search": "Search",
+      "progress": "Download progress",
+      "noResults": "Nothing on IRC looks like this book.",
+      "best": "Best",
+      "download": "Download",
+      "downloadNamed": "Download {name}",
+      "showMore": "{count, plural, one {Show # more} other {Show # more}}"
+    },
+    "scurry": {
+      "open": "Open in scurry"
+    },
+    "match": {
+      "open": "Match files from the bucket",
+      "title": "Match files from the bucket",
+      "back": "Back to the library",
+      "backTo": "Back to {library}",
+      "description": "Books in this library that have no file, with the files in your bucket that fit them best. A file you use is copied into the book's folder.",
+      "matchAll": "Match all clear matches",
+      "matchAllHint": "Only takes a file when its name fits the title and author well and no other file fits as well. You decide on the rest below.",
+      "nothingClear": "No clear matches found. Choose files for the books below.",
+      "running": "Copied {done} of {total}",
+      "finished": "{count, plural, one {Added a file to # book.} other {Added files to # books.}}",
+      "failed": "{count, plural, one {# file could not be added.} other {# files could not be added.}}",
+      "filter": "Filter by title, author or series",
+      "count": "{count, plural, one {# book without a file} other {# books without a file}}",
+      "loading": "Comparing your books with the bucket",
+      "loadFailed": "The books could not be loaded.",
+      "noFilterResults": "No books match.",
+      "empty": "Every book in this library has a file.",
+      "series": "{series} #{number}",
+      "best": "Best fit: {name} ({score}%)",
+      "untitled": "Untitled",
+      "pages": "Pages",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page} of {pages}"
     }
   }
 }

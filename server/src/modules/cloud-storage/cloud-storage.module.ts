@@ -5,6 +5,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AppDataMirrorService } from './app-data-mirror.service';
 import { BookFileObjectsRepository } from './book-file-objects.repository';
 import { BookFileSyncService } from './book-file-sync.service';
+import { BucketFilesService } from './bucket-files.service';
 import { CloudFileResponder } from './cloud-file-responder.service';
 import { CloudHooksRegistrar } from './cloud-hooks.registrar';
 import { CloudHydrationInterceptor } from './cloud-hydration.interceptor';
@@ -50,6 +51,7 @@ import { StorageFoldersService } from './storage-folders.service';
     AppDataMirrorService,
     StorageFoldersRepository,
     StorageFoldersService,
+    BucketFilesService,
     CloudFileResponder,
     CloudFolderScanService,
     CloudSyncService,
@@ -57,5 +59,6 @@ import { StorageFoldersService } from './storage-folders.service';
     CloudHooksRegistrar,
     CloudLibraryLifecycleListener,
   ],
+  exports: [BucketFilesService],
 })
 export class CloudStorageModule {}

@@ -1,11 +1,11 @@
 import { createHash } from 'crypto';
-import { createReadStream } from 'fs';
+import { createReadStream, type Dirent } from 'fs';
 import { copyFile, mkdir, readdir, rm, rmdir, stat } from 'fs/promises';
 import { dirname, join, relative, sep } from 'path';
 import type { Readable } from 'stream';
 
 import { writeStreamAtomically } from './atomic-write';
-import type { ByteRange, ListPage, StorageProvider, StoredObject } from './storage-provider';
+import type { ByteRange, FolderPage, ListPage, StorageProvider, StoredObject } from './storage-provider';
 
 /**
  * Stores objects in a local directory. Used for development and tests, so cloud mode can run end
@@ -85,6 +85,18 @@ export class FilesystemStorageProvider implements StorageProvider {
     const objects = await Promise.all(page.map((key) => this.describe(key, this.pathFor(key))));
     const last = page.at(-1);
     return { objects, nextToken: last && matching.at(-1) !== last ? last : null };
+  }
+
+  async listFolder(prefix: string): Promise<FolderPage> {
+    const dir = prefix ? this.pathFor(prefix.replace(/\/$/, '')) : this.root;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    const names = (keep: (entry: Dirent) => boolean) =>
+      entries
+        .filter(keep)
+        .map((entry) => entry.name)
+        .sort();
+    const objects = await Promise.all(names((entry) => entry.isFile()).map((name) => this.describe(`${prefix}${name}`, join(dir, name))));
+    return { folders: names((entry) => entry.isDirectory()), objects, nextToken: null };
   }
 
   async createFolder(key: string): Promise<void> {

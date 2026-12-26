@@ -181,7 +181,7 @@ aws s3 cp Dune.epub "s3://your-bucket/siva/data/libraries/Science Fiction/Dune -
 
 Press **Scan** on the library. Each file is downloaded once to read its details, then linked where it is. The scan handles `INGEST_CONCURRENCY` files at a time (1 by default on Heroku). A file that fails three times is skipped until it changes; the status route shows the counts.
 
-Existing files of the old library are not linked or copied. To carry over avatars, personal fonts, server fonts and icons, see [Switching the live app](SWITCH_OVER.md).
+Files elsewhere in the bucket, such as those of the old library, can be copied to their books from the app: see [Getting files for books](GET_BOOK_FILES.md). To carry over avatars, personal fonts, server fonts and icons, see [Switching the live app](SWITCH_OVER.md).
 
 ## Features that are off in cloud mode
 

@@ -8,6 +8,7 @@ import {
   NoSuchKey,
   PutObjectCommand,
   S3Client,
+  type ListObjectsV2CommandOutput,
   type S3ClientConfig,
 } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
@@ -17,7 +18,7 @@ import { Readable } from 'stream';
 
 import type { CloudStorageConfig } from '../cloud-storage.config';
 import { writeStreamAtomically } from './atomic-write';
-import type { ByteRange, ListPage, PresignGetOptions, StorageProvider, StoredObject } from './storage-provider';
+import type { ByteRange, FolderPage, ListPage, PresignGetOptions, StorageProvider, StoredObject } from './storage-provider';
 
 const MULTIPART_PART_SIZE = 16 * 1024 * 1024;
 const MULTIPART_QUEUE_SIZE = 2;
@@ -33,6 +34,15 @@ function isNotFound(err: unknown): boolean {
   if (err instanceof NotFound || err instanceof NoSuchKey) return true;
   const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
   return status === 404;
+}
+
+function toListPage(res: ListObjectsV2CommandOutput): ListPage {
+  return {
+    objects: (res.Contents ?? [])
+      .filter((o) => o.Key && !o.Key.endsWith('/'))
+      .map((o) => ({ key: o.Key!, size: o.Size ?? 0, etag: stripQuotes(o.ETag), lastModified: o.LastModified ?? null })),
+    nextToken: res.IsTruncated ? (res.NextContinuationToken ?? null) : null,
+  };
 }
 
 export class S3StorageProvider implements StorageProvider {
@@ -114,11 +124,16 @@ export class S3StorageProvider implements StorageProvider {
     const res = await this.client.send(
       new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: continuationToken ?? undefined, MaxKeys: maxKeys }),
     );
+    return toListPage(res);
+  }
+
+  async listFolder(prefix: string, continuationToken?: string | null): Promise<FolderPage> {
+    const res = await this.client.send(
+      new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, Delimiter: '/', ContinuationToken: continuationToken ?? undefined }),
+    );
     return {
-      objects: (res.Contents ?? [])
-        .filter((o) => o.Key && !o.Key.endsWith('/'))
-        .map((o) => ({ key: o.Key!, size: o.Size ?? 0, etag: stripQuotes(o.ETag), lastModified: o.LastModified ?? null })),
-      nextToken: res.IsTruncated ? (res.NextContinuationToken ?? null) : null,
+      folders: (res.CommonPrefixes ?? []).map((common) => common.Prefix!.slice(prefix.length, -1)).filter(Boolean),
+      ...toListPage(res),
     };
   }
 

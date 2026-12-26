@@ -1,0 +1,81 @@
+import { mkdtemp, rm, writeFile } from 'fs/promises';
+import type { ModuleRef } from '@nestjs/core';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import type { Readable } from 'stream';
+import { text } from 'stream/consumers';
+
+import type { RequestUser } from '../../common/types/request-user';
+import type { BucketFilesService } from '../cloud-storage/bucket-files.service';
+import { BucketCopyQueue } from './bucket-copy-queue.service';
+
+const user = { id: 7 } as RequestUser;
+
+describe('BucketCopyQueue', () => {
+  let dir: string;
+  let release: (() => void)[];
+  let added: [number, string, string][];
+  let queue: BucketCopyQueue;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'copy-queue-'));
+    release = [];
+    added = [];
+    const bucket = {
+      withLocalCopy: async (key: string, use: (path: string) => Promise<unknown>) => {
+        await new Promise<void>((resolve) => release.push(resolve));
+        if (key.includes('gone')) throw new Error('NoSuchKey');
+        const path = join(dir, 'file');
+        await writeFile(path, `bytes of ${key}`);
+        return use(path);
+      },
+    } as unknown as BucketFilesService;
+    const upload = {
+      addFileToBook: async (bookId: number, filename: string, stream: Readable) => {
+        added.push([bookId, filename, await text(stream)]);
+      },
+    };
+    queue = new BucketCopyQueue(bucket, { get: () => upload } as unknown as ModuleRef);
+  });
+
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  async function next(): Promise<void> {
+    await vi.waitFor(() => expect(release.length).toBeGreaterThan(0));
+    release.shift()!();
+  }
+
+  it('copies one file at a time and keeps the count when more are added', async () => {
+    expect(queue.libraryStatus(1)).toEqual({ running: false, total: 0, processed: 0, failed: 0 });
+    expect(queue.add(1, [{ bookId: 10, key: 'old/Dune.epub' }], user)).toBe(1);
+    expect(
+      queue.add(
+        1,
+        [
+          { bookId: 10, key: 'old/Dune.pdf' },
+          { bookId: 11, key: 'old/gone.epub' },
+        ],
+        user,
+      ),
+    ).toBe(1);
+    expect(queue.bookStatus(10)).toEqual({ state: 'waiting', error: null });
+
+    await next();
+    await vi.waitFor(() => expect(queue.bookStatus(10).state).toBe('done'));
+    expect(added).toEqual([[10, 'Dune.epub', 'bytes of old/Dune.epub']]);
+    expect(queue.bookStatus(11).state).toBe('waiting');
+
+    await next();
+    await vi.waitFor(() => expect(queue.libraryStatus(1)).toEqual({ running: false, total: 2, processed: 2, failed: 1 }));
+    expect(queue.bookStatus(11)).toEqual({ state: 'error', error: 'NoSuchKey' });
+  });
+
+  it('lets a failed book be tried again', async () => {
+    queue.add(1, [{ bookId: 11, key: 'old/gone.epub' }], user);
+    await next();
+    await vi.waitFor(() => expect(queue.bookStatus(11).state).toBe('error'));
+    expect(queue.add(1, [{ bookId: 11, key: 'old/Dune.epub' }], user)).toBe(1);
+    await next();
+    await vi.waitFor(() => expect(queue.bookStatus(11)).toEqual({ state: 'done', error: null }));
+  });
+});

@@ -131,6 +131,13 @@ When BookOrbit runs with S3 storage, creating a library asks for no folder. Each
 
 See [HEROKU.md](HEROKU.md) for the folder layout and setup.
 
+## Get files from the bucket, IRC or scurry
+
+- Open a book, then **Files**, for **Choose from bucket**, **Get from IRC** and **Open in scurry**.
+- Open a library and press **Match files from the bucket** to find files for all of its books without one.
+- A file from the bucket is copied into the book's folder. The original stays where it is.
+- Which buttons show depends on the server's settings and your permissions. See [GET_BOOK_FILES.md](GET_BOOK_FILES.md).
+
 ## Install the app and read offline
 
 Use the install icon at the bottom of the sidebar to open BookOrbit from its own icon. On iPhone and iPad it shows the Add to Home Screen steps instead.
