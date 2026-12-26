@@ -678,6 +678,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { titleRow: true, title: (to) => fallbackById('titles.library', numericParam(to, 'id')) },
       },
       {
+        path: '/library/:id/bucket-files',
+        name: 'library-bucket-files',
+        component: () => import('@/features/book-sources/views/BucketMatchView.vue'),
+        meta: { title: () => t('titles.bucketFiles') },
+      },
+      {
         path: '/smart-scope/:id',
         name: 'smartScope',
         component: () => import('@/views/SmartScopeView.vue'),

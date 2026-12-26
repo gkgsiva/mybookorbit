@@ -22,6 +22,9 @@ GET /audiobooks/:bookId/assets/:assetId/content
 GET /audiobooks/:bookId/bookmarks
 GET /audiobooks/:bookId/manifest
 GET /audiobooks/:bookId/playback-state
+GET /book-sources/books/:bookId/bucket-file
+GET /book-sources/books/:bookId/irc-jobs/:jobId
+GET /book-sources/books/:bookId/suggestions
 GET /books/:bookId/chapters/jobs
 GET /books/:bookId/chapters/jobs/:jobId
 GET /books/:bookId/chapters/lookup
@@ -89,6 +92,9 @@ PATCH /storygraph/books/:bookId/edition
 PATCH /storygraph/books/:bookId/link
 PATCH /storygraph/books/:bookId/sync-state
 POST /audiobooks/:bookId/bookmarks
+POST /book-sources/books/:bookId/bucket-file
+POST /book-sources/books/:bookId/irc-download
+POST /book-sources/books/:bookId/irc-search
 POST /books/:bookId/chapters/jobs/read
 POST /books/:bookId/chapters/jobs/revert
 POST /books/:bookId/chapters/revert
