@@ -31,6 +31,7 @@ import { UpdateCollectionDto } from './dto/update-collection.dto';
 import { AssignCollectionLibraryDto } from './dto/assign-collection-library.dto';
 import { CollectionService } from './collection.service';
 import { DiscoverBooksDto } from './dto/discover-books.dto';
+import { MatchBooksDto } from './dto/match-books.dto';
 import { UpdateCollectionFollowingDto } from './dto/update-collection-following.dto';
 import { CollectionDiscoverySelectionDto } from './dto/collection-discovery-selection.dto';
 
@@ -90,6 +91,12 @@ export class CollectionController {
   @Post('membership')
   findAllWithMembership(@Body() dto: CollectionBooksDto, @CurrentUser() user: RequestUser) {
     return this.collectionService.findAllWithSelectionMembership(dto, user);
+  }
+
+  @Post('match-books')
+  @HttpCode(HttpStatus.OK)
+  matchBooks(@Body() dto: MatchBooksDto, @CurrentUser() user: RequestUser) {
+    return this.collectionService.matchBooks(dto, user);
   }
 
   @Get(':id')

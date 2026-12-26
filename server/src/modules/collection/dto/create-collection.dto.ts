@@ -25,6 +25,15 @@ export class CreateCollectionDto {
   @IsInt()
   @Min(1)
   seriesId?: number;
+
+  /** Names the author or series instead of its id; one that does not exist yet is created. */
+  @IsOptional()
+  @Transform(({ value }) => trimString(value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  sourceName?: string;
+
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)

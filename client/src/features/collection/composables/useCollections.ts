@@ -77,6 +77,7 @@ export function useCollections() {
     type?: CollectionType,
     authorId?: number,
     seriesId?: number,
+    sourceName?: string,
   ): Promise<Collection> {
     const payload: CreateCollectionPayload = {
       name,
@@ -87,6 +88,7 @@ export function useCollections() {
       ...(type !== undefined && { type }),
       ...(authorId !== undefined && { authorId }),
       ...(seriesId !== undefined && { seriesId }),
+      ...(sourceName !== undefined && { sourceName }),
     }
     const res = await api('/api/v1/collections', {
       method: 'POST',

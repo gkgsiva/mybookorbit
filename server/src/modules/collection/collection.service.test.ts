@@ -98,7 +98,7 @@ function makeService() {
     emit: vi.fn(),
   };
   const bookChanges = { notify: vi.fn() };
-  const metadataOnlyBookService = { createBatch: vi.fn() };
+  const metadataOnlyBookService = { createBatch: vi.fn(), findIdentityMatches: vi.fn() };
 
   const service = new CollectionService(
     collectionRepo as never,
@@ -374,6 +374,41 @@ describe('CollectionService', () => {
         }),
       );
       expect(result).toEqual(expect.objectContaining({ type: 'author', followingEnabled: false }));
+    });
+
+    it.each(['author', 'series'] as const)('creates a collection for a new %s by name', async (type) => {
+      const { service, collectionRepo } = makeService();
+      collectionRepo.insertWithHierarchy.mockResolvedValue([makeCollection({ type })]);
+
+      await service.create({ libraryId: 100, type, sourceName: 'New Name', name: 'New Name', icon: 'FolderOpen' }, makeUser());
+
+      expect(collectionRepo.findAuthorById).not.toHaveBeenCalled();
+      expect(collectionRepo.findSeriesById).not.toHaveBeenCalled();
+      expect(collectionRepo.insertWithHierarchy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type }), 'New Name');
+    });
+
+    it('requires an id or a name for author and series collections', async () => {
+      const { service, collectionRepo } = makeService();
+      for (const type of ['author', 'series'] as const) {
+        await expect(service.create({ libraryId: 100, type, name: 'X', icon: 'FolderOpen' }, makeUser())).rejects.toThrow(BadRequestException);
+      }
+      expect(collectionRepo.insertWithHierarchy).not.toHaveBeenCalled();
+    });
+
+    it('matches books only for editors of the library, without the books hidden from them', async () => {
+      const { service, libraryService, metadataOnlyBookService } = makeService();
+      const match = (bookId: number, confirmed: boolean) => ({ bookId, confirmed });
+      metadataOnlyBookService.findIdentityMatches.mockResolvedValue([{ matches: [match(1, false), match(2, true)], overflow: false }]);
+      const dto = { libraryId: 100, items: [{ libraryId: 999, title: 'Book', authors: ['A'] }] };
+      const user = makeUser();
+
+      await expect(service.matchBooks(dto, user)).resolves.toEqual([{ matches: [match(2, true), match(1, false)] }]);
+      expect(metadataOnlyBookService.findIdentityMatches).toHaveBeenCalledWith([expect.objectContaining({ libraryId: 100 })], {
+        contentFilters: user.contentFilters,
+      });
+
+      libraryService.verifyAccessLevel.mockRejectedValue(new ForbiddenException());
+      await expect(service.matchBooks(dto, user)).rejects.toThrow(ForbiddenException);
     });
 
     it('creates a series-linked collection without enabling following', async () => {
@@ -929,6 +964,7 @@ describe('CollectionService', () => {
         requiringManualReview: 1,
         total: 3,
         bookIds: [1, 2],
+        unresolvedItems: [2],
       });
     });
 

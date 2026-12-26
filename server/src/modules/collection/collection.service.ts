@@ -8,6 +8,7 @@ import {
   type BooksPage,
   type JumpBucketsQuery,
   type JumpBucketsResponse,
+  type LibraryBookMatches,
 } from '@bookorbit/types';
 import { BookChangesService } from '../../common/book-changes/book-changes.service';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
@@ -25,14 +26,16 @@ import { ReorderCollectionsDto } from './dto/reorder-collections.dto';
 import { UpdateCollectionDto } from './dto/update-collection.dto';
 import { AssignCollectionLibraryDto } from './dto/assign-collection-library.dto';
 import { CollectionRepository } from './collection.repository';
-import { MetadataOnlyBookService } from '../book/metadata-only-book.service';
+import { MetadataOnlyBookService, requesterContentFilters } from '../book/metadata-only-book.service';
 import type { CreateMetadataOnlyBookDto } from '../book/dto/create-metadata-only-book.dto';
 import type { DiscoverBooksDto } from './dto/discover-books.dto';
+import type { MatchBooksDto } from './dto/match-books.dto';
 import type { UpdateCollectionFollowingDto } from './dto/update-collection-following.dto';
 import { CollectionFollowingService } from './collection-following.service';
 
 const COLLECTION_NOT_FOUND_MESSAGE = 'Collection not found';
 const COLLECTION_ACCESS_DENIED_MESSAGE = 'No access to this collection';
+const MAX_MATCHES_PER_BOOK = 10;
 
 type CollectionWithHierarchy = CollectionRow & {
   libraryId: number | null;
@@ -278,17 +281,18 @@ export class CollectionService {
     }
     await this.libraryService.verifyAccessLevel(user, dto.libraryId, 'editor');
     const type = dto.type ?? 'custom';
-    if (type === 'author' && dto.authorId == null) {
-      throw new BadRequestException('authorId is required for author collections');
+    const newSourceName = type !== 'custom' && dto.authorId == null && dto.seriesId == null ? dto.sourceName : undefined;
+    if (type === 'author' && dto.authorId == null && !newSourceName) {
+      throw new BadRequestException('authorId or sourceName is required for author collections');
     }
-    if (type === 'series' && dto.seriesId == null) {
-      throw new BadRequestException('seriesId is required for series collections');
+    if (type === 'series' && dto.seriesId == null && !newSourceName) {
+      throw new BadRequestException('seriesId or sourceName is required for series collections');
     }
-    if (type === 'author') {
+    if (type === 'author' && !newSourceName) {
       const [author] = await this.collectionRepo.findAuthorById(dto.authorId!);
       if (!author) throw new NotFoundException('Author not found');
     }
-    if (type === 'series') {
+    if (type === 'series' && !newSourceName) {
       const [series] = await this.collectionRepo.findSeriesById(dto.seriesId!);
       if (!series) throw new NotFoundException('Series not found');
     }
@@ -312,6 +316,7 @@ export class CollectionService {
           followingEnabled: false,
           autoAddEnabled: false,
         },
+        ...(newSourceName ? [newSourceName] : []),
       );
       this.achievementEvents.emit(ACHIEVEMENT_EVENT_COLLECTION_CREATED, {
         userId: user.id,
@@ -492,6 +497,19 @@ export class CollectionService {
     return items;
   }
 
+  /** The books of a library that each given book may already be, so a reader can choose before anything is added. */
+  async matchBooks(dto: MatchBooksDto, user: RequestUser): Promise<LibraryBookMatches[]> {
+    await this.libraryService.verifyAccessLevel(user, dto.libraryId, 'editor');
+    if (!this.metadataOnlyBookService) throw new BadRequestException('Metadata-only book creation is unavailable');
+    const results = await this.metadataOnlyBookService.findIdentityMatches(
+      dto.items.map((item) => ({ ...item, libraryId: dto.libraryId })),
+      { contentFilters: requesterContentFilters(user) },
+    );
+    return results.map(({ matches }) => ({
+      matches: [...matches].sort((left, right) => Number(right.confirmed) - Number(left.confirmed)).slice(0, MAX_MATCHES_PER_BOOK),
+    }));
+  }
+
   async addDiscoveredBooks(id: number, dto: DiscoverBooksDto, user: RequestUser) {
     const collection = await this.getWritableCollectionOrThrow(id, user);
     if (collection.libraryId == null) {
@@ -602,6 +620,8 @@ export class CollectionService {
       requiringManualReview: ambiguous,
       total: items.length,
       bookIds,
+      /** Positions in the request of the items that are not in the collection. */
+      unresolvedItems: summaries.flatMap((summary, index) => (summary.bookId > 0 ? [] : [index])),
     };
   }
 

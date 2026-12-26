@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 
 import { DB } from '../../db';
 import { workCountSql } from '../../db/book-work-key';
+import { normalizeMetadataTextKey, normalizeMetadataTextKeySql } from '../../common/utils/metadata-text-normalize.utils';
 import * as schema from '../../db/schema';
 import type { MetadataCandidate } from '@bookorbit/types';
 import {
@@ -182,13 +183,58 @@ export class CollectionRepository {
     return this.db.insert(collections).values(values).returning();
   }
 
-  async insertWithHierarchy(values: typeof collections.$inferInsert, hierarchy: Omit<typeof collectionHierarchy.$inferInsert, 'collectionId'>) {
+  /** With `sourceName`, the author or series of that name is linked, and created first when there is none. */
+  async insertWithHierarchy(
+    values: typeof collections.$inferInsert,
+    hierarchy: Omit<typeof collectionHierarchy.$inferInsert, 'collectionId'>,
+    sourceName?: string,
+  ) {
     return this.db.transaction(async (tx) => {
       const [inserted] = await tx.insert(collections).values(values).returning();
       if (!inserted) throw new Error('Failed to create collection');
-      await tx.insert(collectionHierarchy).values({ ...hierarchy, collectionId: inserted.id });
+      const source =
+        sourceName === undefined
+          ? {}
+          : hierarchy.type === 'author'
+            ? { authorId: await this.findOrCreateAuthorId(sourceName, tx) }
+            : { seriesId: await this.findOrCreateSeriesId(sourceName, tx) };
+      await tx.insert(collectionHierarchy).values({ ...hierarchy, ...source, collectionId: inserted.id });
       return [inserted];
     });
+  }
+
+  private async findOrCreateAuthorId(name: string, tx: Tx): Promise<number> {
+    const find = () =>
+      tx
+        .select({ id: authors.id })
+        .from(authors)
+        .where(eq(normalizeMetadataTextKeySql(authors.name), normalizeMetadataTextKey(name) ?? name))
+        .orderBy(desc(eq(authors.name, name)), asc(authors.id))
+        .limit(1);
+    const [existing] = await find();
+    if (existing) return existing.id;
+    const [created] = await tx
+      .insert(authors)
+      .values({ name, sortName: name })
+      .onConflictDoNothing({ target: authors.name })
+      .returning({ id: authors.id });
+    return (created ?? (await find())[0]!).id;
+  }
+
+  private async findOrCreateSeriesId(name: string, tx: Tx): Promise<number> {
+    const normalizedName = normalizeMetadataTextKey(name) ?? name;
+    const [created] = await tx
+      .insert(bookSeries)
+      .values({ name, normalizedName })
+      .onConflictDoNothing({ target: [bookSeries.normalizedName, bookSeries.kind] })
+      .returning({ id: bookSeries.id });
+    if (created) return created.id;
+    const [existing] = await tx
+      .select({ id: bookSeries.id })
+      .from(bookSeries)
+      .where(and(eq(bookSeries.normalizedName, normalizedName), eq(bookSeries.kind, 'books')))
+      .limit(1);
+    return existing!.id;
   }
 
   findHierarchyByCollectionId(collectionId: number) {

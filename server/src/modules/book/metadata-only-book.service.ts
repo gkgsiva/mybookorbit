@@ -150,12 +150,13 @@ export class MetadataOnlyBookService {
         overflow: identity.overflow,
       });
     }
-    if (!identity.overflow && identity.matches.length === 1 && confirmed.length === 1) {
+    const chosenAsSeparate = dto.separateBook === true && confirmed.length <= 1;
+    if (!identity.overflow && confirmed.length === 1 && (identity.matches.length === 1 || chosenAsSeparate)) {
       return { bookId: confirmed[0]!.bookId, outcome: 'reused' as const };
     }
     if (
       identity.overflow ||
-      (potentialMatches.length > 0 && !separateConfirmed && !(potentialMatches.length === 1 && dto.confirmAmbiguous === true))
+      (potentialMatches.length > 0 && !separateConfirmed && !chosenAsSeparate && !(potentialMatches.length === 1 && dto.confirmAmbiguous === true))
     ) {
       throw new ConflictException({
         errorCode: 'AMBIGUOUS_METADATA_ONLY_BOOK',

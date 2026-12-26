@@ -80,4 +80,9 @@ export class CreateMetadataOnlyBookDto {
   @IsOptional()
   @IsBoolean()
   confirmAmbiguous?: boolean;
+
+  /** The reader chose to add this as its own book, whatever similar titles the library has. A confirmed match is still reused. */
+  @IsOptional()
+  @IsBoolean()
+  separateBook?: boolean;
 }

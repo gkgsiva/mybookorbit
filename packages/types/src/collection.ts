@@ -44,6 +44,26 @@ export type CollectionDiscoveryConfirmation = {
   separateFromBookIds?: number[];
 };
 
+/** A library book that may be the same book as a provider result. */
+export type LibraryBookMatch = {
+  bookId: number;
+  title: string;
+  authors: string[];
+  seriesName: string | null;
+  seriesIndex: string | null;
+  publishedYear: number | null;
+  hasFiles: boolean;
+  /** `provider`, `isbn`, `title`, `similar-title`, `author`, `series` or `linked-edition`. */
+  reasons: string[];
+  /** The same provider record or ISBN, with nothing that speaks against it. */
+  confirmed: boolean;
+};
+
+/** The answer of `POST /collections/match-books` for one book, in the order they were asked. */
+export type LibraryBookMatches = {
+  matches: LibraryBookMatch[];
+};
+
 export type CollectionDiscovery = {
   id: number;
   collectionId: number;
@@ -60,17 +80,7 @@ export type CollectionDiscovery = {
   existingBookStatus: "new" | "existing" | "ambiguous";
   existingBookId: number | null;
   existingBookIds: number[];
-  existingBookMatches: Array<{
-    bookId: number;
-    title: string;
-    authors: string[];
-    seriesName: string | null;
-    seriesIndex: string | null;
-    publishedYear: number | null;
-    hasFiles: boolean;
-    reasons: string[];
-    confirmed: boolean;
-  }>;
+  existingBookMatches: LibraryBookMatch[];
   existingMatchOverflow: boolean;
   existingHasFiles: boolean | null;
 };
@@ -89,6 +99,8 @@ export type CreateCollectionPayload = {
   type?: CollectionType;
   authorId?: number;
   seriesId?: number;
+  /** Names the author or series instead of its id. One the server does not know yet is created with the collection. */
+  sourceName?: string;
   description?: string;
   isPublic?: boolean;
   coverAspectRatio?: CoverAspectRatio;
