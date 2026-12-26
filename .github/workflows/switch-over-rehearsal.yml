@@ -1,0 +1,66 @@
+# Temporary: reads the live database once and rehearses the switch-over on a copy inside this job.
+name: Switch-over rehearsal
+on:
+  push:
+    branches: [claude/project-thread-lnzqt6]
+    paths: [.github/workflows/switch-over-rehearsal.yml]
+permissions:
+  contents: read
+concurrency: switch-over-rehearsal
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      WORK: /tmp/rehearsal-work
+      REPORT: /tmp/rehearsal-report.txt
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 26 }
+      - name: Build main-new
+        run: |
+          npm install -g pnpm@12
+          pnpm install --frozen-lockfile
+          pnpm --filter @bookorbit/types build
+          pnpm --filter @bookorbit/plugin-api build
+          pnpm --filter server build
+      - name: Prove the job on an empty made-up database
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq >/dev/null
+          sudo apt-get install -y -qq postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null 2>&1
+          bash rehearsal/local-postgres.sh 17
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          sudo -u postgres psql -qc 'CREATE DATABASE madeup OWNER bookorbit'
+          URL=postgres://bookorbit:bookorbit@localhost:5432/madeup
+          (cd server && JWT_SECRET=x DATABASE_SCHEMA=bookorbit DATABASE_URL=$URL node dist/scripts/cloud/heroku-release.js)
+          SOURCE_URL=$URL WORK="$WORK" REPORT=/tmp/madeup-report.txt bash rehearsal/rehearse.sh || { tail -40 /tmp/madeup-report.txt; exit 1; }
+          sudo rm -rf "$WORK"
+      - name: Rehearse on a copy of the live database
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          APP: ${{ secrets.HEROKU_APP_NAME }}
+        run: |
+          set -euo pipefail
+          CONFIG="$(curl -sf -H "Authorization: Bearer $HEROKU_API_KEY" -H 'Accept: application/vnd.heroku+json; version=3' "https://api.heroku.com/apps/$APP/config-vars")"
+          unset HEROKU_API_KEY
+          SOURCE_URL="$(jq -er .DATABASE_URL <<<"$CONFIG")"; echo "::add-mask::$SOURCE_URL"
+          SCHEMA="$(jq -r '.DATABASE_SCHEMA // "bookorbit"' <<<"$CONFIG")"
+          unset CONFIG
+          case "$SOURCE_URL" in *sslmode=*) ;; *\?*) SOURCE_URL="$SOURCE_URL&sslmode=require" ;; *) SOURCE_URL="$SOURCE_URL?sslmode=require" ;; esac
+          VERSION="$(psql "$SOURCE_URL" -Atc 'show server_version_num' 2>>"$REPORT" | cut -c1-2)"
+          echo "Postgres $VERSION"
+          bash rehearsal/local-postgres.sh "$VERSION"
+          export SOURCE_URL SCHEMA PATH="/usr/lib/postgresql/$VERSION/bin:$PATH"
+          bash rehearsal/rehearse.sh
+      - name: Print the encrypted report
+        if: always()
+        run: |
+          touch "$REPORT"
+          openssl cms -encrypt -aes256 -outform PEM -in "$REPORT" rehearsal/report-cert.pem
+      - name: Delete the copy
+        if: always()
+        run: sudo rm -rf "$WORK" "$REPORT" /var/lib/postgresql
