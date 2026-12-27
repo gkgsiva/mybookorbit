@@ -239,6 +239,7 @@ export const WIPED_TABLES_FROM_MAIN = [
   'cloud_bucket_files',
   'cloud_inbox_items',
   'cloud_library_folders',
+  'cloud_mam_downloads',
   'hcl_books',
   'hcl_libraries',
   'hcl_series_links',

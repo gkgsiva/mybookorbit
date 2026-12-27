@@ -2,6 +2,7 @@
 DELETE /audiobooks/:bookId/bookmarks/:bookmarkId
 DELETE /audiobooks/:bookId/playback-state
 DELETE /audiobooks/up-next/items/:bookId
+DELETE /book-sources/books/:bookId/mam/download
 DELETE /books/:bookId/annotations/:annotationId
 DELETE /books/:bookId/bookmarks/:bookmarkId
 DELETE /books/:bookId/journal/:clientId
@@ -24,6 +25,8 @@ GET /audiobooks/:bookId/manifest
 GET /audiobooks/:bookId/playback-state
 GET /book-sources/books/:bookId/bucket-file
 GET /book-sources/books/:bookId/irc-jobs/:jobId
+GET /book-sources/books/:bookId/mam/download
+GET /book-sources/books/:bookId/mam/searches/:searchId
 GET /book-sources/books/:bookId/suggestions
 GET /books/:bookId/chapters/jobs
 GET /books/:bookId/chapters/jobs/:jobId
@@ -95,6 +98,9 @@ POST /audiobooks/:bookId/bookmarks
 POST /book-sources/books/:bookId/bucket-file
 POST /book-sources/books/:bookId/irc-download
 POST /book-sources/books/:bookId/irc-search
+POST /book-sources/books/:bookId/mam/download
+POST /book-sources/books/:bookId/mam/download/file
+POST /book-sources/books/:bookId/mam/searches
 POST /books/:bookId/chapters/jobs/read
 POST /books/:bookId/chapters/jobs/revert
 POST /books/:bookId/chapters/revert

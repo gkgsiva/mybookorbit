@@ -131,9 +131,10 @@ When BookOrbit runs with S3 storage, creating a library asks for no folder. Each
 
 See [HEROKU.md](HEROKU.md) for the folder layout and setup.
 
-## Get files from the bucket, IRC or scurry
+## Get files from the bucket, IRC, MyAnonamouse or scurry
 
-- Open a book, then **Files**, for **Choose from bucket**, **Get from IRC** and **Open in scurry**.
+- Open a book, then **Files**, for **Choose from bucket**, **Get from IRC**, **Get from MyAnonamouse** and **Open in scurry**.
+- **Get from MyAnonamouse** searches there, has your qBittorrent download the torrent you pick, and adds the ebook to the book. You can leave the page meanwhile.
 - Open a library and press **Create books from the bucket** to make books from ebook files you already have in S3: all clear ones at once, the others after a look.
 - Open a library and press **Match files from the bucket** to find files for all of its books without one.
 - A file from the bucket is copied into the book's folder. The original stays where it is.

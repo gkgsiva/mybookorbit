@@ -19,20 +19,26 @@ import { BucketBooksService } from './bucket-books.service';
 import { BucketCopyQueue } from './bucket-copy-queue.service';
 import { BucketMatchService } from './bucket-match.service';
 import { BucketScanService } from './bucket-scan.service';
+import { mamConfig } from './mam.config';
+import { MamController } from './mam.controller';
+import { MamDownloadsRepository } from './mam-downloads.repository';
+import { MamDownloadsService } from './mam-downloads.service';
+import { MamSearchService } from './mam-search.service';
 import { scurryConfig } from './scurry.config';
 
-/** Fork feature: ways to get a file for a book (elsewhere in the bucket, IRC, scurry). See docs/GET_BOOK_FILES.md. */
+/** Fork feature: ways to get a file for a book (elsewhere in the bucket, IRC, MyAnonamouse, scurry). See docs/GET_BOOK_FILES.md. */
 @Module({
   imports: [
     ConfigModule.forFeature(ircDownloadConfig),
     ConfigModule.forFeature(scurryConfig),
+    ConfigModule.forFeature(mamConfig),
     CommonModule,
     BookModule,
     LibraryModule,
     CloudStorageModule,
     IrcDownloadModule,
   ],
-  controllers: [BookSourcesController, BucketBooksController],
+  controllers: [BookSourcesController, BucketBooksController, MamController],
   providers: [
     BookSourcesRepository,
     BookSourcesAccess,
@@ -44,6 +50,9 @@ import { scurryConfig } from './scurry.config';
     BucketBookMatcher,
     BucketBookCreator,
     BucketBooksService,
+    MamDownloadsRepository,
+    MamDownloadsService,
+    MamSearchService,
   ],
 })
 export class BookSourcesModule {}
