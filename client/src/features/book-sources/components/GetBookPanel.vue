@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Cloud, Download, ExternalLink, Loader2 } from '@lucide/vue'
+import { Cloud, Download, ExternalLink, Loader2, Magnet } from '@lucide/vue'
 import type { BucketFileSuggestion } from '@bookorbit/types'
 
 import { useBookSources } from '../composables/useBookSources'
 import { useBucketCopy } from '../composables/useBucketCopy'
+import { useMamDownload } from '../composables/useMamDownload'
 import { downloadQuery, scurrySearchUrl } from '../lib/download-query'
 import BucketFilePicker from './BucketFilePicker.vue'
 import IrcPanel from './IrcPanel.vue'
+import MamDownloadCard from './MamDownloadCard.vue'
+import MamPanel from './MamPanel.vue'
 
-type Source = 'bucket' | 'irc'
+type Source = 'bucket' | 'irc' | 'mam'
 
 const BUTTON =
   'inline-flex min-h-11 items-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -21,11 +24,18 @@ const { t } = useI18n()
 const { sources, ensureSources } = useBookSources()
 const { status, copy, reset } = useBucketCopy(() => props.bookId, handleAdded)
 
+const mam = useMamDownload(() => props.bookId, handleAdded)
+
 const open = ref<Source | null>(null)
 const wanted = computed(() => ({ title: props.title, authors: props.authors }))
 const query = computed(() => downloadQuery(wanted.value))
 const scurryLink = computed(() => scurrySearchUrl(sources.value?.scurryUrl ?? null, wanted.value))
-const hasSource = computed(() => sources.value !== null && (sources.value.bucketEnabled || sources.value.ircEnabled || scurryLink.value !== null))
+const hasSource = computed(
+  () => sources.value !== null && (sources.value.bucketEnabled || sources.value.ircEnabled || sources.value.mamEnabled || scurryLink.value !== null),
+)
+const mamDownload = computed(() => mam.download.value)
+const mamError = computed(() => mam.error.value)
+const mamBusy = computed(() => mamDownload.value !== null && mamDownload.value.state !== 'error')
 const copying = computed(() => status.value.state === 'waiting')
 
 function toggle(source: Source) {
@@ -38,6 +48,19 @@ function toggleBucket() {
 
 function toggleIrc() {
   toggle('irc')
+}
+
+function toggleMam() {
+  toggle('mam')
+}
+
+async function handleMamDownload(searchId: string, torrentId: number, useWedge: boolean) {
+  if (await mam.start(searchId, torrentId, useWedge)) open.value = null
+}
+
+async function loadMamDownload() {
+  await ensureSources()
+  if (sources.value?.mamEnabled) await mam.load()
 }
 
 function handleAdded() {
@@ -54,9 +77,10 @@ watch(
   () => {
     open.value = null
     reset()
+    void loadMamDownload()
   },
 )
-onMounted(ensureSources)
+onMounted(loadMamDownload)
 </script>
 
 <template>
@@ -75,6 +99,9 @@ onMounted(ensureSources)
       <button v-if="sources.ircEnabled" type="button" :class="BUTTON" :aria-expanded="open === 'irc'" data-test="irc-toggle" @click="toggleIrc">
         <Download class="size-4" aria-hidden="true" /> {{ t('bookSources.irc.open') }}
       </button>
+      <button v-if="sources.mamEnabled" type="button" :class="BUTTON" :aria-expanded="open === 'mam'" data-test="mam-toggle" @click="toggleMam">
+        <Magnet class="size-4" aria-hidden="true" /> {{ t('bookSources.mam.open') }}
+      </button>
       <a v-if="scurryLink" :href="scurryLink" target="_blank" rel="noopener noreferrer" :class="BUTTON" data-test="scurry-link">
         <ExternalLink class="size-4" aria-hidden="true" /> {{ t('bookSources.scurry.open') }}
       </a>
@@ -85,7 +112,10 @@ onMounted(ensureSources)
     <p v-else-if="status.state === 'error'" class="text-xs text-destructive" role="alert">
       {{ t('bookSources.bucket.copyFailed', { reason: status.error ?? '' }) }}
     </p>
+    <MamDownloadCard v-if="mamDownload" :download="mamDownload" @choose="mam.choose" @stop="mam.stop" />
+    <p v-if="mamError" class="text-xs text-destructive" role="alert">{{ mamError }}</p>
     <BucketFilePicker v-if="open === 'bucket'" :key="bookId" :book-id="bookId" :known="suggestions" :disabled="copying" @pick="handlePick" />
     <IrcPanel v-else-if="open === 'irc'" :key="bookId" :book-id="bookId" :initial-query="query" @added="handleAdded" />
+    <MamPanel v-else-if="open === 'mam'" :key="bookId" :book-id="bookId" :initial-query="query" :disabled="mamBusy" @download="handleMamDownload" />
   </section>
 </template>

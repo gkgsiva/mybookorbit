@@ -22043,6 +22043,47 @@
       "downloadNamed": "Download {name}",
       "showMore": "{count, plural, one {Show # more} other {Show # more}}"
     },
+    "mam": {
+      "open": "Get from MyAnonamouse",
+      "query": "Words to search for on MyAnonamouse",
+      "search": "Search",
+      "searching": "Searching MyAnonamouse",
+      "noResults": "Nothing on MyAnonamouse looks like this book.",
+      "helperQuiet": "The helper on your server is not answering. Check that its container is running.",
+      "seeders": "{count, plural, one {# seeder} other {# seeders}}",
+      "freeleech": "Freeleech",
+      "vip": "VIP only",
+      "snatched": "Downloaded before",
+      "account": {
+        "ratio": "Ratio {ratio}",
+        "points": "{count, plural, one {# bonus point} other {# bonus points}}",
+        "wedges": "{count, plural, one {# wedge} other {# wedges}}",
+        "toSeed": "{count, plural, one {# torrent still to seed} other {# torrents still to seed}}",
+        "toSeedOf": "{count} of {limit} allowed torrents still to seed"
+      },
+      "useWedge": "Spend a freeleech wedge on the torrent I download, unless it is already freeleech",
+      "download": "Download",
+      "downloadNamed": "Download {name}",
+      "busy": "Another download for this book is under way.",
+      "showMore": "{count, plural, one {Show # more} other {Show # more}}",
+      "progress": "Download progress",
+      "state": {
+        "waiting": "Waiting for the helper",
+        "downloading": "qBittorrent is downloading it: {percent}%",
+        "choose": "This torrent has several books. Choose the file for this one.",
+        "copying": "Copying the file to your bucket",
+        "copied": "Adding the file to this book",
+        "adding": "Adding the file to this book",
+        "error": "The file was not added: {reason}"
+      },
+      "background": "You can leave this page. The file is added when it is ready.",
+      "retrying": "Trying again: {reason}",
+      "use": "Use",
+      "useNamed": "Use {name}",
+      "stop": "Stop waiting",
+      "stopHint": "qBittorrent keeps the torrent.",
+      "dismiss": "Dismiss"
+    },
     "scurry": {
       "open": "Open in scurry"
     },
