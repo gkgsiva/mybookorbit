@@ -16,13 +16,13 @@ const CLEAR_CANDIDATES = 6;
 const SEARCH_LIMIT = 30;
 const BATCH = 500;
 
-function describe({ key, size }: BucketObject): BucketFile {
+export function describeBucketFile({ key, size }: BucketObject): BucketFile {
   const slash = key.lastIndexOf('/');
   return { key, name: key.slice(slash + 1), folder: key.slice(0, Math.max(slash, 0)), sizeBytes: size };
 }
 
 function suggestion(file: ScoredFile): BucketFileSuggestion {
-  return { ...describe(file), score: file.score };
+  return { ...describeBucketFile(file), score: file.score };
 }
 
 /** Finds the bucket files that belong to books without a file, and has them copied into the books' folders. */
@@ -53,7 +53,7 @@ export class BucketMatchService {
 
   async browse(prefix = ''): Promise<BucketFolderPage> {
     const page = await this.bucket.browse(prefix);
-    return { folders: page.folders, files: page.files.map(describe), truncated: page.truncated };
+    return { folders: page.folders, files: page.files.map(describeBucketFile), truncated: page.truncated };
   }
 
   /** Files whose folder or name has a word starting with each word of the query. */
@@ -63,7 +63,7 @@ export class BucketMatchService {
     const found: BucketFile[] = [];
     for (const file of await this.bucket.all()) {
       const words = [...wordSet(file.key)];
-      if (wanted.every((want) => words.some((word) => word.startsWith(want)))) found.push(describe(file));
+      if (wanted.every((want) => words.some((word) => word.startsWith(want)))) found.push(describeBucketFile(file));
       if (found.length === SEARCH_LIMIT) break;
     }
     return found;

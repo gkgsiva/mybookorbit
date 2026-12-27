@@ -15,6 +15,13 @@
       "when": 1798200094616,
       "tag": "0001_storage_folders",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798385368960,
+      "tag": "0002_bucket_files",
+      "breakpoints": true
     }
   ]
 }

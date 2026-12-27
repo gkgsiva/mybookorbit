@@ -117,6 +117,21 @@ export class BookMetadataFetchOrchestratorService implements OnApplicationBootst
     return queued;
   }
 
+  /**
+   * Queues these books under the library's rule even when fetching on import is off, because a person
+   * asked for it. A paused queue stays paused.
+   */
+  async scheduleRequestedBooks(libraryId: number, bookIds: readonly number[]): Promise<number> {
+    const config = { ...(await this.configService.getEffectiveConfig(libraryId)), enabled: true };
+    const queued = await this.queueRepo.scheduleEligibleBookIdsInBatches(config, 'manual_trigger', libraryId, bookIds, SCHEDULE_BATCH_SIZE);
+    if (queued > 0) {
+      this.idlePoll.wake();
+      this.session.addToTotal(queued);
+      await this.emitStatus();
+    }
+    return queued;
+  }
+
   /** Runs every books library with its own effective rule, so a library override applies here too. */
   async triggerGlobal(ignoreCache = false): Promise<number> {
     const startedAt = Date.now();

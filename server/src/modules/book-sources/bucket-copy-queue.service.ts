@@ -8,6 +8,7 @@ import type { RequestUser } from '../../common/types/request-user';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { BucketFilesService } from '../cloud-storage/bucket-files.service';
 import { UploadService } from '../upload/upload.service';
+import { BucketBooksRepository } from './bucket-books.repository';
 
 const MAX_REMEMBERED = 1000;
 
@@ -37,6 +38,7 @@ export class BucketCopyQueue {
   constructor(
     private readonly bucket: BucketFilesService,
     private readonly moduleRef: ModuleRef,
+    private readonly uses: BucketBooksRepository,
   ) {}
 
   libraryStatus(libraryId: number): BucketMatchStatus {
@@ -93,6 +95,7 @@ export class BucketCopyQueue {
       await this.bucket.withLocalCopy(key, (path) =>
         this.moduleRef.get(UploadService, { strict: false }).addFileToBook(bookId, filename, createReadStream(path), user),
       );
+      await this.uses.recordUse(key, bookId);
       this.remember(bookId, { state: 'done', error: null });
       return true;
     } catch (err) {

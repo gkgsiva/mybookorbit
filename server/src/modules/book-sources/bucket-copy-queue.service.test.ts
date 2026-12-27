@@ -7,6 +7,7 @@ import { text } from 'stream/consumers';
 
 import type { RequestUser } from '../../common/types/request-user';
 import type { BucketFilesService } from '../cloud-storage/bucket-files.service';
+import type { BucketBooksRepository } from './bucket-books.repository';
 import { BucketCopyQueue } from './bucket-copy-queue.service';
 
 const user = { id: 7 } as RequestUser;
@@ -35,7 +36,8 @@ describe('BucketCopyQueue', () => {
         added.push([bookId, filename, await text(stream)]);
       },
     };
-    queue = new BucketCopyQueue(bucket, { get: () => upload } as unknown as ModuleRef);
+    const uses = { recordUse: () => Promise.resolve() } as unknown as BucketBooksRepository;
+    queue = new BucketCopyQueue(bucket, { get: () => upload } as unknown as ModuleRef, uses);
   });
 
   afterEach(() => rm(dir, { recursive: true, force: true }));

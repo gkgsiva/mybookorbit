@@ -1,6 +1,24 @@
 # Getting files for books
 
-Three ways to give a book a file without uploading it from your device. Each works for a book with only metadata and for one that already has files. They need the **Manage libraries** and **Upload** permissions, because the bucket can hold other apps' files and IRC is used from the server.
+Ways to give a book a file without uploading it from your device, or to make books from files you already have. Each works for a book with only metadata and for one that already has files. They need the **Manage libraries** and **Upload** permissions, because the bucket can hold other apps' files and IRC is used from the server.
+
+## Make books from the bucket
+
+Needs `STORAGE_DRIVER=s3`. For files whose books are not in BookOrbit yet, such as after starting with an empty library.
+
+Open the library, then **Create books from the bucket**. The page reads the bucket and suggests one book for each ebook in it that this library does not have.
+
+- **Where the details come from:** EPUB, KEPUB, MOBI, AZW and AZW3 files are opened just enough to read their title, author, ISBN and (EPUB) series. Other formats, and files that say nothing, go by their name: `Author - Title`, `Author - Series 03 - Title` or Calibre's folders.
+- **Clear** means that the title and author inside the file agree with its name, or that you corrected them with **Edit**. The rest is under **To check**.
+- **Create all clear books** makes them in one run. It adds the file to a book that is in the library without one, takes books that already have a file off the list, and leaves books that may be in the library for you to decide.
+- **Create selected** makes the ones you tick, 25 a page.
+- **Other formats:** files with the same title and author are one book. Only the best format is added (EPUB first) unless you tick **Also add the other formats**.
+- **Descriptions and covers:** a new book gets everything its file says, cover included. With **Look up missing descriptions and covers online** the metadata providers then fill in what is missing, under the conditions set for automatic metadata fetching. That happens after the book is made and can take a while for a large library.
+- **Hide** takes a file off the list for every library. Deleting a book puts its file back on the list.
+
+Files are copied into the book's folder one at a time per library and the originals are never changed. The run continues when you leave the page, but not when the server restarts or an Eco dyno goes to sleep: keep the page open, or press the button again to go on with the rest. Files whose details were read once are not read again unless their size changes.
+
+Audiobooks are not suggested, because one book is often a folder of tracks. The bucket permissions below apply here too.
 
 ## Files already in the bucket
 

@@ -210,6 +210,22 @@ describe('BookRepository', () => {
     expect(new PgDialect().sqlToQuery(tx.execute.mock.calls[2]![0]).params).toContain(11);
   });
 
+  it('deletes a book with only metadata, which is in no folder', async () => {
+    const bookSelect = makeSelectChain('for', [{ id: 11, libraryFolderId: null, folderPath: null }]);
+    const tx = {
+      execute: vi.fn().mockResolvedValue({ rows: [] }),
+      select: vi.fn().mockReturnValueOnce(bookSelect),
+      update: vi.fn(),
+      delete: vi.fn(),
+    };
+    const db = { transaction: vi.fn((callback: (executor: typeof tx) => Promise<number[]>) => callback(tx)) };
+    const repo = new BookRepository(db as never);
+
+    await expect(repo.deleteByIdsAndInvalidateScanState([11])).resolves.toEqual([11]);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(new PgDialect().sqlToQuery(tx.execute.mock.calls[2]![0]).sql).toContain('delete from "books"');
+  });
+
   it('returns no ids and writes nothing when no book is still missing', async () => {
     const bookSelect = makeSelectChain('for', []);
     const tx = { execute: vi.fn(), select: vi.fn().mockReturnValueOnce(bookSelect), update: vi.fn(), delete: vi.fn() };

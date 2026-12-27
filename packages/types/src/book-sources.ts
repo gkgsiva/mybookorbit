@@ -61,3 +61,109 @@ export interface BucketMatchStatus {
 export interface BucketCopyPayload {
   key: string;
 }
+
+/** Whether a book suggested from the bucket is already in the library. */
+export type BucketBookState = "new" | "withoutFile" | "withFile" | "similar";
+
+export type BucketBookFilter = "all" | "clear" | "check" | "hidden";
+
+export interface BucketBookMatch {
+  bookId: number;
+  title: string;
+  authors: string[];
+  hasFiles: boolean;
+}
+
+/** A book that files in the bucket seem to be. */
+export interface BucketBook {
+  workId: string;
+  title: string;
+  authors: string[];
+  seriesName: string | null;
+  seriesIndex: string | null;
+  /** The details inside the file agree with its name, or a person corrected them. */
+  clear: boolean;
+  /** The details inside the file are still to be read. */
+  pending: boolean;
+  hidden: boolean;
+  error: string | null;
+  /** Best file first. */
+  files: BucketFile[];
+  state: BucketBookState;
+  /** Books in the library it may be. */
+  matches: BucketBookMatch[];
+}
+
+export interface BucketBookCounts {
+  clear: number;
+  check: number;
+  hidden: number;
+}
+
+export interface BucketBookPage {
+  items: BucketBook[];
+  page: number;
+  size: number;
+  total: number;
+  counts: BucketBookCounts;
+}
+
+/** Reading the bucket for books. */
+export interface BucketScanStatus {
+  running: boolean;
+  /** Files whose details have to be read; 0 while the bucket is still being listed. */
+  total: number;
+  processed: number;
+  failed: number;
+  /** Null until this server has read the bucket since it started. */
+  finishedAt: string | null;
+  error: string | null;
+  /** The bucket holds more files than are read. */
+  truncated: boolean;
+}
+
+/** Making books from bucket files in one library. */
+export interface BucketCreateStatus {
+  running: boolean;
+  total: number;
+  processed: number;
+  created: number;
+  /** Books that were in the library without a file and got one. */
+  attached: number;
+  /** Books that already have a file in the library. */
+  present: number;
+  /** Books that may already be in the library, left for a person. */
+  unsure: number;
+  failed: number;
+}
+
+export interface BucketBooksStatus {
+  scan: BucketScanStatus;
+  create: BucketCreateStatus;
+}
+
+export interface BucketCreateOptions {
+  /** Add one file of every format instead of only the best one. */
+  allFormats: boolean;
+  /** Look up what the file does not say (description, cover) with the metadata providers. */
+  findDetails: boolean;
+}
+
+export interface BucketBookChoice {
+  workId: string;
+  /** Add the file to this book of the library. */
+  bookId?: number;
+  /** Make a new book even though a similar one is there. */
+  separate?: boolean;
+}
+
+export interface CreateBucketBooksPayload extends BucketCreateOptions {
+  items: BucketBookChoice[];
+}
+
+export interface EditBucketBookPayload {
+  title: string;
+  authors: string[];
+  seriesName: string | null;
+  seriesIndex: string | null;
+}

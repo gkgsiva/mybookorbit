@@ -211,12 +211,13 @@ The end-to-end test uses a local folder as the bucket. Set `E2E_STORAGE_DRIVER=s
 
 ## Files for books from the bucket, IRC and scurry
 
-See [docs/GET_BOOK_FILES.md](docs/GET_BOOK_FILES.md). No tables and no stored settings.
+See [docs/GET_BOOK_FILES.md](docs/GET_BOOK_FILES.md). No stored settings. Books made from bucket files use the tables `cloud_bucket_files` and `cloud_bucket_file_books` (cloud migration `0002`), which can be emptied at any time: the bucket is then read again.
 
 - Own files: `server/src/modules/book-sources/`, `server/src/modules/irc-download/`, `server/src/modules/cloud-storage/bucket-files.service.ts`, `client/src/features/book-sources/`.
 - Every file is added through `UploadService.addFileToBook`, like a file from the browser.
+- `BookMetadataFetchOrchestratorService.scheduleRequestedBooks` and `readOpfFromZip` in `epub.ts` are additions to upstream files. `BookRepository.deleteByIdsAndInvalidateScanState` also deletes books that are in no folder.
 - Used in `app.module.ts`, `FilesTab.vue`, `LibrarySummaryPanel.vue` and `router/index.ts`; the calls are in `SEAMS`.
-- Test: `cd server && npx vitest run -c vitest.config.e2e.ts test/book-sources.e2e-spec.ts` (it has its own IRC server; `E2E_STORAGE_DRIVER=s3` works as above).
+- Test: `cd server && npx vitest run -c vitest.config.e2e.ts test/book-sources.e2e-spec.ts test/bucket-books.e2e-spec.ts` (the first has its own IRC server; `E2E_STORAGE_DRIVER=s3` works as above).
 
 ## Install button and offline reading
 

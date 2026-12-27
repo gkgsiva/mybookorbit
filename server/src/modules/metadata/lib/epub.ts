@@ -36,6 +36,11 @@ async function findOpfPath(zip: unzipper.CentralDirectory): Promise<string> {
   return opfPath;
 }
 
+/** The OPF of an EPUB that is already open, without looking for an ISBN in its pages. */
+export async function readOpfFromZip(zip: unzipper.CentralDirectory): Promise<ParsedOpf> {
+  return parseOpf(await readFileFromZip(zip, await findOpfPath(zip)));
+}
+
 /**
  * True when an OPF declares the EPUB fixed-layout. Comics and manga converted by tools
  * such as Kindle Comic Converter set this; readers must render them without reflow margins.

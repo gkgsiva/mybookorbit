@@ -1,5 +1,13 @@
 import type {
   BookSources,
+  BucketBookFilter,
+  BucketBookPage,
+  BucketBooksStatus,
+  BucketCreateOptions,
+  BucketCreateStatus,
+  BucketScanStatus,
+  CreateBucketBooksPayload,
+  EditBucketBookPayload,
   BooksWithoutFilePage,
   BucketCopyStatus,
   BucketFile,
@@ -13,14 +21,14 @@ import { api } from '@/lib/api'
 
 const BASE = '/api/v1/book-sources'
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
-  const init = body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+async function request<T>(path: string, body?: unknown, method = 'POST'): Promise<T> {
+  const init = body === undefined ? undefined : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
   const response = await api(`${BASE}${path}`, init)
   if (!response.ok) {
     const error = (await response.json().catch(() => null)) as { message?: string | string[] } | null
     throw new Error([error?.message ?? `HTTP ${response.status}`].flat().join(', '))
   }
-  return response.json() as Promise<T>
+  return (response.status === 204 ? undefined : await response.json()) as T
 }
 
 export const fetchBookSources = () => request<BookSources>('')
@@ -51,3 +59,26 @@ export function fetchBooksWithoutFile(libraryId: number, page: number, size: num
 export const matchLibrary = (libraryId: number) => request<{ queued: number }>(`/libraries/${libraryId}/match`, {})
 
 export const fetchMatchStatus = (libraryId: number) => request<BucketMatchStatus>(`/libraries/${libraryId}/match`)
+
+export function fetchBucketBooks(libraryId: number, { page, size, q, show }: { page: number; size: number; q: string; show: BucketBookFilter }) {
+  const params = new URLSearchParams({ page: String(page), size: String(size), show })
+  if (q) params.set('q', q)
+  return request<BucketBookPage>(`/libraries/${libraryId}/new-books?${params}`)
+}
+
+export const fetchBucketBooksStatus = (libraryId: number) => request<BucketBooksStatus>(`/libraries/${libraryId}/new-books/status`)
+
+export const scanBucket = () => request<BucketScanStatus>('/bucket/scan', {})
+
+export const createBucketBooks = (libraryId: number, payload: CreateBucketBooksPayload) =>
+  request<BucketCreateStatus>(`/libraries/${libraryId}/new-books`, payload)
+
+export const createClearBucketBooks = (libraryId: number, options: BucketCreateOptions) =>
+  request<BucketCreateStatus>(`/libraries/${libraryId}/new-books/clear`, options)
+
+export const stopCreatingBucketBooks = (libraryId: number) => request<BucketCreateStatus>(`/libraries/${libraryId}/new-books/stop`, {})
+
+export const editBucketBook = (workId: string, payload: EditBucketBookPayload) =>
+  request<{ workId: string }>(`/bucket/works/${workId}`, payload, 'PATCH')
+
+export const hideBucketBooks = (workIds: string[], hidden: boolean) => request<void>('/bucket/works/hide', { workIds, hidden })
