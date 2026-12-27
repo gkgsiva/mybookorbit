@@ -11,8 +11,14 @@ import { BookIrcService } from './book-irc.service';
 import { BookSourcesAccess } from './book-sources-access.service';
 import { BookSourcesController } from './book-sources.controller';
 import { BookSourcesRepository } from './book-sources.repository';
+import { BucketBookCreator } from './bucket-book-creator.service';
+import { BucketBookMatcher } from './bucket-book-matcher.service';
+import { BucketBooksController } from './bucket-books.controller';
+import { BucketBooksRepository } from './bucket-books.repository';
+import { BucketBooksService } from './bucket-books.service';
 import { BucketCopyQueue } from './bucket-copy-queue.service';
 import { BucketMatchService } from './bucket-match.service';
+import { BucketScanService } from './bucket-scan.service';
 import { scurryConfig } from './scurry.config';
 
 /** Fork feature: ways to get a file for a book (elsewhere in the bucket, IRC, scurry). See docs/GET_BOOK_FILES.md. */
@@ -26,7 +32,18 @@ import { scurryConfig } from './scurry.config';
     CloudStorageModule,
     IrcDownloadModule,
   ],
-  controllers: [BookSourcesController],
-  providers: [BookSourcesRepository, BookSourcesAccess, BucketCopyQueue, BucketMatchService, BookIrcService],
+  controllers: [BookSourcesController, BucketBooksController],
+  providers: [
+    BookSourcesRepository,
+    BookSourcesAccess,
+    BucketBooksRepository,
+    BucketCopyQueue,
+    BucketMatchService,
+    BookIrcService,
+    BucketScanService,
+    BucketBookMatcher,
+    BucketBookCreator,
+    BucketBooksService,
+  ],
 })
 export class BookSourcesModule {}

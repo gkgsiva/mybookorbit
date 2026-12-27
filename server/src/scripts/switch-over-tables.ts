@@ -235,6 +235,8 @@ export const WIPED_TABLES = [
 export const WIPED_TABLES_FROM_MAIN = [
   'cloud_book_file_objects',
   'cloud_book_folders',
+  'cloud_bucket_file_books',
+  'cloud_bucket_files',
   'cloud_inbox_items',
   'cloud_library_folders',
   'hcl_books',

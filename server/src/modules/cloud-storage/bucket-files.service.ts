@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs
 import { randomUUID } from 'crypto';
 import { mkdir, rm } from 'fs/promises';
 import { join } from 'path';
+import { buffer } from 'stream/consumers';
 
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { CloudStorageSettings } from './cloud-storage.settings';
@@ -28,6 +29,7 @@ export class BucketFilesService {
   private readonly logger = new Logger(BucketFilesService.name);
   private readonly listings = new SingleFlight<BucketObject[]>();
   private listing: BucketObject[] | null = null;
+  private truncated = false;
   private expiry: NodeJS.Timeout | null = null;
 
   constructor(
@@ -85,6 +87,7 @@ export class BucketFilesService {
         for (const object of page.objects) if (this.isForeignBook(object.key)) objects.push({ key: object.key, size: object.size });
         token = page.nextToken;
       } while (token && objects.length < MAX_LISTED_OBJECTS);
+      this.truncated = token !== null;
       this.keep(objects);
       this.logger.log(
         `[${event}] [end] durationMs=${Date.now() - startedAt} fileCount=${objects.length} truncated=${token !== null} - bucket book files listed`,
@@ -106,6 +109,16 @@ export class BucketFilesService {
       this.expiry = null;
     }, LISTING_TTL_MS);
     this.expiry.unref();
+  }
+
+  /** The bucket holds more book files than the last listing took in. */
+  listingTruncated(): boolean {
+    return this.truncated;
+  }
+
+  /** Bytes `start` up to and including `end`, for reading a file's details without fetching all of it. */
+  async readRange(key: string, start: number, end: number): Promise<Buffer> {
+    return buffer(await this.provider().getStream(key, { start, end }));
   }
 
   /** Fetches a file to a temporary path for as long as `use` runs. The original is only read. */
