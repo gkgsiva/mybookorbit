@@ -1,5 +1,4 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import type { ConfigType } from '@nestjs/config';
+import { ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { randomUUID } from 'crypto';
 import { createReadStream } from 'fs';
@@ -13,9 +12,9 @@ import { HelperMailbox } from '../cloud-storage/helper-mailbox.service';
 import { UploadService } from '../upload/upload.service';
 import { UserService } from '../user/user.service';
 import { BookSourcesAccess } from './book-sources-access.service';
-import { mamConfig } from './mam.config';
 import { MamDownloadsRepository } from './mam-downloads.repository';
 import { MamSearchService, QUIET_MS } from './mam-search.service';
+import { MamSwitch } from './mam-switch.service';
 import { clearMatch, scoreFile } from './match-text';
 
 const PASS_MS = 60_000;
@@ -37,7 +36,7 @@ export class MamDownloadsService implements OnApplicationBootstrap, OnModuleDest
   private passing = false;
 
   constructor(
-    @Inject(mamConfig.KEY) private readonly config: ConfigType<typeof mamConfig>,
+    private readonly mamSwitch: MamSwitch,
     private readonly mailbox: HelperMailbox,
     private readonly repo: MamDownloadsRepository,
     private readonly searches: MamSearchService,
@@ -45,12 +44,8 @@ export class MamDownloadsService implements OnApplicationBootstrap, OnModuleDest
     private readonly moduleRef: ModuleRef,
   ) {}
 
-  enabled(): boolean {
-    return this.config.enabled && this.mailbox.enabled();
-  }
-
   onApplicationBootstrap(): void {
-    if (!this.enabled()) return;
+    if (!this.mamSwitch.available()) return;
     void this.pass();
     this.timer = setInterval(() => void this.pass(), PASS_MS);
     this.timer.unref();
@@ -66,6 +61,7 @@ export class MamDownloadsService implements OnApplicationBootstrap, OnModuleDest
     if (this.passing) return;
     this.passing = true;
     try {
+      if (!(await this.mamSwitch.enabled())) return;
       for (const row of await this.repo.underWay(MAX_PER_PASS)) await this.advance(row, true);
     } catch (err) {
       this.logger.warn(`[mam_download.pass] [fail] ${errorFields(err)} - downloads could not be checked`);

@@ -211,13 +211,13 @@ The end-to-end test uses a local folder as the bucket. Set `E2E_STORAGE_DRIVER=s
 
 ## Files for books from the bucket, IRC, MyAnonamouse and scurry
 
-See [docs/GET_BOOK_FILES.md](docs/GET_BOOK_FILES.md). No stored settings. Books made from bucket files use the tables `cloud_bucket_files` and `cloud_bucket_file_books` (cloud migration `0002`), which can be emptied at any time: the bucket is then read again.
+See [docs/GET_BOOK_FILES.md](docs/GET_BOOK_FILES.md). The only stored setting is the MyAnonamouse switch, `mam_downloads_enabled` in `app_settings`, off by default (`mam-switch.service.ts`). Books made from bucket files use the tables `cloud_bucket_files` and `cloud_bucket_file_books` (cloud migration `0002`), which can be emptied at any time: the bucket is then read again.
 
 - Own files: `server/src/modules/book-sources/`, `server/src/modules/irc-download/`, `server/src/modules/cloud-storage/bucket-files.service.ts`, `client/src/features/book-sources/`.
 - MyAnonamouse: `mam*.ts` in `server/src/modules/book-sources/`, `cloud-storage/helper-mailbox.service.ts` and the helper in `workers/mam-helper/`, which runs beside qBittorrent. They exchange the JSON files described in `packages/types/src/mam-download.ts` through `<S3_BASE_FOLDER>/downloads/`; change both sides together. Downloads under way are in `cloud_mam_downloads` (cloud migration `0003`). `ci.yml` and the root `package.json` run the helper's checks.
 - Every file is added through `UploadService.addFileToBook`, like a file from the browser.
 - `BookMetadataFetchOrchestratorService.scheduleRequestedBooks` and `readOpfFromZip` in `epub.ts` are additions to upstream files. `BookRepository.deleteByIdsAndInvalidateScanState` also deletes books that are in no folder.
-- Used in `app.module.ts`, `FilesTab.vue`, `LibrarySummaryPanel.vue` and `router/index.ts`; the calls are in `SEAMS`.
+- Used in `app.module.ts`, `FilesTab.vue`, `RequestsSettings.vue`, `LibrarySummaryPanel.vue` and `router/index.ts`; the calls are in `SEAMS`.
 - Test: `cd server && npx vitest run -c vitest.config.e2e.ts test/book-sources.e2e-spec.ts test/bucket-books.e2e-spec.ts test/mam-downloads.e2e-spec.ts` (the first has its own IRC server, the last runs the real helper against stand-ins for MyAnonamouse and qBittorrent; `E2E_STORAGE_DRIVER=s3` works as above).
 
 ## Install button and offline reading

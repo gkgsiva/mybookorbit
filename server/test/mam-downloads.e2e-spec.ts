@@ -10,7 +10,6 @@ const cloudRoot = vi.hoisted(() => {
   process.env.S3_BASE_FOLDER = `mam-${Date.now()}/data`;
   process.env.LIBRARY_BROWSE_ROOT = join(root, 'libraries');
   process.env.TMP_DIR = join(root, 'tmp');
-  process.env.MAM_HELPER = 'true';
   return root;
 });
 
@@ -20,7 +19,7 @@ import { text } from 'stream/consumers';
 import { eq } from 'drizzle-orm';
 import { vi } from 'vitest';
 
-import { Permission, type BookSources, type MamDownloadStatus, type MamSearch } from '@bookorbit/types';
+import { Permission, type BookSources, type MamDownloadStatus, type MamSearch, type MamSwitchState } from '@bookorbit/types';
 import { readConfig } from '../../workers/mam-helper/src/config';
 import { Helper } from '../../workers/mam-helper/src/helper';
 import { Mam } from '../../workers/mam-helper/src/mam';
@@ -95,6 +94,7 @@ describe('MyAnonamouse downloads (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () =>
   beforeAll(async () => {
     for (const name of ['libraries', 'work']) await mkdir(join(cloudRoot, name), { recursive: true });
     ctx = await createReaderStateIsolationE2EContext({ realMetadata: true, multipart: true });
+    await ctx.db.delete(schema.appSettings).where(eq(schema.appSettings.key, 'mam_downloads_enabled'));
     storage = ctx.app.get<StorageProvider>(STORAGE_PROVIDER, { strict: false });
     mam = await fakeMam('session');
     qb = await fakeQbittorrent(join(cloudRoot, 'qbittorrent'), 'siva', 'pw');
@@ -111,7 +111,7 @@ describe('MyAnonamouse downloads (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () =>
     await rm(cloudRoot, { recursive: true, force: true });
   });
 
-  async function call<T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: Record<string, unknown>, status = 200): Promise<T> {
+  async function call<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: Record<string, unknown>, status = 200): Promise<T> {
     const response = await ctx.app.inject({ method, url: `/api/v1${url}`, headers: authHeader(ctx.adminToken), payload });
     expect(response.statusCode, response.body).toBe(status);
     return (response.body ? response.json() : undefined) as T;
@@ -147,6 +147,21 @@ describe('MyAnonamouse downloads (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () =>
     mam.torrents.set(id, torrent);
     return parseTorrent(torrent).hash;
   }
+
+  it('is off until an administrator turns it on, and asks nothing of the helper meanwhile', async () => {
+    const bookId = await addBook('Off');
+    const manager = await createUserAndLogin(ctx, { permissions: [Permission.LibraryUpload, Permission.ManageLibraries] });
+    expect(await call<MamSwitchState>('GET', '/book-sources/mam')).toEqual({ available: true, enabled: false });
+    expect((await call<BookSources>('GET', '/book-sources')).mamEnabled).toBe(false);
+    await call('POST', `/book-sources/books/${bookId}/mam/searches`, {}, 503);
+    expect(await leftovers()).toEqual([]);
+    expect(mam.searches).toHaveLength(0);
+
+    const headers = authHeader(manager.accessToken);
+    const refused = await ctx.app.inject({ method: 'PUT', url: '/api/v1/book-sources/mam', headers, payload: { enabled: true } });
+    expect(refused.statusCode).toBe(403);
+    expect(await call<MamSwitchState>('PUT', '/book-sources/mam', { enabled: true })).toEqual({ available: true, enabled: true });
+  });
 
   it('is there only for people who manage libraries', async () => {
     expect((await call<BookSources>('GET', '/book-sources')).mamEnabled).toBe(true);
@@ -216,5 +231,12 @@ describe('MyAnonamouse downloads (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () =>
     expect((await status(bookId))!.error).toMatch(/no ebook/);
     await call('DELETE', `/book-sources/books/${bookId}/mam/download`, undefined, 204);
     expect(await status(bookId)).toBeNull();
+  });
+
+  it('can be turned off again', async () => {
+    const bookId = await addBook('Stopped');
+    await call('PUT', '/book-sources/mam', { enabled: false });
+    await call('GET', `/book-sources/books/${bookId}/mam/download`, undefined, 503);
+    expect((await call<BookSources>('GET', '/book-sources')).mamEnabled).toBe(false);
   });
 });

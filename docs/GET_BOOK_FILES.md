@@ -59,6 +59,8 @@ The timeouts (`IRC_SEARCH_TIMEOUT` and others) are in `server/src/modules/irc-do
 
 BookOrbit and the helper leave each other files in `<S3_BASE_FOLDER>/downloads/` and never connect directly. So no port has to be opened for the helper, it does not keep an Eco dyno awake, and your MyAnonamouse session and qBittorrent password stay on your own server.
 
+It is **off** until you turn it on in step 5. While it is off, the button is hidden, the server refuses these requests, and BookOrbit asks nothing of the helper. The helper calls MyAnonamouse only when BookOrbit asks, unless you set `MAM_DYNAMIC_IP`. Turn the switch off again at any time: torrents already in qBittorrent continue, and files that finish meanwhile are added after you turn it back on.
+
 ### Set up the helper
 
 1. On MyAnonamouse, open Preferences, then Security, and create a session for the helper: enter the public IP address of the server it runs on. Use a session of its own, not the one scurry or another tool has, because MyAnonamouse replaces the cookie of a session now and then. Copy the long value.
@@ -109,7 +111,7 @@ BookOrbit and the helper leave each other files in `<S3_BASE_FOLDER>/downloads/`
    ```
 
 4. Run `docker compose up -d --build bookorbit-helper`, then `docker compose logs bookorbit-helper`. It should say `waiting for requests from BookOrbit`.
-5. Set `MAM_HELPER=true` on BookOrbit.
+5. In BookOrbit, open **Settings**, then **Requests**, and turn on **Get books from MyAnonamouse**. It needs the permission to manage app settings and takes effect at once.
 
 To update the helper later, run `docker compose build --no-cache bookorbit-helper` and `docker compose up -d bookorbit-helper`.
 

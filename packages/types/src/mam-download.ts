@@ -116,3 +116,9 @@ export interface MamDownloadPayload {
 export interface MamFilePayload {
   path: string;
 }
+
+/** The administrator's switch. It is not available without S3 storage. */
+export interface MamSwitchState {
+  available: boolean
+  enabled: boolean
+}

@@ -29,3 +29,8 @@ export class MamFileDto {
   @MaxLength(2000)
   path!: string;
 }
+
+export class MamSwitchDto {
+  @IsBoolean()
+  enabled!: boolean;
+}

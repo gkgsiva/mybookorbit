@@ -17,6 +17,7 @@ import type {
   IrcJobView,
   MamDownloadStatus,
   MamSearch,
+  MamSwitchState,
 } from '@bookorbit/types'
 
 import { api } from '@/lib/api'
@@ -56,6 +57,10 @@ export const startIrcDownload = (bookId: number, searchJobId: string, index: num
   request<IrcJobView>(`/books/${bookId}/irc-download`, { searchJobId, index })
 
 export const fetchIrcJob = (bookId: number, jobId: string) => request<IrcJobView>(`/books/${bookId}/irc-jobs/${jobId}`)
+
+export const fetchMamSwitch = () => request<MamSwitchState>('/mam')
+
+export const setMamSwitch = (enabled: boolean) => request<MamSwitchState>('/mam', { enabled }, 'PUT')
 
 const mamPath = (bookId: number) => `/books/${bookId}/mam`
 

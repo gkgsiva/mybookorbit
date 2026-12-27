@@ -20,6 +20,7 @@ import type { RequestUser } from '../../common/types/request-user';
 import { MamDownloadDto, MamFileDto, MamSearchDto } from './dto/mam.dto';
 import { MamDownloadsService } from './mam-downloads.service';
 import { MamSearchService } from './mam-search.service';
+import { MamSwitch } from './mam-switch.service';
 
 /** For people who manage libraries only: searches and downloads use one MyAnonamouse account. */
 @Controller('book-sources/books/:bookId/mam')
@@ -28,32 +29,33 @@ export class MamController {
   constructor(
     private readonly downloads: MamDownloadsService,
     private readonly searches: MamSearchService,
+    private readonly mamSwitch: MamSwitch,
   ) {}
 
-  private assertEnabled(): void {
-    if (!this.downloads.enabled()) throw new ServiceUnavailableException('MyAnonamouse downloads are not set up on this server');
+  private async assertEnabled(): Promise<void> {
+    if (!(await this.mamSwitch.enabled())) throw new ServiceUnavailableException('MyAnonamouse downloads are turned off on this server');
   }
 
   @Post('searches')
   @HttpCode(HttpStatus.ACCEPTED)
-  search(@Param('bookId', ParseIntPipe) bookId: number, @Body() dto: MamSearchDto, @CurrentUser() user: RequestUser): Promise<MamSearch> {
-    this.assertEnabled();
+  async search(@Param('bookId', ParseIntPipe) bookId: number, @Body() dto: MamSearchDto, @CurrentUser() user: RequestUser): Promise<MamSearch> {
+    await this.assertEnabled();
     return this.searches.start(bookId, dto.query, user);
   }
 
   @Get('searches/:searchId')
-  searchResult(
+  async searchResult(
     @Param('bookId', ParseIntPipe) bookId: number,
     @Param('searchId', ParseUUIDPipe) searchId: string,
     @CurrentUser() user: RequestUser,
   ): Promise<MamSearch> {
-    this.assertEnabled();
+    await this.assertEnabled();
     return this.searches.get(bookId, searchId, user);
   }
 
   @Get('download')
   async status(@Param('bookId', ParseIntPipe) bookId: number, @CurrentUser() user: RequestUser): Promise<MamDownloadStatus> {
-    this.assertEnabled();
+    await this.assertEnabled();
     return { download: await this.downloads.status(bookId, user) };
   }
 
@@ -64,21 +66,21 @@ export class MamController {
     @Body() dto: MamDownloadDto,
     @CurrentUser() user: RequestUser,
   ): Promise<MamDownloadStatus> {
-    this.assertEnabled();
+    await this.assertEnabled();
     return { download: await this.downloads.start(bookId, dto.searchId, dto.torrentId, dto.useWedge === true, user) };
   }
 
   @Post('download/file')
   @HttpCode(HttpStatus.NO_CONTENT)
-  chooseFile(@Param('bookId', ParseIntPipe) bookId: number, @Body() dto: MamFileDto, @CurrentUser() user: RequestUser): Promise<void> {
-    this.assertEnabled();
+  async chooseFile(@Param('bookId', ParseIntPipe) bookId: number, @Body() dto: MamFileDto, @CurrentUser() user: RequestUser): Promise<void> {
+    await this.assertEnabled();
     return this.downloads.chooseFile(bookId, dto.path, user);
   }
 
   @Delete('download')
   @HttpCode(HttpStatus.NO_CONTENT)
-  stop(@Param('bookId', ParseIntPipe) bookId: number, @CurrentUser() user: RequestUser): Promise<void> {
-    this.assertEnabled();
+  async stop(@Param('bookId', ParseIntPipe) bookId: number, @CurrentUser() user: RequestUser): Promise<void> {
+    await this.assertEnabled();
     return this.downloads.stop(bookId, user);
   }
 }

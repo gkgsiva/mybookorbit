@@ -10,6 +10,7 @@ import type { BookSourcesAccess } from './book-sources-access.service';
 import { MamDownloadsService } from './mam-downloads.service';
 import type { MamDownloadsRepository } from './mam-downloads.repository';
 import type { MamSearchService } from './mam-search.service';
+import type { MamSwitch } from './mam-switch.service';
 
 const user = { id: 7, active: true } as RequestUser;
 const row = (more: Partial<MamDownloadRow> = {}): MamDownloadRow => ({
@@ -33,7 +34,8 @@ const answer = (more: Partial<MamDownloadAnswer>): MamDownloadAnswer => ({
 });
 
 describe('MamDownloadsService', () => {
-  const mailbox = { enabled: vi.fn(), send: vi.fn(), answer: vi.fn(), clear: vi.fn(), withFile: vi.fn() };
+  const mailbox = { send: vi.fn(), answer: vi.fn(), clear: vi.fn(), withFile: vi.fn() };
+  const mamSwitch = { available: vi.fn(), enabled: vi.fn() };
   const repo = { start: vi.fn(), ofBook: vi.fn(), underWay: vi.fn(), fail: vi.fn(), remove: vi.fn() };
   const searches = { torrent: vi.fn() };
   const access = { book: vi.fn(), find: vi.fn(), assertMayAddFiles: vi.fn() };
@@ -42,7 +44,8 @@ describe('MamDownloadsService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    mailbox.enabled.mockReturnValue(true);
+    mamSwitch.available.mockReturnValue(true);
+    mamSwitch.enabled.mockResolvedValue(true);
     mailbox.withFile.mockImplementation((_id: string, use: (path: string) => Promise<unknown>) => use('/dev/null'));
     repo.fail.mockResolvedValue(undefined);
     repo.underWay.mockResolvedValue([]);
@@ -50,7 +53,7 @@ describe('MamDownloadsService', () => {
     upload.findByIdWithPermissions.mockResolvedValue(user);
     searches.torrent.mockReturnValue({ title: 'Dune', freeleech: false });
     service = new MamDownloadsService(
-      { enabled: true },
+      mamSwitch as unknown as MamSwitch,
       mailbox as unknown as HelperMailbox,
       repo as unknown as MamDownloadsRepository,
       searches as unknown as MamSearchService,
@@ -152,13 +155,27 @@ describe('MamDownloadsService', () => {
     expect(repo.remove).toHaveBeenCalledWith('d1');
     repo.ofBook.mockResolvedValue(null);
     await service.stop(1, user);
+  });
 
-    mailbox.enabled.mockReturnValue(false);
-    service.onApplicationBootstrap();
-    expect(repo.underWay).not.toHaveBeenCalled();
-    mailbox.enabled.mockReturnValue(true);
-    service.onApplicationBootstrap();
-    expect(repo.underWay).toHaveBeenCalledTimes(1);
-    service.onModuleDestroy();
+  it('looks for finished downloads only while it is turned on, without a restart in between', async () => {
+    vi.useFakeTimers();
+    try {
+      mamSwitch.available.mockReturnValue(false);
+      service.onApplicationBootstrap();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(mamSwitch.enabled).not.toHaveBeenCalled();
+
+      mamSwitch.available.mockReturnValue(true);
+      mamSwitch.enabled.mockResolvedValue(false);
+      service.onApplicationBootstrap();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(repo.underWay).not.toHaveBeenCalled();
+      mamSwitch.enabled.mockResolvedValue(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(repo.underWay).toHaveBeenCalledTimes(1);
+      service.onModuleDestroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

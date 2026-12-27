@@ -6,6 +6,7 @@ import RequestAutomationPanel from './RequestAutomationPanel.vue'
 import RequestIndexersPanel from './RequestIndexersPanel.vue'
 import SettingsPageHeader from './SettingsPageHeader.vue'
 import SettingsTabs from './components/SettingsTabs.vue'
+import MamSwitchCard from '@/features/book-sources/components/MamSwitchCard.vue'
 import { useRouteTab } from '@/composables/useRouteTab'
 
 const { t } = useI18n()
@@ -65,6 +66,7 @@ function handleEncryptionState(configured: boolean) {
 
     <SettingsTabs :tabs="tabs" :active-tab="activeTab" @select="selectTab" />
 
+    <MamSwitchCard v-if="activeTab === 'sources'" />
     <RequestIndexersPanel v-if="activeTab === 'sources'" @encryption-state="handleEncryptionState" />
     <DownloadClientsPanel v-else-if="activeTab === 'clients'" @encryption-state="handleEncryptionState" />
     <!-- Narrower than the rest of the page: this tab is mostly prose, and a switch explaining

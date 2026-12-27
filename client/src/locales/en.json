@@ -22044,6 +22044,12 @@
       "showMore": "{count, plural, one {Show # more} other {Show # more}}"
     },
     "mam": {
+      "switch": {
+        "title": "MyAnonamouse",
+        "label": "Get books from MyAnonamouse",
+        "hint": "Adds a search to the Files tab of a book for people who manage libraries. The helper beside your qBittorrent does the work, so set it up first. While this is off, BookOrbit asks nothing of the helper or MyAnonamouse.",
+        "saveFailed": "The setting was not saved: {reason}"
+      },
       "open": "Get from MyAnonamouse",
       "query": "Words to search for on MyAnonamouse",
       "search": "Search",
