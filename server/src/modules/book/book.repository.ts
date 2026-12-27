@@ -2730,20 +2730,23 @@ export class BookRepository {
         .orderBy(asc(books.id))
         .for('update');
       const locatedRows = rows.filter(hasValidPhysicalLocation);
-      if (locatedRows.length === 0) return [];
+      if (rows.length === 0) return [];
 
       const libraryFolderIds = [...new Set(locatedRows.map((row) => row.libraryFolderId))].sort((a, b) => a - b);
-      await tx
-        .select({ id: libraryFolders.id })
-        .from(libraryFolders)
-        .where(inArray(libraryFolders.id, libraryFolderIds))
-        .orderBy(asc(libraryFolders.id))
-        .for('update');
+      // A book with only metadata is in no folder.
+      if (libraryFolderIds.length > 0) {
+        await tx
+          .select({ id: libraryFolders.id })
+          .from(libraryFolders)
+          .where(inArray(libraryFolders.id, libraryFolderIds))
+          .orderBy(asc(libraryFolders.id))
+          .for('update');
 
-      await tx
-        .update(libraryFolders)
-        .set({ scanStateVersion: sql`${libraryFolders.scanStateVersion} + 1` })
-        .where(inArray(libraryFolders.id, libraryFolderIds));
+        await tx
+          .update(libraryFolders)
+          .set({ scanStateVersion: sql`${libraryFolders.scanStateVersion} + 1` })
+          .where(inArray(libraryFolders.id, libraryFolderIds));
+      }
 
       const pathsByLibraryFolder = new Map<number, Set<string>>();
       for (const row of locatedRows) {
