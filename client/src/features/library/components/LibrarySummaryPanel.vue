@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BookQuery, BooksPage, LibraryStats } from '@bookorbit/types'
 import BookCoverCard from '@/features/book/components/BookCoverCard.vue'
+import CreateBooksLink from '@/features/book-sources/components/CreateBooksLink.vue'
 import MatchFilesLink from '@/features/book-sources/components/MatchFilesLink.vue'
 import { api } from '@/lib/api'
 
@@ -77,7 +78,10 @@ watch(
         {{ item.text }}
       </li>
     </ul>
-    <MatchFilesLink v-if="stats.metadataOnlyBooks" :library-id="libraryId" />
+    <div class="flex flex-wrap gap-x-3">
+      <CreateBooksLink :library-id="libraryId" />
+      <MatchFilesLink v-if="stats.metadataOnlyBooks" :library-id="libraryId" />
+    </div>
   </section>
   <section class="mx-4 mt-4 rounded-lg border border-border bg-card p-4 md:mx-6" :aria-label="t('views.library.summary.recentTitle')">
     <h2 class="text-sm font-semibold text-foreground">{{ t('views.library.summary.recentTitle') }}</h2>

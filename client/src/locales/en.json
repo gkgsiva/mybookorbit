@@ -20338,7 +20338,8 @@
     "magazines": "Magazines",
     "magazineItem": "Magazine",
     "discover": "Discover",
-    "bucketFiles": "Match Bucket Files"
+    "bucketFiles": "Match Bucket Files",
+    "bucketBooks": "Create Books from the Bucket"
   },
   "tts": {
     "readerControls": {
@@ -22070,6 +22071,73 @@
       "previous": "Previous",
       "next": "Next",
       "page": "Page {page} of {pages}"
+    },
+    "create": {
+      "open": "Create books from the bucket",
+      "title": "Create books from the bucket",
+      "description": "A book is suggested for each ebook file in your bucket that this library does not have yet. Title, author and series come from inside the file, or from its name. Approved files are copied into the library; the originals stay where they are.",
+      "listing": "Listing the files in your bucket",
+      "reading": "Reading book details: {done} of {total} files",
+      "scanProgress": "Reading the bucket",
+      "scanFailed": "The bucket could not be read: {reason}",
+      "unread": "{count, plural, one {# file could not be opened. Its suggestion comes from the file name.} other {# files could not be opened. Their suggestions come from the file names.}}",
+      "truncated": "Your bucket has more than 50,000 book files. Only the first ones are listed.",
+      "readAgain": "Read the bucket again",
+      "createClear": "{count, plural, =0 {No clear books left} one {Create # clear book} other {Create all # clear books}}",
+      "clearHint": "A book is clear when the title and author inside the file agree with its name. Books that may already be in the library are left for you.",
+      "allFormats": "Also add the other formats of a book (PDF, MOBI and so on)",
+      "findDetails": "Look up missing descriptions and covers online afterwards",
+      "running": "Working: {done} of {total}",
+      "createProgress": "Creating books",
+      "stop": "Stop",
+      "finished": "Done.",
+      "created": "{count, plural, one {# book created} other {# books created}}",
+      "attached": "{count, plural, one {# file added to a book that had none} other {# files added to books that had none}}",
+      "present": "{count, plural, one {# already in the library} other {# already in the library}}",
+      "unsure": "{count, plural, one {# left for you to decide} other {# left for you to decide}}",
+      "failed": "{count, plural, one {# failed} other {# failed}}",
+      "filters": "Which books to show",
+      "show": {
+        "all": "All ({count})",
+        "clear": "Clear ({count})",
+        "check": "To check ({count})",
+        "hidden": "Hidden ({count})"
+      },
+      "search": "Search by title, author, series or file name",
+      "loadFailed": "The suggestions could not be loaded.",
+      "empty": "No files left to make books from.",
+      "emptyFilter": "No books here.",
+      "selectPage": "Select this page",
+      "createSelected": "{count, plural, =0 {Create selected books} one {Create # selected book} other {Create # selected books}}",
+      "select": "Select {title}",
+      "byUnknown": "Unknown author",
+      "clear": "Clear",
+      "check": "Check the details",
+      "pending": "Not read yet",
+      "state": {
+        "new": "New book",
+        "withoutFile": "In library without a file: the file is added to it",
+        "withFile": "Already in library",
+        "similar": "May be in library"
+      },
+      "choice": "What to do with {title}",
+      "takeOff": "Already in library: take it off this list",
+      "asNew": "Create a new book",
+      "addTo": "Add the file to {name}",
+      "addToWithFile": "Add the file to {name} (has a file)",
+      "moreFiles": "{count, plural, one {and # more file} other {and # more files}}",
+      "error": "Last try failed: {reason}",
+      "edit": "Edit",
+      "editNamed": "Edit {title}",
+      "hide": "Hide",
+      "hideNamed": "Hide {title}",
+      "unhide": "Show again",
+      "unhideNamed": "Show {title} again",
+      "fieldTitle": "Title",
+      "fieldAuthors": "Authors, separated by semicolons",
+      "fieldSeries": "Series",
+      "fieldNumber": "Number in series",
+      "actionFailed": "That did not work: {reason}"
     }
   }
 }

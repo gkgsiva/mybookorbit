@@ -684,6 +684,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: () => t('titles.bucketFiles') },
       },
       {
+        path: '/library/:id/new-books',
+        name: 'library-new-books',
+        component: () => import('@/features/book-sources/views/BucketBooksView.vue'),
+        meta: { title: () => t('titles.bucketBooks') },
+      },
+      {
         path: '/smart-scope/:id',
         name: 'smartScope',
         component: () => import('@/views/SmartScopeView.vue'),

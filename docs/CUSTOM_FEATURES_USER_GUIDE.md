@@ -134,6 +134,7 @@ See [HEROKU.md](HEROKU.md) for the folder layout and setup.
 ## Get files from the bucket, IRC or scurry
 
 - Open a book, then **Files**, for **Choose from bucket**, **Get from IRC** and **Open in scurry**.
+- Open a library and press **Create books from the bucket** to make books from ebook files you already have in S3: all clear ones at once, the others after a look.
 - Open a library and press **Match files from the bucket** to find files for all of its books without one.
 - A file from the bucket is copied into the book's folder. The original stays where it is.
 - Which buttons show depends on the server's settings and your permissions. See [GET_BOOK_FILES.md](GET_BOOK_FILES.md).
