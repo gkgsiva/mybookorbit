@@ -1,0 +1,22 @@
+{
+  "name": "@bookorbit/mam-helper",
+  "version": "0.0.1",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test 'test/*.test.ts'",
+    "type-check": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "aws4fetch": "1.0.20"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^6.0.3"
+  }
+}

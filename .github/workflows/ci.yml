@@ -535,6 +535,13 @@ jobs:
           pnpm --filter @bookorbit/types build
           pnpm --filter @bookorbit/read-aloud-worker test
 
+      - name: Run MyAnonamouse helper checks
+        if: steps.has-changes.outputs.run == 'true' && matrix.package == 'server'
+        shell: bash
+        run: |
+          pnpm --filter @bookorbit/mam-helper type-check
+          pnpm --filter @bookorbit/mam-helper test
+
       - name: Upload coverage reports to Codecov
         if: steps.has-changes.outputs.run == 'true' && env.CODECOV_TOKEN != ''
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
