@@ -6,6 +6,7 @@ import { parse } from 'pg-connection-string';
 
 import { sanitizeLogValue } from '../common/utils/log-sanitize.utils';
 import { createPostgresClientConfig } from '../db/postgres-connection-config';
+import { applyDatabaseSslModeToEnv } from './cloud/database-url';
 import { KEPT_TABLES, PARTLY_KEPT_TABLES, RESET_APP_SETTINGS, WIPED_TABLES, WIPED_TABLES_FROM_MAIN } from './switch-over-tables';
 
 const LEDGER_TABLE = /^__drizzle_migrations/;
@@ -146,6 +147,13 @@ function printPlan(plan: SwitchOverPlan, schema: string): void {
   console.log(lines.join('\n'));
 }
 
+/** Started by hand, so the SSL mode that the release and web processes set for Heroku Postgres is not in the URL yet. */
+export function switchOverDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  applyDatabaseSslModeToEnv(env);
+  if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required');
+  return env.DATABASE_URL;
+}
+
 const USAGE = `Usage: switch-over [--schema <name>] [--backup-file <path> | --backup-done <id>] [--confirm <database>]
 
 Without --confirm it only shows what would be kept and wiped.
@@ -168,8 +176,7 @@ async function main(): Promise<void> {
     console.log(USAGE);
     return;
   }
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error('DATABASE_URL is required');
+  const connectionString = switchOverDatabaseUrl();
 
   const client = new Client(createPostgresClientConfig(connectionString));
   await client.connect();
