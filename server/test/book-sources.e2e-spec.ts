@@ -107,7 +107,12 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   }
 
   it('says what this server can do, and only to people who manage libraries', async () => {
-    expect(await call('GET', '/book-sources')).toEqual({ bucketEnabled: true, ircEnabled: true, scurryUrl: 'http://nas.local:3000/scurry' });
+    expect(await call('GET', '/book-sources')).toEqual({
+      bucketEnabled: true,
+      ircEnabled: true,
+      mamEnabled: false,
+      scurryUrl: 'http://nas.local:3000/scurry',
+    });
     const reader = await createUserAndLogin(ctx, { permissions: [Permission.LibraryUpload] });
     for (const url of ['/book-sources', '/book-sources/bucket/folder', '/book-sources/bucket/search?q=dune']) {
       const response = await ctx.app.inject({ method: 'GET', url: `/api/v1${url}`, headers: authHeader(reader.accessToken) });

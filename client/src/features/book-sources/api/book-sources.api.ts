@@ -15,6 +15,9 @@ import type {
   BucketFolderPage,
   BucketMatchStatus,
   IrcJobView,
+  MamDownloadStatus,
+  MamSearch,
+  MamSwitchState,
 } from '@bookorbit/types'
 
 import { api } from '@/lib/api'
@@ -22,7 +25,12 @@ import { api } from '@/lib/api'
 const BASE = '/api/v1/book-sources'
 
 async function request<T>(path: string, body?: unknown, method = 'POST'): Promise<T> {
-  const init = body === undefined ? undefined : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+  const init =
+    body === undefined
+      ? method === 'DELETE'
+        ? { method }
+        : undefined
+      : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
   const response = await api(`${BASE}${path}`, init)
   if (!response.ok) {
     const error = (await response.json().catch(() => null)) as { message?: string | string[] } | null
@@ -49,6 +57,25 @@ export const startIrcDownload = (bookId: number, searchJobId: string, index: num
   request<IrcJobView>(`/books/${bookId}/irc-download`, { searchJobId, index })
 
 export const fetchIrcJob = (bookId: number, jobId: string) => request<IrcJobView>(`/books/${bookId}/irc-jobs/${jobId}`)
+
+export const fetchMamSwitch = () => request<MamSwitchState>('/mam')
+
+export const setMamSwitch = (enabled: boolean) => request<MamSwitchState>('/mam', { enabled }, 'PUT')
+
+const mamPath = (bookId: number) => `/books/${bookId}/mam`
+
+export const startMamSearch = (bookId: number, query: string) => request<MamSearch>(`${mamPath(bookId)}/searches`, { query })
+
+export const fetchMamSearch = (bookId: number, searchId: string) => request<MamSearch>(`${mamPath(bookId)}/searches/${searchId}`)
+
+export const startMamDownload = (bookId: number, searchId: string, torrentId: number, useWedge: boolean) =>
+  request<MamDownloadStatus>(`${mamPath(bookId)}/download`, { searchId, torrentId, useWedge })
+
+export const fetchMamDownload = (bookId: number) => request<MamDownloadStatus>(`${mamPath(bookId)}/download`)
+
+export const chooseMamFile = (bookId: number, path: string) => request<void>(`${mamPath(bookId)}/download/file`, { path })
+
+export const stopMamDownload = (bookId: number) => request<void>(`${mamPath(bookId)}/download`, undefined, 'DELETE')
 
 export function fetchBooksWithoutFile(libraryId: number, page: number, size: number, q: string) {
   const params = new URLSearchParams({ page: String(page), size: String(size) })

@@ -26,7 +26,7 @@ describe('GetBookPanel', () => {
     vi.useFakeTimers()
     permissions.held = [Permission.ManageLibraries, Permission.LibraryUpload]
     answers = {
-      'GET ': { bucketEnabled: true, ircEnabled: false, scurryUrl: 'http://nas:3000' },
+      'GET ': { bucketEnabled: true, ircEnabled: false, mamEnabled: false, scurryUrl: 'http://nas:3000' },
       'GET /books/5/suggestions': [FILE],
       'POST /books/5/bucket-file': { state: 'waiting', error: null },
       'GET /books/5/bucket-file': { state: 'waiting', error: null },

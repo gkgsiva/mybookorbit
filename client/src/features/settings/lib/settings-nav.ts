@@ -555,7 +555,7 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
         labelKey: 'settings.system.tabs.requests',
         descriptionKey: 'settings.nav.descriptions.requests',
         icon: DownloadCloud,
-        keywords: 'request download client qbittorrent torrent magnet path mapping hardlink',
+        keywords: 'request download client qbittorrent torrent magnet path mapping hardlink myanonamouse mam',
         isVisible: (context) => context.showBookRequests !== false && anyPermission(Permission.ManageAppSettings)(context),
       },
       {

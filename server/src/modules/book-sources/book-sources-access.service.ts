@@ -21,6 +21,11 @@ export class BookSourcesAccess {
     return book;
   }
 
+  /** For work in the background, where access was checked when it was asked for. */
+  find(bookId: number): Promise<WantedBook | null> {
+    return this.repo.findBook(bookId);
+  }
+
   /** The same permission as adding a file from the browser. */
   assertMayAddFiles(user: RequestUser): void {
     if (!this.permissions.userHas(user, Permission.LibraryUpload)) throw new ForbiddenException('You may not add files to books');

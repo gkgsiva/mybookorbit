@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
 import { CommonModule } from '../../common/common.module';
+import { AppSettingsModule } from '../app-settings/app-settings.module';
 import { BookModule } from '../book/book.module';
 import { CloudStorageModule } from '../cloud-storage/cloud-storage.module';
 import { ircDownloadConfig } from '../irc-download/irc-download.config';
@@ -19,20 +20,27 @@ import { BucketBooksService } from './bucket-books.service';
 import { BucketCopyQueue } from './bucket-copy-queue.service';
 import { BucketMatchService } from './bucket-match.service';
 import { BucketScanService } from './bucket-scan.service';
+import { MamController } from './mam.controller';
+import { MamDownloadsRepository } from './mam-downloads.repository';
+import { MamDownloadsService } from './mam-downloads.service';
+import { MamSearchService } from './mam-search.service';
+import { MamSettingsController } from './mam-settings.controller';
+import { MamSwitch } from './mam-switch.service';
 import { scurryConfig } from './scurry.config';
 
-/** Fork feature: ways to get a file for a book (elsewhere in the bucket, IRC, scurry). See docs/GET_BOOK_FILES.md. */
+/** Fork feature: ways to get a file for a book (elsewhere in the bucket, IRC, MyAnonamouse, scurry). See docs/GET_BOOK_FILES.md. */
 @Module({
   imports: [
     ConfigModule.forFeature(ircDownloadConfig),
     ConfigModule.forFeature(scurryConfig),
     CommonModule,
+    AppSettingsModule,
     BookModule,
     LibraryModule,
     CloudStorageModule,
     IrcDownloadModule,
   ],
-  controllers: [BookSourcesController, BucketBooksController],
+  controllers: [BookSourcesController, BucketBooksController, MamController, MamSettingsController],
   providers: [
     BookSourcesRepository,
     BookSourcesAccess,
@@ -44,6 +52,10 @@ import { scurryConfig } from './scurry.config';
     BucketBookMatcher,
     BucketBookCreator,
     BucketBooksService,
+    MamDownloadsRepository,
+    MamDownloadsService,
+    MamSearchService,
+    MamSwitch,
   ],
 })
 export class BookSourcesModule {}
