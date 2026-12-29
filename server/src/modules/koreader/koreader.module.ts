@@ -7,7 +7,6 @@ import { AnnotationModule } from '../annotation/annotation.module';
 import { AuthorsModule } from '../authors/authors.module';
 import { BookmarkModule } from '../bookmark/bookmark.module';
 import { BookModule } from '../book/book.module';
-import { BrowseCountsModule } from '../browse-counts/browse-counts.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { OpdsModule } from '../opds/opds.module';
 import { PositionConverterModule } from '../position-converter/position-converter.module';
@@ -52,7 +51,6 @@ import { KoreaderSyncEstimateCleanupService } from './koreader-sync-estimate-cle
     AuthorsModule,
     BookModule,
     BookmarkModule,
-    BrowseCountsModule,
     DashboardModule,
     OpdsModule,
     PositionConverterModule,

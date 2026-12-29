@@ -266,7 +266,7 @@ Only books in those lists are sent. Your place and highlights can sync both ways
 2. Choose **Download Plugin** and unzip it.
 3. Copy the folder **bookorbit.koplugin** into **koreader/plugins** on the device and restart KOReader.
 
-You can then browse and download books on the device, and your place, reading time and highlights sync.
+The device shows your own collections and the ones that others share with everybody. To see a book there, add it to a collection first; books without files are left out. You can download from those collections, and your place, reading time and highlights sync for every book, in a collection or not.
 
 ### Other reading apps
 

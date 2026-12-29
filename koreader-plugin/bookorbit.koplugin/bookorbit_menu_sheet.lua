@@ -26,11 +26,7 @@ local text, vstack, hstack, flex, space, icon = BoardUI.text, BoardUI.vstack, Bo
 local MenuSheet = {}
 
 local NAV = {
-    { link = "library", icon = "book-copy", label = function() return _("Library") end, count = "library" },
-    { link = "authors", icon = "feather", label = function() return _("Authors") end, count = "authors" },
-    { link = "series", icon = "layers-2", label = function() return _("Series") end, count = "series" },
     { link = "collections", icon = "folder-open", label = function() return _("Collections") end, count = "collections" },
-    { link = "scopes", icon = "aperture", label = function() return _("SmartScopes") end, count = "scopes" },
     { link = "device", icon = "tablet", label = function() return _("On device") end, count = "device" },
 }
 

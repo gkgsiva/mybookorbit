@@ -346,14 +346,14 @@ function CatalogLists:listSectionParams(section, opts)
     return params
 end
 
--- Libraries, collections and scopes, on one page.
+-- The reader's collections, the only shelves this build lists.
 -- opts.dashboard_source_index: picking one for a shelf on Home.
 function CatalogLists:loadShelves(opts)
     opts = opts or {}
     self:runConnected(function()
         local bodies = {}
-        for _i, section in ipairs({ "libraries", "collections", "smart-scopes" }) do
-            local body, err = self:fetch(_("Opening shelves…"), function() return self.client:catalogSection(section) end)
+        for _i, section in ipairs({ "collections" }) do
+            local body, err = self:fetch(T(_("Opening %1…"), _("Collections")), function() return self.client:catalogSection(section) end)
             if not body then
                 if err ~= "cancelled" then self:showRetry(err, function() self:loadShelves(opts) end) end
                 return
@@ -361,15 +361,15 @@ function CatalogLists:loadShelves(opts)
             bodies[section] = body.items or {}
         end
         local item_table = {}
-        for _i, section in ipairs({ "libraries", "collections", "smart-scopes" }) do
+        for _i, section in ipairs({ "collections" }) do
             for _j, entry in ipairs(bodies[section]) do
                 table.insert(item_table, { text = entry.title, kind = "books", params = self:paramsForEntry(section, entry), entry = entry })
             end
         end
-        self:switchTo(_("Shelves"), item_table, {
+        self:switchTo(_("Collections"), item_table, {
             kind = "section",
             section = "shelves",
-            title = _("Shelves"),
+            title = _("Collections"),
             shelves = bodies,
             page = 1,
             dashboard_source_index = opts.dashboard_source_index,
@@ -1305,16 +1305,11 @@ function CatalogLists:listHeader(kind, context)
     end
     if kind == "shelves" then
         local s = context.shelves or {}
-        local libraries, collections, scopes = #(s.libraries or {}), #(s.collections or {}), #(s["smart-scopes"] or {})
-        local parts = {
-            T(_.ngettext("%1 library", "%1 libraries", libraries), libraries),
-            T(_.ngettext("%1 collection", "%1 collections", collections), collections),
-            T(_.ngettext("%1 scope", "%1 scopes", scopes), scopes),
-        }
+        local collections = #(s.collections or {})
         if context.dashboard_source_index then
-            return { title = _("Pick a shelf"), sub = _("Its books become a shelf on Home"), clock = clock }
+            return { title = _("Pick a collection"), sub = _("Its books become a shelf on Home"), clock = clock }
         end
-        return { title = _("Shelves"), sub = table.concat(parts, " · "), clock = clock }
+        return { title = _("Collections"), sub = T(_.ngettext("%1 collection", "%1 collections", collections), collections), clock = clock }
     end
     return { title = context.title or "", clock = clock }
 end
@@ -1380,7 +1375,7 @@ function CatalogLists:listBody(kind, context)
             for _i, e in ipairs(list or {}) do e.section = section end
             return list or {}
         end
-        local m = { libraries = tag(shelves.libraries, "libraries"), collections = tag(shelves.collections, "collections"), scopes = tag(shelves["smart-scopes"], "smart-scopes") }
+        local m = { collections = tag(shelves.collections, "collections") }
         local f = ListView.frame(sw, sh, { toolbar = false, offline = context.list_offline })
         local layout = ListPages.shelvesLayout(m, f)
         context.local_pages = #layout.pages

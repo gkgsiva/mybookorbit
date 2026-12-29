@@ -7,6 +7,7 @@ import {
   closeReaderStateIsolationE2EContext,
   createLibraryWithFolder,
   createReaderStateIsolationE2EContext,
+  collectLibrary,
   createUserAndLogin,
   grantLibraryAccess,
   type CreatedLibrary,
@@ -104,6 +105,7 @@ describe('KOReader bulk manifest at scale (e2e)', { timeout: 600_000 }, () => {
 
     reader = await createUserAndLogin(ctx, { permissions: [Permission.KoreaderSync] });
     await grantLibraryAccess(ctx, reader.userId, library.libraryId);
+    await collectLibrary(ctx, reader.userId, library.libraryId);
 
     const credentials = await ctx.app.inject({
       method: 'POST',

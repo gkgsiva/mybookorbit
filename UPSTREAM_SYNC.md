@@ -262,3 +262,11 @@ The creation dialog restores focus, traps keyboard navigation, and closes on Esc
 ## Reader's manual
 
 The page is isolated in `client/src/features/user-manual/`. Modified upstream files: `client/src/router/index.ts` (route `/manual`), `client/src/components/sidebar/SidebarDock.vue` (Help menu), `client/src/features/command-palette/composables/useCommandPaletteResults.ts` (search action) and `client/src/locales/en.json`. After a sync, check that the labels in bold in `user-manual.md` still match `en.json`.
+
+## KOReader plugin: collections only
+
+The KOReader catalog lists only books in the reader's own or shared collections.
+
+- Server: `collectionsOf` in `KoreaderCatalogService.resolveVisibility` sits beside upstream's `excludeAudioOnly` and is applied wherever that one is, through `server/src/common/utils/visible-collection-books-sql.utils.ts`. New upstream catalog lists must pass `narrowing(visibility)` too. `server/test/koreader-collections-only.e2e-spec.ts` covers it.
+- Plugin: `bookorbit_places.lua` names the places on offer. `bookorbit_board_store.lua`, `bookorbit_board_edit.lua`, `bookorbit_menu_sheet.lua`, `bookorbit_catalog_lists.lua` and `bookorbit_list_pages.lua` leave out Library, Authors, Series and SmartScopes.
+- `PLUGIN_VERSION` in `main.lua` is raised by hand here. After a merge it must be higher than both sides, or devices do not download the new plugin. Regenerate the template with `koreader-plugin/l10n/extract.sh`.

@@ -63,7 +63,6 @@ import { DeliverySelectionService } from '../book/delivery-selection.service';
 import type { ReadAloudDeliveryVariant } from '@bookorbit/types';
 import { BookReadService } from '../book/book-read.service';
 import { BookService } from '../book/book.service';
-import { BrowseCountsService } from '../browse-counts/browse-counts.service';
 import type { BookDetailDto } from '../book/dto/book-detail.dto';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { DashboardWidgetService } from '../dashboard/dashboard-widget.service';
@@ -96,7 +95,8 @@ type CatalogBookFilters = ReturnType<KoreaderCatalogService['buildBookFilters']>
 // moves on every open, updated_at only when the position does.
 type CatalogProgress = KoreaderCatalogProgress & { lastReadAt: string };
 // What this reader asked the plugin to leave out, resolved once per request.
-type CatalogVisibility = { excludeAudioOnly: boolean };
+// The plugin offers only books in a collection the reader sees; collectionsOf names that reader.
+type CatalogVisibility = { excludeAudioOnly: boolean; collectionsOf?: number };
 // For lists that record what the reader did rather than offer what to read next.
 const EVERY_BOOK: CatalogVisibility = { excludeAudioOnly: false };
 
@@ -222,7 +222,6 @@ export class KoreaderCatalogService {
     private readonly userBookStatusService: UserBookStatusService,
     private readonly dashboardService: DashboardService,
     private readonly dashboardWidgetService: DashboardWidgetService,
-    private readonly browseCountsService: BrowseCountsService,
     private readonly recommendationService: RecommendationService,
     private readonly appSettingsService: AppSettingsService,
     private readonly koreaderService: KoreaderService,
@@ -1103,17 +1102,16 @@ export class KoreaderCatalogService {
   }
 
   // Badges for the dashboard Browse tiles. Every total here is a count query:
-  // authors and series reuse the cached ones the web sidebar already asks for,
-  // and the rest deliberately avoid the list methods behind the section
-  // endpoints, which aggregate per-entity book counts a badge never reads.
-  // A reader hiding audiobook-only books gets authors and series counted over
-  // the books the lists show, since the sidebar's totals include the rest.
+  // they deliberately avoid the list methods behind the section endpoints,
+  // which aggregate per-entity book counts a badge never reads. Authors and
+  // series are counted over the books the lists show, not taken from the web
+  // sidebar, whose totals include books outside collections.
   private async buildBrowseCounts(user: RequestUser, visibility: CatalogVisibility): Promise<KoreaderCatalogBrowseCounts> {
     const [inProgress, authorSeriesCounts, libraries, collections, smartScopes] = await Promise.all([
       this.countBooks(user, { readStatus: 'reading' }, visibility),
-      visibility.excludeAudioOnly ? this.countVisibleAuthorsAndSeries(user, visibility) : this.browseCountsService.getCounts(user),
+      this.countVisibleAuthorsAndSeries(user, visibility),
       this.countVisibleLibraries(user, visibility),
-      this.opdsBookService.countUserCollections(user.id),
+      this.opdsBookService.countUserCollections(user.id, user.isSuperuser),
       this.opdsBookService.countUserSmartScopes(user.id),
     ]);
 
@@ -1356,11 +1354,13 @@ export class KoreaderCatalogService {
       this.safeRelatedLookup(() => this.recommendationService.getAuthorBooks(bookId, user)),
       this.safeRelatedLookup(() => this.recommendationService.getRecommendations(bookId, user)),
     ]);
-    const audioOnly = visibility.excludeAudioOnly
-      ? await this.opdsBookService.findAudioOnlyBookIds([...seriesLookup, ...authorLookup, ...similarLookup].map((book) => book.id))
-      : new Set<number>();
-    // The book on screen keeps its own place in its series strip even when it is audiobook-only.
-    const shown = (book: { id: number }) => book.id === bookId || !audioOnly.has(book.id);
+    const relatedIds = [...seriesLookup, ...authorLookup, ...similarLookup].map((book) => book.id);
+    const [audioOnly, inCollections] = await Promise.all([
+      visibility.excludeAudioOnly ? this.opdsBookService.findAudioOnlyBookIds(relatedIds) : new Set<number>(),
+      visibility.collectionsOf !== undefined ? this.opdsBookService.findVisibleCollectionBookIds(visibility.collectionsOf, relatedIds) : null,
+    ]);
+    // The book on screen keeps its own place in its series strip whatever the catalog leaves out.
+    const shown = (book: { id: number }) => book.id === bookId || (!audioOnly.has(book.id) && (inCollections?.has(book.id) ?? true));
     const seriesBooks = seriesLookup.filter(shown);
     const authorBooks = authorLookup.filter(shown);
     const similarBooks = similarLookup.filter(shown);
@@ -1496,13 +1496,16 @@ export class KoreaderCatalogService {
   }
 
   private async resolveVisibility(user: RequestUser): Promise<CatalogVisibility> {
-    return { excludeAudioOnly: await this.koreaderService.hidesAudioOnlyBooks(user.id) };
+    return { excludeAudioOnly: await this.koreaderService.hidesAudioOnlyBooks(user.id), collectionsOf: user.id };
   }
 
   // Spread into a query's filters: names the narrowing only when there is one, so an unnarrowed
   // query reads exactly as it did before the setting existed.
   private narrowing(visibility: CatalogVisibility): CatalogVisibilityOptions {
-    return visibility.excludeAudioOnly ? { excludeAudioOnly: true } : {};
+    return {
+      ...(visibility.excludeAudioOnly ? { excludeAudioOnly: true } : {}),
+      ...(visibility.collectionsOf !== undefined ? { collectionsOf: visibility.collectionsOf } : {}),
+    };
   }
 
   private buildBookFilters(
@@ -1521,9 +1524,11 @@ export class KoreaderCatalogService {
     ids?: number[];
     excludeIds?: number[];
     excludeAudioOnly?: boolean;
+    collectionsOf?: number;
   } {
     return {
-      ...this.narrowing(visibility),
+      // A list asked for by id is one the device already has, so On device keeps its books outside collections.
+      ...this.narrowing(query.ids ? { ...visibility, collectionsOf: undefined } : visibility),
       ...(query.libraryId !== undefined ? { libraryId: query.libraryId } : {}),
       ...(query.collectionId !== undefined ? { collectionId: query.collectionId } : {}),
       ...(query.smartScopeId !== undefined ? { smartScopeId: query.smartScopeId } : {}),
