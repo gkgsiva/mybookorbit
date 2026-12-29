@@ -9,7 +9,7 @@ import { CloudStorageSettings } from './cloud-storage.settings';
 import { statOrNull, walkFiles } from './fs-walk';
 import { LocalCacheService, type CacheEntry } from './local-cache.service';
 import { appDataKey, appDataPrefix, contentTypeFor } from './object-keys';
-import { STORAGE_PROVIDER, type StorageProvider } from './providers/storage-provider';
+import { STORAGE_PROVIDER, type StorageProvider, type StoredObject } from './providers/storage-provider';
 import { SingleFlight } from './single-flight';
 
 /** App data folders that hold user content. Caches, the dock and upload scratch space are left out. */
@@ -34,6 +34,7 @@ export class AppDataMirrorService {
   private readonly appDataPath: string;
   private readonly hydratedDirs = new Set<string>();
   private readonly hydrations = new SingleFlight<void>();
+  private readonly folderQueues = new Map<string, Promise<unknown>>();
 
   constructor(
     private readonly settings: CloudStorageSettings,
@@ -61,7 +62,53 @@ export class AppDataMirrorService {
     if (!this.provider) return;
     const rel = this.relativeDir(absoluteDir);
     if (rel === null || this.hydratedDirs.has(rel)) return;
-    await this.hydrations.run(rel, () => this.hydrateRelative(rel));
+    await this.hydrations.run(rel, () => this.inFolderOrder(rel, () => this.hydrateRelative(rel)));
+  }
+
+  /**
+   * Fetches a single file of an app data folder with one request, for reads that need nothing else
+   * from it. A file that is not stored, or cannot be fetched, brings in the whole folder instead.
+   */
+  async hydrateFile(absolutePath: string, absoluteDir: string): Promise<void> {
+    if (!this.provider) return;
+    const rel = this.relativeDir(absoluteDir);
+    if (rel === null || this.hydratedDirs.has(rel)) return;
+    if (await this.inFolderOrder(rel, () => this.fetchFile(rel, resolve(absolutePath)))) return;
+    await this.hydrateDir(absoluteDir);
+  }
+
+  private async fetchFile(rel: string, localPath: string): Promise<boolean> {
+    const provider = this.provider;
+    if (!provider || this.hydratedDirs.has(rel) || (await statOrNull(localPath))) return true;
+    try {
+      const key = appDataKey(this.settings.config.baseFolder, relative(this.appDataPath, localPath));
+      await this.recordDownload(localPath, await provider.downloadToFile(key, localPath));
+      return true;
+    } catch {
+      // The folder fetch that follows reports a storage failure.
+      return false;
+    }
+  }
+
+  private async recordDownload(localPath: string, object: StoredObject): Promise<void> {
+    const mtime = object.lastModified ?? new Date();
+    await utimes(localPath, mtime, mtime);
+    this.cache.record(localPath, 'appdata', object.size, mtime.getTime());
+  }
+
+  /**
+   * One fetch per folder at a time. A cover write fetches its folder first, so it also waits for a
+   * thumbnail still on its way, which would otherwise land on top of the new one.
+   */
+  private inFolderOrder<T>(rel: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.folderQueues.get(rel) ?? Promise.resolve();
+    const next = previous.then(task, task);
+    this.folderQueues.set(rel, next);
+    const release = () => {
+      if (this.folderQueues.get(rel) === next) this.folderQueues.delete(rel);
+    };
+    next.then(release, release);
+    return next;
   }
 
   hydrateRelativeDir(relativeDir: string): Promise<void> {
@@ -88,9 +135,7 @@ export class AppDataMirrorService {
             continue;
           }
           await provider.downloadToFile(object.key, localPath);
-          const mtime = object.lastModified ?? new Date();
-          await utimes(localPath, mtime, mtime);
-          this.cache.record(localPath, 'appdata', object.size, mtime.getTime());
+          await this.recordDownload(localPath, object);
           downloaded += 1;
         }
         token = page.nextToken;

@@ -103,9 +103,11 @@ export class BookCoverStore {
   }
 
   async resolve(bookId: number, options: CoverReadOptions & { variant: CoverVariant }): Promise<string | null> {
-    await cloudHooks.hydrateAppDataDir(bookCoverDirPath(this.appDataPath, bookId));
+    const coverDir = bookCoverDirPath(this.appDataPath, bookId);
     const existing = await this.repository.findContext(bookId);
     if (!existing) return null;
+    // A thumbnail is fetched alone below. Without slots, the folder may hold a legacy cover to convert.
+    if (options.variant !== 'thumbnail' || existing.slots.length === 0) await cloudHooks.hydrateAppDataDir(coverDir);
     const context = await this.convertOnRead(existing);
     const activeSlots = new Map(
       context.slots
@@ -125,6 +127,9 @@ export class BookCoverStore {
 
     for (const medium of order) {
       if (!activeSlots.has(medium)) continue;
+      if (options.variant === 'thumbnail') {
+        await cloudHooks.hydrateAppDataFile(bookCoverSlotThumbnailPath(this.appDataPath, bookId, medium), coverDir);
+      }
       const path = await this.resolveSlotArtifact(bookId, medium, options.variant);
       if (path) return path;
     }

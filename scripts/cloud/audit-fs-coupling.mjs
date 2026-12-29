@@ -20,6 +20,7 @@ const SEAMS = [
   ["server/src/modules/scanner/file-watcher.service.ts", "cloudHooks.enabled()"],
   ["server/src/modules/book-dock/book-dock-watcher.service.ts", "cloudHooks.enabled()"],
   ["server/src/modules/book-cover-store/book-cover-store.service.ts", "cloudHooks.hydrateAppDataDir"],
+  ["server/src/modules/book-cover-store/book-cover-store.service.ts", "cloudHooks.hydrateAppDataFile"],
   ["server/src/modules/file-write/file-write.service.ts", "cloudHooks.ensureBookFileLocal"],
   ["server/src/modules/file-write/file-write.service.ts", "cloudHooks.uploadChangedBookFiles"],
   ["server/src/modules/file-write/file-rename.service.ts", "cloudHooks.ensureBookFileLocal"],

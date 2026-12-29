@@ -49,6 +49,8 @@ export interface CloudHooks {
   respondWithBookFile(reply: FastifyReply, file: FileResponseTarget, headers: FileConditionalHeaders): Promise<boolean>;
   /** Fetches an app data folder (such as a book's cover folder) before it is read or changed. */
   hydrateAppDataDir(absoluteDir: string): Promise<void>;
+  /** Fetches one file of an app data folder, or the whole folder when that file is not stored. */
+  hydrateAppDataFile(absolutePath: string, absoluteDir: string): Promise<void>;
   /** Fetches a stored book file to its local path before metadata write-back or a rename changes it. */
   ensureBookFileLocal(bookFileId: number): Promise<void>;
   /** Uploads a book's files right after write-back or a rename changed them on local disk. */
@@ -85,6 +87,7 @@ const defaults: CloudHooks = {
   describeBookFile: () => Promise.resolve(null),
   respondWithBookFile: () => Promise.resolve(false),
   hydrateAppDataDir: () => Promise.resolve(),
+  hydrateAppDataFile: () => Promise.resolve(),
   ensureBookFileLocal: () => Promise.resolve(),
   uploadChangedBookFiles: () => Promise.resolve(),
   librariesFolder: () => null,
@@ -107,6 +110,7 @@ export const cloudHooks: CloudHooks = {
   describeBookFile: (id) => current.describeBookFile(id),
   respondWithBookFile: (reply, file, headers) => current.respondWithBookFile(reply, file, headers),
   hydrateAppDataDir: (dir) => current.hydrateAppDataDir(dir),
+  hydrateAppDataFile: (path, dir) => current.hydrateAppDataFile(path, dir),
   ensureBookFileLocal: (id) => current.ensureBookFileLocal(id),
   uploadChangedBookFiles: (bookId) => current.uploadChangedBookFiles(bookId),
   librariesFolder: () => current.librariesFolder(),
