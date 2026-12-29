@@ -148,7 +148,7 @@ watch(
         <SheetDescription>{{ t('collection.addBooksDialog.description', { name: collectionName }) }}</SheetDescription>
       </SheetHeader>
 
-      <div class="space-y-4 pb-2">
+      <div class="space-y-4 px-4 pb-4">
         <p v-if="isPersonal" class="text-sm text-muted-foreground">{{ t('collection.personal.withFilesOnly') }}</p>
         <form class="flex gap-2" @submit="handleSearchSubmit">
           <Input
