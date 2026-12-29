@@ -235,6 +235,10 @@ See [docs/OFFLINE_READING.md](docs/OFFLINE_READING.md). It is client code only: 
 
 These calls are also in `SEAMS` in `scripts/cloud/audit-fs-coupling.mjs`.
 
+## Interface text split
+
+`client/src/i18n/index.ts` no longer imports `en.json`; `client/build/vite-plugin-interface-text.ts` loads its parts with the code that uses them. If upstream changes `i18n/index.ts` or the `codeSplitting` groups in `client/vite.config.ts`, keep `interfaceTextPlugin()` and `interfaceTextChunks()`. See [LOCALIZATION.md](docs/LOCALIZATION.md#how-english-text-is-loaded).
+
 ## Switch-over from main
 
 `server/src/scripts/switch-over.ts` empties the library of a database that `main` has used and keeps the accounts and settings. Every new table, including those from upstream, needs a keep or wipe decision in `switch-over-tables.ts`; its unit test fails otherwise. See [SWITCH_OVER.md](docs/SWITCH_OVER.md). Remove the scripts once the live app has switched.

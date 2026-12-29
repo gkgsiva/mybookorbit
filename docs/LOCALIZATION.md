@@ -56,6 +56,14 @@ Do not create or improve target-language translations directly in Git. Crowdin d
 
 When an English edit changes meaning rather than wording, prefer a new message key. If the key must remain, explicitly invalidate or clear the affected translations in Crowdin so an outdated translation is not exported for the new meaning.
 
+### How English Text Is Loaded
+
+A production build splits `en.json` into groups and adds an import of the matching group to every client module that mentions a key, so a page downloads only the text it can show. `client/build/vite-plugin-interface-text.ts` does this; there is nothing to register by hand. Development and tests use the whole catalog.
+
+The build finds keys by reading dotted strings, so start every key you put together at runtime with a literal that has a dot, such as `titles.email.${tab}` or a constant holding `'titles.email'`. A key taken entirely from the server is not found. The app then shows the key until it has loaded all English text.
+
+Every group is precached by the service worker, so text for pages that were never opened is still available offline.
+
 ## Plural Messages
 
 Plural messages use ICU MessageFormat:
