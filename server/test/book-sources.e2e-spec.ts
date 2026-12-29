@@ -27,16 +27,19 @@ import { vi } from 'vitest';
 
 import {
   Permission,
+  type AutoMatchState,
   type BooksWithoutFilePage,
   type BucketCopyStatus,
   type BucketFile,
   type BucketFileSuggestion,
   type BucketFolderPage,
-  type BucketMatchStatus,
+  type BucketMatchRun,
   type CloudBookFolder,
   type IrcJobView,
 } from '@bookorbit/types';
 import * as schema from '../src/db/schema';
+import { bucketAutoMatchLibraries } from '../src/db/cloud-schema';
+import { AutoMatchService } from '../src/modules/book-sources/auto-match.service';
 import { STORAGE_PROVIDER, type StorageProvider } from '../src/modules/cloud-storage/providers/storage-provider';
 import { fakeIrc } from './e2e/irc/fake-irc';
 import { createEpubFixture } from './e2e/metadata-write/metadata-write-fixture-builder';
@@ -75,7 +78,7 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     await rm(cloudRoot, { recursive: true, force: true });
   });
 
-  async function call<T>(method: 'GET' | 'POST', url: string, payload?: Record<string, unknown>, status = 200): Promise<T> {
+  async function call<T>(method: 'GET' | 'POST' | 'PUT', url: string, payload?: Record<string, unknown>, status = 200): Promise<T> {
     const response = await ctx.app.inject({ method, url: `/api/v1${url}`, headers: authHeader(ctx.adminToken), payload });
     expect(response.statusCode, response.body).toBe(status);
     return response.json<T>();
@@ -90,10 +93,10 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     return (await call<{ bookId: number }>('POST', '/books/metadata-only', { libraryId, title, authors: [author] }, 201)).bookId;
   }
 
-  async function putInBucket(key: string, content?: string): Promise<void> {
+  async function putInBucket(key: string, content?: string, title = key): Promise<void> {
     const path = content
       ? join(cloudRoot, 'work', randomUUID())
-      : await createEpubFixture(join(cloudRoot, 'work'), `${randomUUID()}.epub`, { title: key, uid: key });
+      : await createEpubFixture(join(cloudRoot, 'work'), `${randomUUID()}.epub`, { title, uid: key });
     if (content) await writeFile(path, content);
     await storage.putFile(key, path, 'application/epub+zip');
   }
@@ -170,23 +173,63 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     const clear = await addBook(library, 'Piranesi', 'Susanna Clarke');
     const doubtful = await addBook(library, 'Annihilation', 'Jeff VanderMeer');
     const none = await addBook(library, 'Not In The Bucket', 'Nobody Atall');
-    await putInBucket(`${old}match/Susanna Clarke - Piranesi.epub`);
+    const neighbour = await addBook(library, 'Kindred', 'Octavia Butler');
+    await putInBucket(`${old}match/Susanna Clarke - Piranesi.epub`, undefined, 'Piranesi');
+    await putInBucket(`${old}match/Octavia Butler - Kindred Spirits.epub`, undefined, 'Kindred Spirits');
     await putInBucket(`${old}match/Jeff VanderMeer - Annihilation.epub`);
     await putInBucket(`${old}elsewhere/Annihilation - Jeff VanderMeer.epub`, 'another edition');
 
-    expect(await call('POST', `/book-sources/libraries/${library}/match`, undefined, 202)).toEqual({ queued: 1 });
+    expect(await call('POST', `/book-sources/libraries/${library}/match`, undefined, 202)).toMatchObject({ running: true, checking: true });
     await vi.waitFor(async () => {
-      const status = await call<BucketMatchStatus>('GET', `/book-sources/libraries/${library}/match`);
-      expect(status).toEqual({ running: false, total: 1, processed: 1, failed: 0 });
+      const status = await call<BucketMatchRun>('GET', `/book-sources/libraries/${library}/match`);
+      expect(status).toEqual({ running: false, checking: false, total: 1, processed: 1, failed: 0, error: null });
     }, WAIT);
     expect(await files(clear)).toHaveLength(1);
 
     const page = await call<BooksWithoutFilePage>('GET', `/book-sources/libraries/${library}/books`);
-    expect(page.items.map((book) => book.bookId)).toEqual([doubtful, none]);
+    expect(page.items.map((book) => book.bookId)).toEqual([doubtful, neighbour, none]);
     expect(page.items[0].suggestions).toHaveLength(2);
-    expect(page.items[1].suggestions).toEqual([]);
+    expect(page.items[2].suggestions).toEqual([]);
     const found = await call<BooksWithoutFilePage>('GET', `/book-sources/libraries/${library}/books?q=vander&size=1`);
     expect(found).toMatchObject({ total: 1, size: 1, items: [{ title: 'Annihilation', authors: ['Jeff VanderMeer'] }] });
+  });
+
+  it('adds new files at night, but not a neighbour, and not one that was removed', async () => {
+    const library = await createLibrary();
+    const url = `/book-sources/libraries/${library}/auto-match`;
+    const solaris = await addBook(library, 'Solaris', 'Stanislaw Lem');
+    const fiasco = await addBook(library, 'Fiasco', 'Stanislaw Lem');
+    const nights = ctx.app.get(AutoMatchService, { strict: false });
+    const nextNight = async () => {
+      const yesterday = new Date(Date.now() - 24 * 60 * 60_000);
+      await ctx.db.update(bucketAutoMatchLibraries).set({ checkedAt: yesterday }).where(eq(bucketAutoMatchLibraries.libraryId, library));
+      await nights.runDue();
+    };
+    expect(await call('GET', url)).toEqual({ enabled: false, checkedAt: null, error: null, recent: [] });
+    expect(await call<AutoMatchState>('PUT', url, { enabled: true })).toMatchObject({ enabled: true, checkedAt: null });
+    await nights.runDue();
+    expect(await call<AutoMatchState>('GET', url)).toMatchObject({ checkedAt: null });
+
+    await putInBucket(`${old}night/Stanislaw Lem - Solaris.epub`, undefined, 'Solaris');
+    await putInBucket(`${old}night/Stanislaw Lem - Fiasco Returns.epub`, undefined, 'Fiasco Returns');
+    await nextNight();
+    const [added] = await files(solaris);
+    expect(added).toBeDefined();
+    expect(await files(fiasco)).toEqual([]);
+    const state = await call<AutoMatchState>('GET', url);
+    expect(state.checkedAt).not.toBeNull();
+    expect(state.recent).toMatchObject([{ bookId: solaris, title: 'Solaris', fileName: 'Stanislaw Lem - Solaris.epub', error: null }]);
+
+    await ctx.db.delete(schema.bookFiles).where(eq(schema.bookFiles.id, added.id));
+    await nextNight();
+    expect(await files(solaris)).toEqual([]);
+    expect((await call<AutoMatchState>('GET', url)).recent).toEqual([]);
+
+    await putInBucket(`${old}night/Stanislaw Lem - Fiasco.epub`, undefined, 'Fiasco');
+    await call('PUT', url, { enabled: false });
+    await nights.runDue(new Date(Date.now() + 48 * 60 * 60_000));
+    expect(await files(fiasco)).toEqual([]);
+    await call('PUT', url, { enabled: 'yes' }, 400);
   });
 
   it('finds a book on IRC and adds the pick to it', async () => {
