@@ -104,6 +104,11 @@ export function workIdOf(title: string, authors: string[]): string {
     .digest('hex');
 }
 
+/** The same title but for case, accents and punctuation. */
+export function isSameTitle(a: string, b: string): boolean {
+  return titleKey(a) === titleKey(b);
+}
+
 /** The whole title and the parts around a colon, comma, dash or bracket. */
 function titleParts(title: string): Set<string> {
   return new Set([title, ...title.split(/\s*[:;,()[\]]\s*|\s+[-–—]\s+/)].map(titleKey).filter(Boolean));

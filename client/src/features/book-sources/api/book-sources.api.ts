@@ -1,4 +1,5 @@
 import type {
+  AutoMatchState,
   BookSources,
   BucketBookFilter,
   BucketBookPage,
@@ -84,6 +85,10 @@ export function fetchBooksWithoutFile(libraryId: number, page: number, size: num
 }
 
 export const matchLibrary = (libraryId: number) => request<{ queued: number }>(`/libraries/${libraryId}/match`, {})
+
+export const fetchAutoMatch = (libraryId: number) => request<AutoMatchState>(`/libraries/${libraryId}/auto-match`)
+
+export const setAutoMatch = (libraryId: number, enabled: boolean) => request<AutoMatchState>(`/libraries/${libraryId}/auto-match`, { enabled }, 'PUT')
 
 export const fetchMatchStatus = (libraryId: number) => request<BucketMatchStatus>(`/libraries/${libraryId}/match`)
 

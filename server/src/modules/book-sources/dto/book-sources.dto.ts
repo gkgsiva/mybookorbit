@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const MAX_KEY_LENGTH = 1024;
 
@@ -61,4 +61,9 @@ export class IrcDownloadDto {
   @IsInt()
   @Min(0)
   index!: number;
+}
+
+export class AutoMatchDto {
+  @IsBoolean()
+  enabled!: boolean;
 }

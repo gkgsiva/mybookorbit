@@ -15,11 +15,19 @@ const MAX_REMEMBERED = 1000;
 export interface CopyTask {
   bookId: number;
   key: string;
+  /** Asked when its turn comes, which can be long after it was queued. False leaves the book alone. */
+  before?: () => Promise<boolean>;
+  after?: (error: string | null) => Promise<void>;
+}
+
+interface QueuedTask extends CopyTask {
+  user: RequestUser;
 }
 
 interface Run {
-  queue: CopyTask[];
+  queue: QueuedTask[];
   status: BucketMatchStatus;
+  finished: Promise<void>;
 }
 
 const IDLE: BucketMatchStatus = { running: false, total: 0, processed: 0, failed: 0 };
@@ -63,16 +71,23 @@ export class BucketCopyQueue {
     const fresh = tasks.filter((task) => this.books.get(task.bookId)?.state !== 'waiting');
     if (fresh.length === 0) return 0;
     for (const task of fresh) this.remember(task.bookId, { state: 'waiting', error: null });
+    const queued = fresh.map((task) => ({ ...task, user }));
     const current = this.runs.get(libraryId);
     if (current?.status.running) {
-      current.queue.push(...fresh);
+      current.queue.push(...queued);
       current.status.total += fresh.length;
       return fresh.length;
     }
-    const run: Run = { queue: [...fresh], status: { running: true, total: fresh.length, processed: 0, failed: 0 } };
+    const status = { running: true, total: fresh.length, processed: 0, failed: 0 };
+    const run: Run = { queue: queued, status, finished: Promise.resolve() };
     this.runs.set(libraryId, run);
-    void this.work(libraryId, run, user);
+    run.finished = this.work(libraryId, run, user);
     return fresh.length;
+  }
+
+  /** Resolves when nothing is waiting for this library any more. */
+  async idle(libraryId: number): Promise<void> {
+    await this.runs.get(libraryId)?.finished;
   }
 
   private async work(libraryId: number, run: Run, user: RequestUser): Promise<void> {
@@ -80,7 +95,12 @@ export class BucketCopyQueue {
     const startedAt = Date.now();
     this.logger.log(`[${event}] [start] libraryId=${libraryId} userId=${user.id} queuedCount=${run.queue.length} - copying bucket files to books`);
     for (let task = run.queue.shift(); task; task = run.queue.shift()) {
-      if (!(await this.copy(task, user))) run.status.failed += 1;
+      const outcome = await this.copy(task);
+      if (outcome === 'skipped') {
+        run.status.total -= 1;
+        continue;
+      }
+      if (outcome === 'failed') run.status.failed += 1;
       run.status.processed += 1;
     }
     run.status.running = false;
@@ -89,22 +109,28 @@ export class BucketCopyQueue {
     );
   }
 
-  private async copy({ bookId, key }: CopyTask, user: RequestUser): Promise<boolean> {
+  private async copy({ bookId, key, user, before, after }: QueuedTask): Promise<'done' | 'failed' | 'skipped'> {
     try {
+      if (before && !(await before())) {
+        this.books.delete(bookId);
+        return 'skipped';
+      }
       const filename = key.slice(key.lastIndexOf('/') + 1);
       await this.bucket.withLocalCopy(key, (path) =>
         this.moduleRef.get(UploadService, { strict: false }).addFileToBook(bookId, filename, createReadStream(path), user),
       );
       await this.uses.recordUse(key, bookId);
+      await after?.(null);
       this.remember(bookId, { state: 'done', error: null });
-      return true;
+      return 'done';
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.remember(bookId, { state: 'error', error: message.slice(0, 300) });
       this.logger.warn(
         `[book_sources.copy_file] [fail] bookId=${bookId} key="${sanitizeLogValue(key)}" errorClass=${err instanceof Error ? err.name : 'Error'} error="${sanitizeLogValue(message)}" - bucket file not added`,
       );
-      return false;
+      await after?.(message.slice(0, 300)).catch(() => undefined);
+      return 'failed';
     }
   }
 }

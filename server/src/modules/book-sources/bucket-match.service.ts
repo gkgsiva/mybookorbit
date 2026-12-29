@@ -6,10 +6,16 @@ import type { RequestUser } from '../../common/types/request-user';
 import { BucketFilesService, type BucketObject } from '../cloud-storage/bucket-files.service';
 import { LibraryService } from '../library/library.service';
 import { BookSourcesAccess } from './book-sources-access.service';
-import { BookSourcesRepository, type BookScope } from './book-sources.repository';
-import { BucketCopyQueue, type CopyTask } from './bucket-copy-queue.service';
+import { BookSourcesRepository, type BookScope, type WantedBook } from './book-sources.repository';
+import { BucketCopyQueue } from './bucket-copy-queue.service';
 import type { BooksWithoutFileDto } from './dto/book-sources.dto';
 import { BucketWordIndex, clearMatch, normalizeWords, wordSet, type ScoredFile } from './match-text';
+
+/** A book without a file, and the one file whose name is clearly right for it. */
+export interface ClearClaim {
+  book: WantedBook;
+  file: BucketObject;
+}
 
 const SUGGESTIONS = 3;
 const CLEAR_CANDIDATES = 6;
@@ -23,6 +29,16 @@ export function describeBucketFile({ key, size }: BucketObject): BucketFile {
 
 function suggestion(file: ScoredFile): BucketFileSuggestion {
   return { ...describeBucketFile(file), score: file.score };
+}
+
+/** Leaves out the files that more than one book claims: a file never goes to two books. */
+export function soleClaims(claims: ClearClaim[]): { sole: ClearClaim[]; contestedCount: number } {
+  const counts = new Map<string, number>();
+  for (const { file } of claims) counts.set(file.key, (counts.get(file.key) ?? 0) + 1);
+  return {
+    sole: claims.filter(({ file }) => counts.get(file.key) === 1),
+    contestedCount: [...counts.values()].filter((count) => count > 1).length,
+  };
 }
 
 /** Finds the bucket files that belong to books without a file, and has them copied into the books' folders. */
@@ -46,7 +62,7 @@ export class BucketMatchService {
     return index;
   }
 
-  private async scope(libraryId: number, user: RequestUser): Promise<BookScope> {
+  async scope(libraryId: number, user: RequestUser): Promise<BookScope> {
     await this.libraries.verifyAccess(user, libraryId);
     return { libraryId, contentFilters: user.isSuperuser ? undefined : user.contentFilters };
   }
@@ -110,30 +126,33 @@ export class BucketMatchService {
     return this.queue.libraryStatus(libraryId);
   }
 
+  /** Two books may claim the same file. */
+  async clearClaims(scope: BookScope): Promise<ClearClaim[]> {
+    const index = await this.index(true);
+    const claims: ClearClaim[] = [];
+    let after = 0;
+    for (;;) {
+      const books = await this.repo.after(scope, after, BATCH);
+      if (books.length === 0) return claims;
+      for (const book of books) {
+        const file = clearMatch(index.best(book, CLEAR_CANDIDATES));
+        if (file) claims.push({ book, file });
+      }
+      after = books.at(-1)!.bookId;
+    }
+  }
+
   /** Queues every book without a file whose best file is clearly right. A file never goes to two books. */
   async matchLibrary(libraryId: number, user: RequestUser): Promise<{ queued: number }> {
     const scope = await this.scope(libraryId, user);
     this.access.assertMayAddFiles(user);
     const event = 'book_sources.match_library';
     const startedAt = Date.now();
-    const index = await this.index(true);
-    const picks = new Map<string, CopyTask>();
-    const contested = new Set<string>();
-    let after = 0;
-    for (;;) {
-      const books = await this.repo.after(scope, after, BATCH);
-      if (books.length === 0) break;
-      for (const book of books) {
-        const file = clearMatch(index.best(book, CLEAR_CANDIDATES));
-        if (!file || contested.has(file.key)) continue;
-        if (picks.delete(file.key)) contested.add(file.key);
-        else picks.set(file.key, { bookId: book.bookId, key: file.key });
-      }
-      after = books.at(-1)!.bookId;
-    }
-    const queued = this.queue.add(libraryId, [...picks.values()], user);
+    const { sole, contestedCount } = soleClaims(await this.clearClaims(scope));
+    const tasks = sole.map(({ book, file }) => ({ bookId: book.bookId, key: file.key }));
+    const queued = this.queue.add(libraryId, tasks, user);
     this.logger.log(
-      `[${event}] [end] libraryId=${libraryId} userId=${user.id} durationMs=${Date.now() - startedAt} queuedCount=${queued} contestedCount=${contested.size} - clear matches queued`,
+      `[${event}] [end] libraryId=${libraryId} userId=${user.id} durationMs=${Date.now() - startedAt} queuedCount=${queued} contestedCount=${contestedCount} - clear matches queued`,
     );
     return { queued };
   }

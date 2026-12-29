@@ -6,6 +6,7 @@ import { useLibraries } from '@/features/library/composables/useLibraries'
 import { refDebounced } from '@vueuse/core'
 import { Loader2, Wand2 } from '@lucide/vue'
 
+import AutoMatchCard from '../components/AutoMatchCard.vue'
 import BookWithoutFileRow from '../components/BookWithoutFileRow.vue'
 import { useBookSources } from '../composables/useBookSources'
 import { useBucketMatching } from '../composables/useBucketMatching'
@@ -97,6 +98,8 @@ onMounted(ensureSources)
           </div>
         </div>
       </section>
+
+      <AutoMatchCard v-if="sources?.bucketEnabled" :key="libraryId" :library-id="libraryId" />
 
       <div class="flex flex-wrap items-center gap-3">
         <input

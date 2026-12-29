@@ -33,6 +33,17 @@ Copies run one at a time per library and continue when you leave the page. A res
 
 The list of files is kept for 10 minutes and holds up to 50,000 book files. **Match all clear matches** always reads it again.
 
+### Every night
+
+Turn on **Match new files every night** on the same page, for each library that should have it. It is off until then. It does what **Match all clear matches** does, with stricter rules because nobody is watching:
+
+- The title and author inside the file must agree with the book. Files that say nothing about themselves, such as PDFs, go by their whole name. So "Frank Herbert - Dune Messiah" is not added to "Dune", which the button would do when nothing better is in the bucket.
+- Only ebooks, and only books with an author.
+- A file that a book in the library already got is left alone. So a wrong file that you remove from a book does not come back the next night. Files you hid from the new-book suggestions are left alone too.
+- A file that cannot be added is tried at most three times. After that, add it by hand.
+
+A check is due from 3:00 by the server's clock (UTC on Heroku, unless you set `TZ`). A server that sleeps then does the check a few minutes after it wakes up, and one that restarts or falls asleep halfway goes on where it was. Files are added in the name of the person who turned it on; if they lose the permissions, the page says so and nothing is added. The page also lists the last 20 files that were added or failed.
+
 The S3 key must be allowed to list the whole bucket and read the files outside `S3_BASE_FOLDER`. The narrow policy in [HEROKU.md](HEROKU.md) does not allow that. Add `s3:ListBucket` without the prefix condition, and `s3:GetObject` on the folders to read from.
 
 ## IRC

@@ -52,6 +52,25 @@ export interface BucketCopyStatus {
   error: string | null;
 }
 
+/** A file the nightly check added to a book, or could not add. */
+export interface AutoMatchedFile {
+  bookId: number;
+  title: string;
+  fileName: string;
+  folder: string;
+  at: string;
+  error: string | null;
+}
+
+/** Whether the books of a library without a file are matched with the bucket every night. */
+export interface AutoMatchState {
+  enabled: boolean;
+  checkedAt: string | null;
+  /** Why the last check failed. */
+  error: string | null;
+  recent: AutoMatchedFile[];
+}
+
 /** The copies queued for one library, polled while they run. */
 export interface BucketMatchStatus {
   running: boolean;

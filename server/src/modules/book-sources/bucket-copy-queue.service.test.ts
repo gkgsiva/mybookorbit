@@ -80,4 +80,27 @@ describe('BucketCopyQueue', () => {
     await next();
     await vi.waitFor(() => expect(queue.bookStatus(11)).toEqual({ state: 'done', error: null }));
   });
+
+  it('asks before each copy, tells the outcome, and says when all is done', async () => {
+    const after = vi.fn(() => Promise.resolve());
+    const no = () => Promise.resolve(false);
+    const yes = () => Promise.resolve(true);
+    await queue.idle(1);
+    queue.add(
+      1,
+      [
+        { bookId: 1, key: 'old/skipped.epub', before: no, after },
+        { bookId: 2, key: 'old/Dune.epub', before: yes, after },
+        { bookId: 3, key: 'old/gone.epub', before: yes, after },
+      ],
+      user,
+    );
+    const idle = queue.idle(1);
+    await next();
+    await next();
+    await idle;
+    expect(after.mock.calls).toEqual([[null], ['NoSuchKey']]);
+    expect(queue.libraryStatus(1)).toEqual({ running: false, total: 2, processed: 2, failed: 1 });
+    expect(queue.bookStatus(1).state).toBe('idle');
+  });
 });

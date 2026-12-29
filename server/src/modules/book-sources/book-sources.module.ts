@@ -12,6 +12,9 @@ import { BookIrcService } from './book-irc.service';
 import { BookSourcesAccess } from './book-sources-access.service';
 import { BookSourcesController } from './book-sources.controller';
 import { BookSourcesRepository } from './book-sources.repository';
+import { AutoMatchController } from './auto-match.controller';
+import { AutoMatchRepository } from './auto-match.repository';
+import { AutoMatchService } from './auto-match.service';
 import { BucketBookCreator } from './bucket-book-creator.service';
 import { BucketBookMatcher } from './bucket-book-matcher.service';
 import { BucketBooksController } from './bucket-books.controller';
@@ -40,13 +43,15 @@ import { scurryConfig } from './scurry.config';
     CloudStorageModule,
     IrcDownloadModule,
   ],
-  controllers: [BookSourcesController, BucketBooksController, MamController, MamSettingsController],
+  controllers: [BookSourcesController, AutoMatchController, BucketBooksController, MamController, MamSettingsController],
   providers: [
     BookSourcesRepository,
     BookSourcesAccess,
     BucketBooksRepository,
     BucketCopyQueue,
     BucketMatchService,
+    AutoMatchRepository,
+    AutoMatchService,
     BookIrcService,
     BucketScanService,
     BucketBookMatcher,
