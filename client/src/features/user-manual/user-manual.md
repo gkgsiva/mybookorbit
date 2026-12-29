@@ -216,6 +216,8 @@ A collection is a hand-picked list of books from one library. You see your own a
 
 **Author collection** and **Series collection** begin with a list of that author's or series' books, where you tick the ones you want.
 
+An author collection shows each series under its own heading in reading order, with **Standalone books** last. Press the series name to open the series. Choosing another order than **Series** removes the headings, and **Collapse series** shows one card per series.
+
 Removing a book from a collection does not delete the book.
 
 ### Smart Scopes
