@@ -20259,7 +20259,7 @@
     }
   },
   "titles": {
-    "offlineBooks": "Offline books",
+    "offlineBooks": "Offline library",
     "dashboard": "Dashboard",
     "libraries": "Libraries",
     "opds": "OPDS",
@@ -21967,7 +21967,7 @@
     "iosSignIn": "Open BookOrbit from the new icon and sign in there. Books kept in the browser do not move to the app, so keep them again in the app."
   },
   "offlineReading": {
-    "link": "Offline books on this device",
+    "link": "Offline library on this device",
     "readOffline": "{count, plural, one {Read # offline book} other {Read # offline books}}",
     "bookFallback": "Book {id}",
     "errors": {
@@ -22030,11 +22030,41 @@
       "protected": "Kept books are protected from automatic clearing.",
       "unprotected": "The browser may clear kept books if space runs low. Installing the app helps."
     },
+    "library": {
+      "onDevice": "On this device",
+      "notOnDevice": "Not on this device",
+      "notOnDeviceHint": "This book is not on this device. Keep it offline while you are connected to read it here.",
+      "noFileHint": "This book has no file yet.",
+      "browse": "Browse offline library",
+      "readBook": "Read {title}",
+      "readFormat": "Read {format} ({size})",
+      "bookCount": "{count, plural, one {# book} other {# books}}",
+      "allBooks": "All ({count})",
+      "keptBooks": "On this device ({count})",
+      "partial": "Showing the first {shown} of {total} books.",
+      "showMore": "Show more",
+      "noneKept": "No book of this collection is on this device.",
+      "emptyCollection": "This collection has no books.",
+      "collectionMissing": "This collection is not on this device yet.",
+      "bookMissing": "This book is not on this device yet.",
+      "noCollections": "You have no collections yet.",
+      "notCopied": "Your collections are not on this device yet. Open this page once while you are connected.",
+      "updating": "Updating the copy on this device",
+      "updateFailed": "The copy could not be updated. The earlier one is still here.",
+      "updatedAt": "Updated {time}",
+      "update": "Update",
+      "fullPage": "Open full page",
+      "series": "Series",
+      "published": "Published",
+      "pages": "Pages",
+      "genres": "Genres",
+      "formats": "Formats"
+    },
     "page": {
-      "title": "Offline books",
-      "description": "Books kept on this device. They open without a connection; your reading position syncs when you are back online.",
+      "title": "Offline library",
+      "description": "Browse your collections and read the books kept on this device, with or without a connection.",
       "back": "Back to library",
-      "offline": "You are offline. Only the books below can be read.",
+      "offline": "You are offline. Books marked On this device can be read.",
       "pending": "{count, plural, one {# reading position is waiting to sync.} other {# reading positions are waiting to sync.}}",
       "sync": "Sync now",
       "empty": "No books kept offline yet. Open a book and press the cloud button next to Download to keep it on this device.",

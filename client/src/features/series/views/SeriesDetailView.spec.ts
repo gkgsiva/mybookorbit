@@ -109,7 +109,8 @@ vi.mock('../api/series', () => ({
   fetchSeriesBooks: (...args: unknown[]) => mocks.fetchSeriesBooks(...args),
 }))
 
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
   api: (...args: unknown[]) => mocks.api(...args),
 }))
 

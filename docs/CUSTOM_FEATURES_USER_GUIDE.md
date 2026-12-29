@@ -148,7 +148,8 @@ Use the install icon at the bottom of the sidebar to open BookOrbit from its own
 
 - On a book's page, press the cloud button next to Download to keep the book on this device.
 - On a series or collection page, press **Keep offline** to keep every book in it. Books without a file are counted and skipped.
-- Open **Offline books** (at the bottom of the sidebar) to read or remove kept books, also without a connection.
+- Open **Offline library** (at the bottom of the sidebar) to read or remove kept books, or to browse your collections. Both work without a connection.
+- A cloud with a check mark on a cover, or **On this device** in the offline library, means the book is kept on this device.
 
 See [OFFLINE_READING.md](OFFLINE_READING.md) for formats and limits.
 
