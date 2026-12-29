@@ -6,6 +6,7 @@ import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { interfaceTextChunks, interfaceTextPlugin } from './build/vite-plugin-interface-text'
 import { lucideIconsPlugin } from './build/vite-plugin-lucide-icons'
 
 const apiAgent = new Agent({ keepAlive: true })
@@ -26,6 +27,7 @@ export default defineConfig({
     vueDevTools(),
     tailwindcss(),
     lucideIconsPlugin(),
+    interfaceTextPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
@@ -229,12 +231,14 @@ export default defineConfig({
         // Without a group, every icon shared between two chunks becomes its own sub-kilobyte file,
         // and the first page preloads well over a hundred of them.
         codeSplitting: {
-          groups: [{ name: 'lucide-icons', test: /[\\/]@lucide[\\/]vue[\\/]/ }],
+          groups: [...interfaceTextChunks(), { name: 'lucide-icons', test: /[\\/]@lucide[\\/]vue[\\/]/ }],
         },
         // A distinct prefix lets the service worker skip languages the user never opens.
         chunkFileNames: (chunk) => {
+          // Rolldown names these after every page that shares them, which runs past 80 characters.
+          if (chunk.name.startsWith('interface-text~')) return 'assets/interface-text-[hash].js'
           const locale = chunk.facadeModuleId?.match(localeCatalogModule)?.[1]
-          return locale && locale !== 'en' ? 'assets/locale-catalog-[name]-[hash].js' : 'assets/[name]-[hash].js'
+          return locale ? 'assets/locale-catalog-[name]-[hash].js' : 'assets/[name]-[hash].js'
         },
       },
     },

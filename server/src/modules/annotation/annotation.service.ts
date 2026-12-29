@@ -121,6 +121,8 @@ export class AnnotationService {
         style: dto.style ?? DEFAULT_ANNOTATION_STYLE,
         note: normalizeAnnotationNote(dto.note),
         chapterTitle: dto.chapterTitle ?? null,
+        // A device clock that runs ahead must not date a highlight in the future.
+        ...(dto.highlightedAt && { sourceCreatedAt: new Date(Math.min(Date.parse(dto.highlightedAt), startedAtMs)) }),
       };
       const row = dto.pdf
         ? await this.annotationRepo.createPdf(

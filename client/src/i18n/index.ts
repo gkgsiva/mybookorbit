@@ -1,11 +1,22 @@
 import type { WritableComputedRef } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { DEFAULT_LOCALE, LOCALE_DIRECTIONS, type Locale } from '@bookorbit/types'
-import en from '@/locales/en.json'
+import { initialText, loadAllText } from 'virtual:interface-text'
+import type en from '@/locales/en.json'
 import { compileIcuCatalog } from './icu'
 
 export type MessageSchema = typeof en
 type LocaleMessageTree = { [key: string]: string | LocaleMessageTree }
+
+let allTextRequested = false
+
+function recoverMissingText(locale: string): void {
+  if (locale !== DEFAULT_LOCALE || allTextRequested) return
+  allTextRequested = true
+  loadAllText().catch(() => {
+    allTextRequested = false
+  })
+}
 
 // `legacy: false` selects the Composition API overload, so `i18n.global` is a Composer
 // and `i18n.global.locale` is a writable ref.
@@ -15,8 +26,14 @@ export const i18n = createI18n({
   fallbackLocale: DEFAULT_LOCALE,
   missingWarn: false,
   fallbackWarn: false,
-  messages: { en: compileIcuCatalog(en, DEFAULT_LOCALE) },
+  missing: recoverMissingText,
+  messages: { en: compileIcuCatalog(initialText as MessageSchema, DEFAULT_LOCALE) },
 })
+
+/** Called by the generated text modules, which a production build loads with the code that uses them. */
+export function registerEnglishText(text: LocaleMessageTree): void {
+  i18n.global.mergeLocaleMessage(DEFAULT_LOCALE, compileIcuCatalog(text, DEFAULT_LOCALE))
+}
 
 const loaded = new Set<Locale>([DEFAULT_LOCALE])
 

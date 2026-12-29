@@ -215,4 +215,4 @@ One S3 folder per library and one per book under `siva/data/libraries/`, for run
 
 ## Install button and offline reading
 
-An install button, and books kept on the device for reading without a connection: one book, or a whole series or collection. Collections and their book lists are copied too, so they can be browsed without a connection. Client code only, in `client/src/features/offline-reading/` and `client/src/features/pwa/`. See [OFFLINE_READING.md](docs/OFFLINE_READING.md).
+An install button, and books kept on the device for reading without a connection: one book, or a whole series or collection. Collections and their book lists are copied too, so they can be browsed without a connection. Bookmarks and highlights made without a connection are held on the device and sent later. Client code, in `client/src/features/offline-reading/` and `client/src/features/pwa/`. See [OFFLINE_READING.md](docs/OFFLINE_READING.md).

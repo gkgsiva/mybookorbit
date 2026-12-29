@@ -9,7 +9,7 @@ import { useOfflineBooks, type OfflineBookRow } from '../composables/useOfflineB
 
 const { t } = useI18n()
 const router = useRouter()
-const { books, pending, loading, online, syncing, remove, syncNow } = useOfflineBooks()
+const { books, pending, pendingMarks, loading, online, syncing, remove, syncNow } = useOfflineBooks()
 
 const totalSize = computed(() => books.value.reduce((sum, book) => sum + book.sizeBytes, 0))
 
@@ -29,11 +29,14 @@ function handleSync(): void {
 <template>
   <div class="space-y-4">
     <div
-      v-if="pending > 0"
+      v-if="pending + pendingMarks > 0"
       class="flex flex-wrap items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground"
       role="status"
     >
-      <span class="flex-1">{{ t('offlineReading.page.pending', { count: pending }) }}</span>
+      <div class="flex-1">
+        <p v-if="pending > 0">{{ t('offlineReading.page.pending', { count: pending }) }}</p>
+        <p v-if="pendingMarks > 0">{{ t('offlineReading.page.pendingMarks', { count: pendingMarks }) }}</p>
+      </div>
       <button
         type="button"
         class="inline-flex h-7 items-center gap-1.5 rounded-md border border-input px-2 text-xs text-foreground hover:bg-muted disabled:opacity-50"

@@ -285,6 +285,21 @@ describe('AnnotationService', () => {
       expect(annotationRepo.create).toHaveBeenCalledWith(expect.objectContaining({ note: null }));
     });
 
+    it('dates a highlight made without a connection when it was made, never in the future', async () => {
+      const { service, annotationRepo } = await makeService();
+      annotationRepo.create.mockResolvedValue(makeAnnotationRow());
+      const dto = { cfi: 'epubcfi(/6/4)', text: 'txt' };
+
+      await service.createAnnotation(5, makeUser(), { ...dto, highlightedAt: '2026-02-03T04:05:06.000Z' });
+      await service.createAnnotation(5, makeUser(), { ...dto, highlightedAt: '2999-01-01T00:00:00.000Z' });
+      await service.createAnnotation(5, makeUser(), dto);
+
+      const [offline, ahead, online] = annotationRepo.create.mock.calls.map(([data]) => (data as { sourceCreatedAt?: Date }).sourceCreatedAt);
+      expect(offline).toEqual(new Date('2026-02-03T04:05:06.000Z'));
+      expect(ahead!.getTime()).toBeLessThanOrEqual(Date.now());
+      expect(online).toBeUndefined();
+    });
+
     it('stores a blank or whitespace-only note as no note', async () => {
       const { service, annotationRepo } = await makeService();
       annotationRepo.create.mockResolvedValue(makeAnnotationRow());
