@@ -96,6 +96,8 @@ Following controls are available on author and series collections to their owner
 
 The library's **Collections in this library** panel shows pending or failed discovery counts. Open the relevant author or series collection to review the entries. Provider results are not guaranteed to be a complete bibliography or series list; a missing result does not remove a book from the collection.
 
+To hear about new books without looking, see [New-book alerts](NEW_BOOK_ALERTS.md).
+
 ## Complete examples
 
 ### 1. Fantasy library with The Stormlight Archive

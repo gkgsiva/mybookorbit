@@ -11,6 +11,7 @@ import { S3Store } from "./s3-store.ts";
 /** MyAnonamouse takes a new address at most once an hour. */
 const ADDRESS_EVERY_MS = 65 * 60_000;
 const MAX_PAUSE_MS = 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 let config: HelperConfig;
 try {
@@ -20,15 +21,18 @@ try {
   process.exit(1);
 }
 
+/** A server that sleeps wakes up when its address is opened, and then does the work that is due. */
+function wakeBookorbit(): void {
+  if (config.bookorbitUrl)
+    void fetch(config.bookorbitUrl, { signal: AbortSignal.timeout(MAX_PAUSE_MS) }).catch(() => undefined);
+}
+
 const mam = new Mam(config.mamUrl, config.mamId, config.dataDir);
 const helper = new Helper({
   store: new S3Store(config.s3, config.folder),
   mam,
   qbittorrent: new Qbittorrent(config.qbittorrent),
-  onCopied: () => {
-    if (config.bookorbitUrl)
-      void fetch(config.bookorbitUrl, { signal: AbortSignal.timeout(MAX_PAUSE_MS) }).catch(() => undefined);
-  },
+  onSettled: wakeBookorbit,
 });
 
 async function reportAddress(url: string): Promise<void> {
@@ -57,6 +61,7 @@ if (dynamicIpUrl) {
   await reportAddress(dynamicIpUrl);
   setInterval(() => void reportAddress(dynamicIpUrl), ADDRESS_EVERY_MS);
 }
+if (config.dailyWake) setInterval(wakeBookorbit, DAY_MS);
 let failures = 0;
 while (true) {
   try {

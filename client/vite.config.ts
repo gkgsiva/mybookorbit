@@ -98,7 +98,7 @@ export default defineConfig({
         // Lucide icon files and non-English catalogs are fetched on demand and cached at runtime
         // below; precaching them would download every icon and every language on install.
         // Fork: the EPUB reader (foliate, about 400 KB) is precached so books kept offline open without a connection.
-        globIgnores: ['**/assets/lucide/**', '**/assets/locale-catalog-*.js'],
+        globIgnores: ['**/assets/lucide/**', '**/assets/locale-catalog-*.js', 'push-worker.js'],
         // Keep the offline shell at a separate path. Workbox maps '/' and its query variants to
         // precached index.html before the NetworkFirst route can contact the auth proxy.
         manifestTransforms: [
@@ -107,6 +107,8 @@ export default defineConfig({
           }),
         ],
         navigateFallback: null,
+        // Fork: notifications on devices where the app is closed.
+        importScripts: ['push-worker.js'],
         runtimeCaching: [
           {
             // Page loads must hit the network first: an edge auth proxy (e.g. Cloudflare Access) needs to

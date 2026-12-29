@@ -8,6 +8,7 @@ import router from './router'
 import { i18n } from './i18n'
 import { useLocaleStore } from './stores/locale'
 import { bootstrapSession } from './features/auth/composables/useSessionBootstrap'
+import { onPushOpened } from './features/notifications/lib/push-device'
 import { installOfflineReading } from './features/offline-reading/install'
 // Loaded with the app because browsers offer installation once, soon after the page opens.
 import './features/pwa/composables/useInstallPrompt'
@@ -53,4 +54,5 @@ installOfflineReading()
 await bootstrapSession()
 
 app.use(router)
+onPushOpened((path) => void router.push(path))
 app.mount('#app')

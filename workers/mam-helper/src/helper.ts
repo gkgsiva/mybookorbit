@@ -43,8 +43,8 @@ export interface HelperOptions {
   store: Store;
   mam: Pick<Mam, "search" | "torrentFile" | "account" | "useWedge">;
   qbittorrent: Pick<Qbittorrent, "add" | "status" | "fileName">;
-  /** Called once a file is in the bucket. */
-  onCopied?: () => void;
+  /** Called once a file is in the bucket, or the download failed for good. */
+  onSettled?: () => void;
   now?: () => number;
   /** Pause between looks at a download. */
   stepMs?: number;
@@ -205,7 +205,7 @@ export class Helper {
     if (text === job.written || this.jobs.get(job.request.id) !== job) return;
     await this.options.store.write(`answers/${job.request.id}.json`, text);
     job.written = text;
-    if (job.answer.state === "copied") this.options.onCopied?.();
+    if (settled(job.answer)) this.options.onSettled?.();
   }
 
   private async step(job: Job): Promise<void> {

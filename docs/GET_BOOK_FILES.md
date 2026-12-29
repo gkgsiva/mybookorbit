@@ -69,7 +69,7 @@ The timeouts (`IRC_SEARCH_TIMEOUT` and others) are in `server/src/modules/irc-do
 
 BookOrbit and the helper leave each other files in `<S3_BASE_FOLDER>/downloads/` and never connect directly. So no port has to be opened for the helper, it does not keep an Eco dyno awake, and your MyAnonamouse session and qBittorrent password stay on your own server.
 
-It is **off** until you turn it on in step 5. While it is off, the button is hidden, the server refuses these requests, and BookOrbit asks nothing of the helper. The helper calls MyAnonamouse only when BookOrbit asks, unless you set `MAM_DYNAMIC_IP`. Turn the switch off again at any time: torrents already in qBittorrent continue, and files that finish meanwhile are added after you turn it back on.
+It is **off** until you turn it on in step 5. While it is off, the button is hidden, the server refuses these requests, and BookOrbit asks nothing of the helper. You are told when a download ends: see [New-book alerts](NEW_BOOK_ALERTS.md). The helper calls MyAnonamouse only when BookOrbit asks, unless you set `MAM_DYNAMIC_IP`. Turn the switch off again at any time: torrents already in qBittorrent continue, and files that finish meanwhile are added after you turn it back on.
 
 ### Set up the helper
 
@@ -125,14 +125,14 @@ It is **off** until you turn it on in step 5. While it is off, the button is hid
 
 To update the helper later, run `docker compose build --no-cache bookorbit-helper` and `docker compose up -d bookorbit-helper`.
 
-| Helper variable        | Default     | Meaning                                                                                                                               |
-| ---------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `S3_BASE_FOLDER`       | `siva/data` | Must be the same as on BookOrbit                                                                                                      |
-| `S3_ENDPOINT`          | AWS         | For S3-compatible stores                                                                                                              |
-| `QBITTORRENT_CATEGORY` | `books`     | Category of the torrents it adds; they also get the tag `bookorbit`                                                                   |
-| `BOOKORBIT_URL`        | none        | Opened when a file is ready, so a sleeping dyno wakes up and adds it                                                                  |
-| `POLL_SECONDS`         | `3`         | How often it looks for requests. Each look is one S3 read, about 900,000 a month                                                      |
-| `MAM_DYNAMIC_IP`       | `false`     | Reports the server's address to MyAnonamouse at start and about every hour. Only for a session that allows it, and only without a VPN |
+| Helper variable        | Default     | Meaning                                                                                                                                                                         |
+| ---------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `S3_BASE_FOLDER`       | `siva/data` | Must be the same as on BookOrbit                                                                                                                                                |
+| `S3_ENDPOINT`          | AWS         | For S3-compatible stores                                                                                                                                                        |
+| `QBITTORRENT_CATEGORY` | `books`     | Category of the torrents it adds; they also get the tag `bookorbit`                                                                                                             |
+| `BOOKORBIT_URL`        | none        | Opened when a download has ended, so a sleeping dyno wakes up and deals with it. Also once a day for [new-book alerts](NEW_BOOK_ALERTS.md), unless `BOOKORBIT_DAILY_WAKE=false` |
+| `POLL_SECONDS`         | `3`         | How often it looks for requests. Each look is one S3 read, about 900,000 a month                                                                                                |
+| `MAM_DYNAMIC_IP`       | `false`     | Reports the server's address to MyAnonamouse at start and about every hour. Only for a session that allows it, and only without a VPN                                           |
 
 If qBittorrent runs behind a VPN container, MyAnonamouse sees the helper at another address than qBittorrent. That works, as long as the session in `MAM_ID` is for the address the helper has. Leave `MAM_DYNAMIC_IP` off then: it would report the wrong address for qBittorrent.
 

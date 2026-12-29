@@ -17,6 +17,8 @@ export const mamDownloads = pgTable(
     title: varchar('title', { length: 500 }).notNull(),
     /** Null while it is under way. */
     error: text('error'),
+    /** When the user was told that they have to choose a file. */
+    askedAt: timestamp('asked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex('cloud_mam_downloads_book_id_uidx').on(t.bookId)],

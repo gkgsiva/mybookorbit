@@ -12,6 +12,7 @@ import { api } from '@/lib/api'
 import SettingsPageHeader from '@/features/settings/SettingsPageHeader.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import NotificationLevelSegmented from './NotificationLevelSegmented.vue'
+import PushDeviceCard from './PushDeviceCard.vue'
 import { NOTIFICATION_CATEGORY_GROUPS, NOTIFICATION_CATEGORY_ICONS } from '../lib/notification-category-groups'
 import { useBookRequestVisibility } from '@/features/book-requests/composables/useBookRequestVisibility'
 
@@ -28,6 +29,9 @@ const showReadAloud = computed(() => hasPermission(Permission.LibraryGenerateRea
 const showStoryGuides = computed(() => hasPermission(Permission.LibraryGenerateStoryGuide) && !isDemoRestrictedAccount.value)
 /** Every bulk action needs metadata editing, and demo accounts may start none. */
 const showBulkActions = computed(() => hasPermission(Permission.LibraryEditMetadata) && !isDemoRestrictedAccount.value)
+/** The same permission as adding a file to a book. */
+const showBookDownloads = computed(() => hasPermission(Permission.LibraryUpload) && !isDemoRestrictedAccount.value)
+const showDevice = computed(() => hasPermission(Permission.NotificationAccess) && !isDemoRestrictedAccount.value)
 const { popupEnabled, setPopupEnabled, loadPrefs } = useWhatsNew()
 
 const saving = ref(false)
@@ -69,6 +73,7 @@ function isCategoryVisible(category: NotificationCategory): boolean {
   if (category === 'readAloud') return showReadAloud.value
   if (category === 'storyGuides') return showStoryGuides.value
   if (category === 'bulkActions') return showBulkActions.value
+  if (category === 'bookDownloads') return showBookDownloads.value
   return true
 }
 
@@ -151,6 +156,7 @@ async function handleSave() {
   </div>
 
   <div class="space-y-4" :class="{ 'mt-5 md:mt-0': !props.embedded }">
+    <PushDeviceCard v-if="showDevice" />
     <section v-for="group in visibleGroups" :key="group.id" :aria-labelledby="`notification-group-${group.id}`" class="space-y-2">
       <div class="flex items-baseline justify-between gap-3">
         <h2 :id="`notification-group-${group.id}`" class="settings-group-label mb-0">
