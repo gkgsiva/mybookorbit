@@ -15,7 +15,7 @@ import { formatRank, scoreFile } from './match-text';
 const READ_BATCH = 100;
 const READ_CONCURRENCY = 4;
 /** Audiobooks are left out: one book is often a folder of tracks, which file names alone do not tell apart. */
-const EBOOK_FORMATS = new Set(['epub', 'kepub', 'pdf', 'mobi', 'azw', 'azw3', 'fb2', 'cbz', 'cbr', 'cb7', 'djvu']);
+export const EBOOK_FORMATS = new Set(['epub', 'kepub', 'pdf', 'mobi', 'azw', 'azw3', 'fb2', 'cbz', 'cbr', 'cb7', 'djvu']);
 const NOT_AUTHORS = new Set(['unknown', 'unknown author', 'various', 'various authors', 'anonymous', 'author', 'calibre', 'admin', 'user']);
 
 export function formatOf(key: string): string {

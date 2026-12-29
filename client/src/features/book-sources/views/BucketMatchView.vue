@@ -6,6 +6,7 @@ import { useLibraries } from '@/features/library/composables/useLibraries'
 import { refDebounced } from '@vueuse/core'
 import { Loader2, Wand2 } from '@lucide/vue'
 
+import AutoMatchCard from '../components/AutoMatchCard.vue'
 import BookWithoutFileRow from '../components/BookWithoutFileRow.vue'
 import { useBookSources } from '../composables/useBookSources'
 import { useBucketMatching } from '../composables/useBucketMatching'
@@ -78,9 +79,11 @@ onMounted(ensureSources)
         <div v-if="showRun && status" class="space-y-1.5" role="status" data-test="match-status">
           <p class="text-sm text-foreground">
             {{
-              running
-                ? t('bookSources.match.running', { done: status.processed, total: status.total })
-                : t('bookSources.match.finished', { count: status.processed - status.failed })
+              status.checking
+                ? t('bookSources.match.checking', { done: status.processed, total: status.total })
+                : running
+                  ? t('bookSources.match.running', { done: status.processed, total: status.total })
+                  : t('bookSources.match.finished', { count: status.processed - status.failed })
             }}
             <span v-if="status.failed > 0" class="text-destructive">{{ t('bookSources.match.failed', { count: status.failed }) }}</span>
           </p>
@@ -97,6 +100,8 @@ onMounted(ensureSources)
           </div>
         </div>
       </section>
+
+      <AutoMatchCard v-if="sources?.bucketEnabled" :key="libraryId" :library-id="libraryId" />
 
       <div class="flex flex-wrap items-center gap-3">
         <input
