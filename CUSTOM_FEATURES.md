@@ -215,9 +215,8 @@ One S3 folder per library and one per book under `siva/data/libraries/`, for run
 
 ## Install button and offline reading
 
-An install button, and books kept on the device for reading without a connection: one book, or a whole series or collection. Client code only, in `client/src/features/offline-reading/` and `client/src/features/pwa/`. See [OFFLINE_READING.md](docs/OFFLINE_READING.md).
+An install button, and books kept on the device for reading without a connection: one book, or a whole series or collection. Collections and their book lists are copied too, so they can be browsed without a connection. Client code only, in `client/src/features/offline-reading/` and `client/src/features/pwa/`. See [OFFLINE_READING.md](docs/OFFLINE_READING.md).
 
 ## New-book alerts
 
 Notifications for new books of followed collections and for MyAnonamouse downloads, in the app and through web push. See [NEW_BOOK_ALERTS.md](docs/NEW_BOOK_ALERTS.md). The code is in `server/src/modules/push/`, `server/src/modules/collection/followed-books-notifier.service.ts`, `server/src/modules/book-sources/mam-download-notifier.service.ts`, `client/public/push-worker.js` and `client/src/features/notifications/lib/push-device.ts`. Upstream files touched: `notification.service.ts` and `notification.module.ts`, the notification registry in `packages/types`, `NotificationPreferences.vue`, `useAuth.ts`, `useShellServices.ts`, `main.ts` and `vite.config.ts`.
-An install button, and books kept on the device for reading without a connection: one book, or a whole series or collection. Collections and their book lists are copied too, so they can be browsed without a connection. Client code only, in `client/src/features/offline-reading/` and `client/src/features/pwa/`. See [OFFLINE_READING.md](docs/OFFLINE_READING.md).
