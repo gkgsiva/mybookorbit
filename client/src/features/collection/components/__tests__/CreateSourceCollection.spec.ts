@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn<(to: unknown) => void>(),
 }))
 
+vi.mock('@/features/auth/composables/usePermissions', () => ({ usePermissions: () => ({ isSuperuser: { value: true } }) }))
 vi.mock('@/lib/api', () => ({ api: mocks.api }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
 vi.mock('@/features/library/composables/useLibraries', () => ({

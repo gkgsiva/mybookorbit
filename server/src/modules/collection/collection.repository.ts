@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { SQL, and, asc, count, desc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { SQL, and, asc, count, desc, eq, exists, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 
@@ -561,6 +561,34 @@ export class CollectionRepository {
       .select({ id: books.id, libraryId: books.libraryId })
       .from(books)
       .where(and(inArray(books.id, bookIds), visibleBooksWhere));
+  }
+
+  /** Of the given books, those of the library that can be opened: present, with at least one file. */
+  findBooksWithFiles(bookIds: number[], libraryId: number, visibleBooksWhere: SQL | undefined) {
+    if (bookIds.length === 0) return Promise.resolve([]);
+    const files = this.db.select({ id: bookFiles.id }).from(bookFiles).where(eq(bookFiles.bookId, books.id));
+    return this.db
+      .select({ id: books.id })
+      .from(books)
+      .where(and(inArray(books.id, bookIds), eq(books.libraryId, libraryId), eq(books.status, 'present'), exists(files), visibleBooksWhere));
+  }
+
+  async countOwnedInLibrary(userId: number, libraryId: number): Promise<number> {
+    const [row] = await this.db
+      .select({ total: count() })
+      .from(collections)
+      .innerJoin(collectionHierarchy, eq(collectionHierarchy.collectionId, collections.id))
+      .where(and(eq(collections.userId, userId), eq(collectionHierarchy.libraryId, libraryId)));
+    return Number(row?.total ?? 0);
+  }
+
+  /** How many books the collection would hold once the given ones are in it. */
+  async countBooksWith(collectionId: number, bookIds: number[]): Promise<number> {
+    const [row] = await this.db
+      .select({ others: count() })
+      .from(collectionBooks)
+      .where(and(eq(collectionBooks.collectionId, collectionId), notInArray(collectionBooks.bookId, bookIds)));
+    return Number(row?.others ?? 0) + bookIds.length;
   }
 
   async assignLibrary(collectionId: number, libraryId: number, incompatibleBookIds: number[]) {

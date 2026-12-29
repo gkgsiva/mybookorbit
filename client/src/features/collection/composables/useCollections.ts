@@ -1,10 +1,12 @@
 import { ref } from 'vue'
 import { createEventHook } from '@vueuse/core'
 import { api } from '@/lib/api'
+import { collectionRequestError } from '../lib/collection-errors'
 import { createCoalescedFetch, createRequestGeneration } from '@/lib/async'
 import type {
   BookSelectionPayload,
   Collection,
+  CollectionBooksAdded,
   CollectionDiscovery,
   CollectionDiscoveryPage,
   CollectionType,
@@ -95,7 +97,7 @@ export function useCollections() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
-    if (!res.ok) throw new Error('Failed to create collection')
+    if (!res.ok) throw await collectionRequestError(res, 'Failed to create collection')
     const created: Collection = await res.json()
     collections.value = [...collections.value, created]
     return created
@@ -173,14 +175,14 @@ export function useCollections() {
     return result
   }
 
-  async function addBooksToCollection(collectionId: number, selectionPayload: BookSelectionPayload): Promise<Collection> {
+  async function addBooksToCollection(collectionId: number, selectionPayload: BookSelectionPayload): Promise<CollectionBooksAdded> {
     const res = await api(`/api/v1/collections/${collectionId}/books`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(selectionPayload),
     })
-    if (!res.ok) throw new Error('Failed to add books to collection')
-    const updated: Collection = await res.json()
+    if (!res.ok) throw await collectionRequestError(res, 'Failed to add books to collection')
+    const updated: CollectionBooksAdded = await res.json()
     collections.value = collections.value.map((c) => (c.id === collectionId ? updated : c))
     void bookMembershipChanged.trigger(collectionId)
     return updated

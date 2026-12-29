@@ -6,7 +6,10 @@ import type { BookCard, BookQuery, BooksPage } from '@bookorbit/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useCollectionPermissions } from '../composables/useCollectionPermissions'
 import { useCollections } from '../composables/useCollections'
+import { collectionErrorMessage } from '../lib/collection-errors'
+import { setFileAvailabilitySelection } from '@/features/book/lib/attached-file-filter'
 import { api } from '@/lib/api'
 
 const props = defineProps<{
@@ -23,6 +26,7 @@ const emit = defineEmits<{
 
 const PAGE_SIZE = 20
 const { t } = useI18n()
+const { isPersonalLibrary } = useCollectionPermissions()
 const { addBooksToCollection } = useCollections()
 const books = ref<BookCard[]>([])
 const queryInput = ref('')
@@ -33,9 +37,10 @@ const selectedBookIds = ref<number[]>([])
 const loading = ref(false)
 const loadFailed = ref(false)
 const submitting = ref(false)
-const submitFailed = ref(false)
+const submitError = ref<string | null>(null)
 let requestSequence = 0
 
+const isPersonal = computed(() => isPersonalLibrary(props.libraryId))
 const canSubmit = computed(() => selectedBookIds.value.length > 0 && !loading.value && !submitting.value)
 const selectedCountLabel = computed(() => t('collection.addBooksDialog.selectedCount', { count: selectedBookIds.value.length }))
 
@@ -49,6 +54,7 @@ async function loadBooks() {
     sort: [{ field: 'title', dir: 'asc' }],
     pagination: { page: page.value, size: PAGE_SIZE },
     ...(query.value ? { q: query.value } : {}),
+    ...(isPersonal.value ? { filter: setFileAvailabilitySelection(undefined, 'withFiles') } : {}),
   }
   const endpoint = props.libraryId ? `/api/v1/libraries/${props.libraryId}/books` : '/api/v1/books/query'
 
@@ -99,13 +105,13 @@ function handleNextPage() {
 async function handleAddSelectedBooks() {
   if (!props.open || submitting.value || selectedBookIds.value.length === 0) return
   submitting.value = true
-  submitFailed.value = false
+  submitError.value = null
   try {
     await addBooksToCollection(props.collectionId, { bookIds: [...selectedBookIds.value] })
     emit('added')
     emit('update:open', false)
-  } catch {
-    submitFailed.value = true
+  } catch (e) {
+    submitError.value = collectionErrorMessage(e, t('collection.addBooksDialog.addFailed'), t)
   } finally {
     submitting.value = false
   }
@@ -125,7 +131,7 @@ watch(
     page.value = 0
     total.value = 0
     selectedBookIds.value = []
-    submitFailed.value = false
+    submitError.value = null
     void loadBooks()
   },
 )
@@ -143,6 +149,7 @@ watch(
       </SheetHeader>
 
       <div class="space-y-4 pb-2">
+        <p v-if="isPersonal" class="text-sm text-muted-foreground">{{ t('collection.personal.withFilesOnly') }}</p>
         <form class="flex gap-2" @submit="handleSearchSubmit">
           <Input
             v-model="queryInput"
@@ -200,7 +207,7 @@ watch(
           </Button>
         </div>
 
-        <p v-if="submitFailed" class="text-sm text-destructive" role="alert">{{ t('collection.addBooksDialog.addFailed') }}</p>
+        <p v-if="submitError" class="text-sm text-destructive" role="alert">{{ submitError }}</p>
 
         <Button type="button" class="w-full" :disabled="!canSubmit" @click="handleAddSelectedBooks">
           {{ submitting ? t('collection.addBooksDialog.adding') : t('collection.addBooksDialog.addSelected') }}

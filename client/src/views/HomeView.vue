@@ -34,6 +34,7 @@ import { useBookGenerationSelection } from '@/features/book-generation/composabl
 import SelectionActionBar from '@/components/SelectionActionBar.vue'
 import { Button } from '@/components/ui/button'
 import AddToCollectionSheet from '@/features/collection/components/AddToCollectionSheet.vue'
+import { useCollectionPermissions } from '@/features/collection/composables/useCollectionPermissions'
 import LibraryCollectionsPanel from '@/features/collection/components/LibraryCollectionsPanel.vue'
 import ProviderBookSheet from '@/features/collection/components/ProviderBookSheet.vue'
 import LibrarySummaryPanel from '@/features/library/components/LibrarySummaryPanel.vue'
@@ -93,6 +94,7 @@ const BookGenerationDialog = defineAsyncComponent(() => import('@/features/book-
 const LinkBooksSheet = defineAsyncComponent(() => import('@/features/book/components/link/LinkBooksSheet.vue'))
 
 const { t } = useI18n()
+const { canCreateCollection } = useCollectionPermissions()
 const route = useRoute()
 const router = useRouter()
 const { viewMode, effectiveViewMode } = useEffectiveViewMode()
@@ -1026,11 +1028,7 @@ defineOptions({ name: 'HomeView' })
         <EntityNotFound v-if="libraryNotFound" :entity="t('views.entity.library')" />
 
         <template v-else>
-          <LibraryCollectionsPanel
-            v-if="libraryId !== null && currentLibrary"
-            :library-id="libraryId"
-            :can-create="canManageLibraries || currentLibrary.accessLevel === 'owner' || currentLibrary.accessLevel === 'editor'"
-          />
+          <LibraryCollectionsPanel v-if="libraryId !== null && currentLibrary" :library-id="libraryId" :can-create="canCreateCollection" />
           <LibrarySummaryPanel v-if="libraryId !== null && libraryStats" :library-id="libraryId" :stats="libraryStats" />
           <div v-if="error" class="text-sm text-destructive mb-4">{{ error }}</div>
 

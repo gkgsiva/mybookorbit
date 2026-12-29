@@ -7,12 +7,20 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import CollectionMembershipList from './CollectionMembershipList.vue'
+import { useCollectionPermissions } from '../composables/useCollectionPermissions'
 import { useCollections } from '../composables/useCollections'
+import { collectionErrorMessage } from '../lib/collection-errors'
 import { useAddProviderBook } from '../composables/useAddProviderBook'
 import { useCollectionSourceName } from '../composables/useCollectionSourceName'
 import { providerBookMismatch } from '../lib/provider-book'
 import IconPicker from '@/components/IconPicker.vue'
-import type { BookCard, BookSelectionPayload, Collection } from '@bookorbit/types'
+import {
+  PERSONAL_COLLECTIONS_PER_LIBRARY,
+  PERSONAL_COLLECTION_MAX_BOOKS,
+  type BookCard,
+  type BookSelectionPayload,
+  type Collection,
+} from '@bookorbit/types'
 import { useVirtualKeyboard } from '@/composables/useVirtualKeyboard'
 import { entityCount } from '@/lib/entity-count'
 import { useLibraries } from '@/features/library/composables/useLibraries'
@@ -37,6 +45,7 @@ const { fetchCollectionsWithMembership, createCollection, addBooksToCollection, 
 const { libraries, fetchLibraries } = useLibraries()
 const { keyboardHeight } = useVirtualKeyboard()
 const { t } = useI18n()
+const { canEditAnyLibrary, canEditLibrary, isPersonalLibrary } = useCollectionPermissions()
 const previewBookGroups = computed(() => {
   const groups = new Map<string, { name: string; books: BookCard[] }>()
   for (const book of previewEntityBooks.value) {
@@ -87,6 +96,7 @@ const metadataSearch = useMetadataSearch()
 const providerBooks = useAddProviderBook()
 const previewCollection = computed(() => localCollections.value.find((collection) => collection.id === previewCollectionId.value) ?? null)
 const { sourceName: previewSourceName } = useCollectionSourceName(previewCollection)
+const canAddOtherBooks = computed(() => (selectedLibraryId.value === null ? canEditAnyLibrary.value : canEditLibrary(selectedLibraryId.value)))
 const DISCOVERY_BOOKS_PAGE_SIZE = 100
 const DISCOVERY_BATCH_SIZE = 100
 
@@ -517,6 +527,14 @@ function justAdded(collection: Collection): boolean {
   return changedCollectionIds.value.has(collection.id) && isFullyAdded(collection)
 }
 
+function memberCountAfterAdding(collection: Collection, skipped: number): number {
+  return Math.max(membershipCount(collection), selectionCount() - skipped)
+}
+
+function announceSkipped(count: number) {
+  if (count > 0) toast.info(t('collection.personal.skipped', { count }))
+}
+
 function membershipLabel(collection: Collection): string {
   const total = selectionCount()
   if (isFullyAdded(collection)) {
@@ -543,16 +561,17 @@ async function handleCreate() {
     newIcon.value = ''
     localCollections.value = [...localCollections.value, { ...collection, memberCount: 0 }]
     try {
-      await addBooksToCollection(collection.id, props.selectionPayload)
-      const total = selectionCount()
+      const { skippedBookCount = 0 } = await addBooksToCollection(collection.id, props.selectionPayload)
+      const total = selectionCount() - skippedBookCount
       localCollections.value = localCollections.value.map((c) => (c.id === collection.id ? { ...c, memberCount: total } : c))
       markCollectionChanged(collection.id)
       toast.success(t('collection.addToSheet.createdAndAdded', { name: collection.name, count: total }))
-    } catch {
-      toast.error(t('collection.addToSheet.createdButAddFailed', { name: collection.name }))
+      announceSkipped(skippedBookCount)
+    } catch (e) {
+      toast.error(collectionErrorMessage(e, t('collection.addToSheet.createdButAddFailed', { name: collection.name }), t))
     }
-  } catch {
-    toast.error(t('collection.addToSheet.createFailed'))
+  } catch (e) {
+    toast.error(collectionErrorMessage(e, t('collection.addToSheet.createFailed'), t))
   } finally {
     creating.value = false
   }
@@ -563,18 +582,20 @@ async function handleAddTo(collection: Collection) {
   if (isFullyAdded(collection) || total === 0 || mutatingCollectionId.value === collection.id) return
   mutatingCollectionId.value = collection.id
   try {
-    await addBooksToCollection(collection.id, props.selectionPayload)
+    const { skippedBookCount = 0 } = await addBooksToCollection(collection.id, props.selectionPayload)
     markCollectionChanged(collection.id)
-    localCollections.value = localCollections.value.map((c) => (c.id === collection.id ? { ...c, memberCount: total } : c))
+    const members = memberCountAfterAdding(collection, skippedBookCount)
+    localCollections.value = localCollections.value.map((c) => (c.id === collection.id ? { ...c, memberCount: members } : c))
     const alreadyHad = membershipCount(collection)
-    const added = total - alreadyHad
+    const added = members - alreadyHad
     const msg =
       alreadyHad > 0
         ? t('collection.addToSheet.addedNewWithExisting', { count: added, name: collection.name, alreadyHad })
-        : t('collection.addToSheet.addedToCollection', { count: total, name: collection.name })
+        : t('collection.addToSheet.addedToCollection', { count: members, name: collection.name })
     toast.success(msg)
-  } catch {
-    toast.error(t('collection.addToSheet.addFailed'))
+    announceSkipped(skippedBookCount)
+  } catch (e) {
+    toast.error(collectionErrorMessage(e, t('collection.addToSheet.addFailed'), t))
   } finally {
     mutatingCollectionId.value = null
   }
@@ -646,7 +667,7 @@ function handleFocusOut(e: FocusEvent) {
           {{ t('collection.addToSheet.selectedCount', { count: selectionCount() }) }}
         </p>
 
-        <div class="space-y-3 border-b border-border pb-4">
+        <div v-if="canAddOtherBooks" class="space-y-3 border-b border-border pb-4">
           <div class="flex gap-2">
             <button type="button" class="h-8 px-3 rounded-md text-sm border border-input" @click="handlePreviewModeBook">
               {{ t('collection.preview.book') }}
@@ -847,6 +868,9 @@ function handleFocusOut(e: FocusEvent) {
             <option :value="null" disabled>{{ t('collection.dialog.selectLibrary') }}</option>
             <option v-for="library in libraries" :key="library.id" :value="library.id">{{ library.name }}</option>
           </select>
+          <p v-if="isPersonalLibrary(selectedLibraryId)" class="text-xs text-muted-foreground">
+            {{ t('collection.personal.hint', { collections: PERSONAL_COLLECTIONS_PER_LIBRARY, books: PERSONAL_COLLECTION_MAX_BOOKS }) }}
+          </p>
           <div class="flex items-center gap-2">
             <Input
               v-model="newName"

@@ -25,6 +25,7 @@ import CollectionFollowingPanel from '@/features/collection/components/Collectio
 import CollectionSourceOverview from '@/features/collection/components/CollectionSourceOverview.vue'
 import ProviderBookSheet from '@/features/collection/components/ProviderBookSheet.vue'
 import { useCollections } from '@/features/collection/composables/useCollections'
+import { useCollectionPermissions } from '@/features/collection/composables/useCollectionPermissions'
 import { canMutateCollection } from '@/features/collection/lib/collection-access'
 import { usePageTitle } from '@/composables/usePageTitle'
 import { entityCount } from '@/lib/entity-count'
@@ -46,6 +47,7 @@ const {
   onBookMembershipChanged,
   deleteCollection,
 } = useCollections()
+const { canEditLibrary } = useCollectionPermissions()
 const collectionNotFound = ref(false)
 const collection = computed(() => collections.value.find((c) => c.id === collectionId.value))
 const coverAspectRatio = computed<CoverAspectRatio>(() => normalizeCoverAspectRatio(collection.value?.coverAspectRatio))
@@ -103,7 +105,7 @@ const collectionLoadError = computed(() => collectionsError.value ?? page.booksE
 const editCollectionOpen = ref(false)
 const addBooksOpen = ref(false)
 const providerBooksOpen = ref(false)
-const canFindNewBooks = computed(() => isCollectionOwner.value && collection.value?.libraryId != null)
+const canFindNewBooks = computed(() => isCollectionOwner.value && collection.value?.libraryId != null && canEditLibrary(collection.value.libraryId))
 let removingInProgress = false
 
 async function handleRemoveFromCollection() {

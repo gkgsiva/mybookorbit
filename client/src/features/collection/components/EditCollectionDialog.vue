@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { useCollections } from '../composables/useCollections'
+import { useCollectionPermissions } from '../composables/useCollectionPermissions'
 import IconPicker from '@/components/IconPicker.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import GridShapePicker from '@/features/book/components/GridShapePicker.vue'
@@ -18,6 +19,7 @@ const router = useRouter()
 const { updateCollection, deleteCollection, getCollectionLibraryAssignment, assignCollectionLibrary } = useCollections()
 const { libraries, fetchLibraries } = useLibraries()
 const { t } = useI18n()
+const { isPersonalCollection } = useCollectionPermissions()
 
 const name = ref('')
 const icon = ref('')
@@ -188,7 +190,7 @@ async function confirmDelete() {
             <GridShapePicker v-model="coverAspectRatio" name="collection-grid-shape" aria-labelledby="collection-grid-shape-title" />
           </div>
 
-          <div class="flex items-center justify-between py-1">
+          <div v-if="!isPersonalCollection(collection)" class="flex items-center justify-between py-1">
             <div>
               <p class="text-sm font-medium text-foreground">{{ t('collection.visibleToAll') }}</p>
               <p class="text-xs text-muted-foreground mt-0.5">{{ t('collection.visibleToAllHint') }}</p>

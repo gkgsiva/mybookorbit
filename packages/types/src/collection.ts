@@ -36,6 +36,27 @@ export type Collection = {
   lastDiscoveryStatus?: "complete" | "partial" | "failed" | null;
 };
 
+/**
+ * A personal collection is one its owner made in a library they may read but not edit: private,
+ * hand-picked, and only for books that have files there.
+ */
+export const PERSONAL_COLLECTIONS_PER_LIBRARY = 20;
+export const PERSONAL_COLLECTION_MAX_BOOKS = 500;
+
+export const COLLECTION_ERROR_CODES = {
+  collectionLimit: "PERSONAL_COLLECTION_LIMIT",
+  bookLimit: "PERSONAL_COLLECTION_BOOK_LIMIT",
+  booksWithoutFiles: "PERSONAL_COLLECTION_BOOKS_WITHOUT_FILES",
+} as const;
+
+export type CollectionErrorCode = (typeof COLLECTION_ERROR_CODES)[keyof typeof COLLECTION_ERROR_CODES];
+
+/** The answer of `POST /collections/:id/books`. */
+export type CollectionBooksAdded = Collection & {
+  /** Chosen books that were left out of a personal collection because they have no files. */
+  skippedBookCount: number;
+};
+
 export type CollectionDiscoveryStatus = "pending" | "added" | "dismissed" | "failed";
 
 export type CollectionDiscoveryConfirmation = {

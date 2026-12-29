@@ -4,12 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { X } from '@lucide/vue'
 import { useCollections } from '../composables/useCollections'
+import { useCollectionPermissions } from '../composables/useCollectionPermissions'
+import { collectionErrorMessage } from '../lib/collection-errors'
 import { Button } from '@/components/ui/button'
 import IconPicker from '@/components/IconPicker.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { useLibraries } from '@/features/library/composables/useLibraries'
 import { useLibraryQueryParam } from '@/composables/useLibraryQueryParam'
-import type { Collection, CollectionType } from '@bookorbit/types'
+import { PERSONAL_COLLECTIONS_PER_LIBRARY, PERSONAL_COLLECTION_MAX_BOOKS, type Collection, type CollectionType } from '@bookorbit/types'
 import CollectionSourceField from './CollectionSourceField.vue'
 import SourceBookPicker from './SourceBookPicker.vue'
 import { useAddSourceBooks, type ChosenBook } from '../composables/useAddSourceBooks'
@@ -26,6 +28,7 @@ const { createCollection, refreshCollections } = useCollections()
 const { libraries, fetchLibraries } = useLibraries()
 const selectedLibraryId = useLibraryQueryParam()
 const { t } = useI18n()
+const { isPersonalLibrary } = useCollectionPermissions()
 
 const name = ref('')
 const description = ref('')
@@ -45,6 +48,7 @@ const resolvingSource = ref(false)
 const chosenBooks = ref<ChosenBook[]>([])
 const createdCollection = ref<Collection | null>(null)
 const { total: addTotal, done: addDone, failed: addFailed, addAll } = useAddSourceBooks()
+const isPersonal = computed(() => isPersonalLibrary(selectedLibraryId.value))
 const isCustom = computed(() => collectionType.value === 'custom')
 const showsSource = computed(() => step.value === 'source')
 const showsDetails = computed(() => step.value === 'details' || (step.value === 'source' && isCustom.value))
@@ -80,6 +84,12 @@ watch(
   },
   { immediate: true },
 )
+
+watch(isPersonal, (personal) => {
+  if (!personal) return
+  collectionType.value = 'custom'
+  isPublic.value = false
+})
 
 onBeforeUnmount(() => {
   previouslyFocusedElement?.focus()
@@ -246,8 +256,8 @@ async function submit() {
       linked.seriesId ?? undefined,
       ...(linked.sourceName ? [linked.sourceName] : []),
     )
-  } catch {
-    error.value = t('collection.dialog.createFailed')
+  } catch (e) {
+    error.value = collectionErrorMessage(e, t('collection.dialog.createFailed'), t)
     return
   } finally {
     saving.value = false
@@ -328,7 +338,10 @@ async function submit() {
               </select>
             </div>
 
-            <div class="flex flex-col gap-1.5">
+            <p v-if="isPersonal" class="text-sm text-muted-foreground">
+              {{ t('collection.personal.hint', { collections: PERSONAL_COLLECTIONS_PER_LIBRARY, books: PERSONAL_COLLECTION_MAX_BOOKS }) }}
+            </p>
+            <div v-else class="flex flex-col gap-1.5">
               <label for="create-collection-type" class="text-sm font-medium text-foreground">{{ t('collection.dialog.type') }}</label>
               <select
                 id="create-collection-type"
@@ -383,7 +396,7 @@ async function submit() {
               />
             </div>
 
-            <div class="flex items-center justify-between py-1">
+            <div v-if="!isPersonal" class="flex items-center justify-between py-1">
               <div>
                 <p class="text-sm font-medium text-foreground">{{ t('collection.visibleToAll') }}</p>
                 <p class="mt-0.5 text-xs text-muted-foreground">{{ t('collection.visibleToAllHint') }}</p>
