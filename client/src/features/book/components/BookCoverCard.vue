@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BookCard, BookFileRef, ConcreteBookMediaKind, CoverAspectRatio } from '@bookorbit/types'
 import { getBookMediaKind, getBookMediaProfile, isAudioFormat, READER_OPENABLE_FORMATS, READ_STATUSES } from '@bookorbit/types'
+import KeptOfflineBadge from '@/features/offline-reading/components/KeptOfflineBadge.vue'
 import BookCardFormatBadges from './BookCardFormatBadges.vue'
 import BookCardHoverPanel, { type CardDockAction } from './BookCardHoverPanel.vue'
 import BookCardLabel from './BookCardLabel.vue'
@@ -689,6 +690,7 @@ const secondaryLabelLocation = computed(() => (props.selectionMode ? null : reso
               <TriangleAlert v-if="isMissing" class="size-2.5 shrink-0" aria-hidden="true" />
               {{ isMissing ? t('book.card.missing') : t('book.card.noFileAttached') }}
             </span>
+            <KeptOfflineBadge v-if="!selectionMode" :files="book.files" on-cover class="transition-opacity duration-150" :class="restFadeClass" />
             <div
               v-if="showLockStatusPill"
               class="flex items-center justify-center rounded-full bg-black/60 p-1 transition-opacity duration-150"
