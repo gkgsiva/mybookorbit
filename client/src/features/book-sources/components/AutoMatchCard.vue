@@ -33,9 +33,7 @@ onMounted(load)
       </p>
     </template>
     <details v-if="state.recent.length > 0" class="text-sm" data-test="auto-match-recent">
-      <summary class="flex min-h-11 cursor-pointer items-center font-medium text-foreground">
-        {{ t('bookSources.match.auto.recent') }} ({{ state.recent.length }})
-      </summary>
+      <summary class="cursor-pointer py-3 font-medium text-foreground">{{ t('bookSources.match.auto.recent') }} ({{ state.recent.length }})</summary>
       <ul class="divide-y divide-border">
         <li v-for="file in state.recent" :key="`${file.bookId} ${file.folder}/${file.fileName}`" class="py-2">
           <RouterLink :to="{ name: 'book-detail', params: { bookId: file.bookId } }" class="font-medium text-foreground hover:underline">
