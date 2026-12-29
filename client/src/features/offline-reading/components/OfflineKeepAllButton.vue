@@ -7,6 +7,7 @@ import { outlineButton } from '@/components/browse-header/browse-header'
 import { formatBytes } from '@/lib/formatting'
 import { cn } from '@/lib/utils'
 import type { OfflineBatchSource } from '../lib/offline-batch'
+import { useLibraryCache } from '../composables/useLibraryCache'
 import { useOfflineBatch } from '../composables/useOfflineBatch'
 
 const { t } = useI18n()
@@ -84,6 +85,17 @@ const storageLine = computed(() => {
     ? t('offlineReading.storage.usedOf', { used, quota: formatBytes(info.quotaBytes) })
     : t('offlineReading.storage.used', { used })
 })
+
+const { updateVisitedCollection } = useLibraryCache()
+
+// Keeping books makes this browser an offline one, so the list they belong to is copied with them.
+watch(
+  [() => props.source.id, runningHere],
+  ([id, running]) => {
+    if (props.source.kind === 'collection' && !running) void updateVisitedCollection(id)
+  },
+  { immediate: true },
+)
 
 watch(open, (isOpen) => {
   confirmingRemove.value = false

@@ -26,6 +26,17 @@ export interface OfflineBookInput {
   authors: string[]
 }
 
+const changeListeners = new Set<() => void>()
+
+/** Calls back after a book was kept or removed on this device. */
+export function onOfflineBooksChange(listener: () => void): void {
+  changeListeners.add(listener)
+}
+
+export function announceOfflineBooksChange(): void {
+  for (const listener of changeListeners) listener()
+}
+
 const MIME: Record<string, string> = { pdf: 'application/pdf', epub: 'application/epub+zip' }
 
 export function canKeepOffline(format: string | null | undefined): boolean {
@@ -70,6 +81,7 @@ export async function keepBookOffline(input: OfflineBookInput, options: { signal
   const book: OfflineBook = { ...input, format, sizeBytes: blob.size, savedAt: new Date().toISOString(), cover }
   await offlinePut('blobs', input.fileId, blob)
   await offlinePut('books', ownedKey(owner, input.fileId), book)
+  announceOfflineBooksChange()
   return book
 }
 
@@ -77,6 +89,7 @@ export async function removeOfflineBook(fileId: number): Promise<void> {
   const owner = offlineOwner()
   if (owner === null) return
   await offlineDelete('books', ownedKey(owner, fileId))
+  announceOfflineBooksChange()
   // The file is stored once per device, so it stays while another user of this browser keeps it.
   const keys = await offlineGetAllKeys('books')
   if (keys.some((key) => key === fileId || String(key).endsWith(`:${fileId}`))) return
