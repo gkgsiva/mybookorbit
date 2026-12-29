@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import type { AnnotationItem, AnnotationListResponse } from '@bookorbit/types'
 import { api } from '@/lib/api'
+import { marksWithOffline } from '@/features/offline-reading/lib/offline-marks'
 
 export type Annotation = AnnotationItem
 
@@ -12,7 +13,7 @@ export interface AnnotationPatch {
 
 async function send(path: string, init?: RequestInit): Promise<Response | null> {
   try {
-    return await (init ? api(path, init) : api(path))
+    return await marksWithOffline(path, init, (url) => (init ? api(url, init) : api(url)))
   } catch {
     return null
   }

@@ -1,6 +1,7 @@
 import {
   ArrayNotEmpty,
   IsArray,
+  IsDateString,
   IsDefined,
   IsIn,
   IsInt,
@@ -161,4 +162,9 @@ export class CreateAnnotationDto {
   @IsString()
   @MaxLength(500)
   chapterTitle?: string | null;
+
+  /** When a highlight made without a connection was made. */
+  @IsOptional()
+  @IsDateString()
+  highlightedAt?: string;
 }

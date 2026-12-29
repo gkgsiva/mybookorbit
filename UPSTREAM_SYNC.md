@@ -222,11 +222,12 @@ See [docs/GET_BOOK_FILES.md](docs/GET_BOOK_FILES.md). The only stored setting is
 
 ## Install button and offline reading
 
-See [docs/OFFLINE_READING.md](docs/OFFLINE_READING.md). It is client code only: no route, table or setting on the server.
+See [docs/OFFLINE_READING.md](docs/OFFLINE_READING.md). It is client code, with no route, table or setting on the server. One server edit: `CreateAnnotationDto` and `annotation.service.ts` take an optional `highlightedAt`, so a highlight made offline keeps its date.
 
 - Own files: `client/src/features/offline-reading/`, `client/src/features/pwa/components/`, `client/src/features/pwa/lib/`.
 - `client/src/main.ts` calls `installOfflineReading()` before the session starts and loads `useInstallPrompt`, which upstream has but does not use.
 - `client/src/lib/reading-progress.ts` passes position reads and saves through `offline-progress.ts`.
+- `useAnnotations.ts`, `useBookmarks.ts`, `usePdfBookmarks.ts` and `useFileAnnotations.ts` in the reader pass their requests through `marksWithOffline()`. It reads the request path and body, so check `offline-marks.ts` when upstream changes the bookmark or annotation routes.
 - `useFoliate.ts` and `PdfV4ReaderView.vue` open the kept copy first; `ReaderView.vue` opens a book when the font list cannot be fetched.
 - `auth.guard.ts`, `App.vue` and `ServerReconnectScreen.vue` let the offline pages open while the server is out of reach, and `auth.guard.ts` sends the normal library pages to them when there is no network; `useAuth.ts` forgets the offline user on sign-out.
 - `BookCoverCard.vue` and `BookListRow.vue` show `KeptOfflineBadge` on books kept on this device.

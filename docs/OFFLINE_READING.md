@@ -10,12 +10,21 @@ BookOrbit can be installed from the browser, and books can be kept on the device
 
 ## Keep books offline
 
-- On a book's page, press the cloud button next to Download. The file, its cover and your reading position are saved on this device. Press it again to remove the copy.
+- On a book's page, press the cloud button next to Download. The file, its cover, your reading position, bookmarks and highlights are saved on this device. Press it again to remove the copy.
 - On a series or collection page (custom, author or series), press **Keep offline** to save every book in it. Books already kept are skipped. The rest download one at a time with a progress bar and a Stop button, and saving goes on if you leave the page while the app stays open. A book that fails is listed and the rest carry on; running out of space stops the run. The same panel removes every kept book of that series or collection.
 - Books that are only metadata have no file to keep. The panel counts them separately; press **Keep offline** again after adding their files.
 - Kept books have a cloud with a check mark on their cover and in list view. Books folded into one series cover show it once you open the series.
 - Kept books are listed at **Offline library** (`/offline`, at the bottom of the sidebar), under **On this device**.
 - Positions made offline are sent when the connection is back, or with **Sync now** on the Offline library page. Each carries the time it was made, so a later position from another device wins. A position of a book the server no longer has is dropped.
+
+## Bookmarks and highlights without a connection
+
+- In a kept book you can add, edit and remove bookmarks, highlights and their notes offline, in EPUB, MOBI, AZW3, FB2 and PDF. They show when you open the book again. The same happens when the connection drops, or the server restarts, while any book is open.
+- They are sent when the connection is back, when you return to the app, or with **Sync now** on the Offline library page, which says how many changes are waiting. Until then they are only on this device: signing out keeps them for your next sign-in, but clearing site data loses them.
+- A highlight keeps the date it was made. A bookmark gets the date it was sent.
+- If you changed the same highlight on another device meanwhile, the change sent last wins, for the note, color and style separately. A removal always wins.
+- A mark whose book is gone from the server, or a change to a mark removed elsewhere, cannot be saved. The app says how many were dropped.
+- Marks made on another device show offline after you open the book once while connected.
 
 ## Browse without a connection
 
@@ -35,12 +44,12 @@ Books kept with the version on `main`, which had one list per device, go to the 
 ## Limits
 
 - EPUB, MOBI, AZW3, FB2 and PDF. Comics, DjVu and audiobooks are not covered, because the server sends them page by page or track by track.
-- Only the reading position is saved offline, not bookmarks, highlights or notes. Server features such as server voices, dictionary and translation need a connection.
+- Server features such as server voices, dictionary and translation need a connection.
 - The copies live in the browser's storage for this site (IndexedDB). Clearing site data removes them. The app asks the browser to protect them, which most browsers grant to installed apps.
 - A kept copy does not change when the file on the server does. Remove it and keep it again.
 
 ## Where it lives
 
-- `client/src/features/offline-reading/`: device store (`lib/offline-db.ts`), its user (`lib/offline-owner.ts`), kept books (`lib/offline-books.ts`), series and collection batches (`lib/offline-batch.ts`), positions and sync (`lib/offline-progress.ts`), the copy of the collections (`lib/library-cache.ts`, filled by `lib/library-sync.ts`), pages that open without the server (`lib/offline-route.ts`).
+- `client/src/features/offline-reading/`: device store (`lib/offline-db.ts`), its user (`lib/offline-owner.ts`), kept books (`lib/offline-books.ts`), series and collection batches (`lib/offline-batch.ts`), positions and sync (`lib/offline-progress.ts`), bookmarks and highlights (`lib/offline-marks.ts`, stored by `lib/marks-store.ts` and sent by `lib/marks-server.ts`), the copy of the collections (`lib/library-cache.ts`, filled by `lib/library-sync.ts`), pages that open without the server (`lib/offline-route.ts`).
 - `client/src/features/pwa/`: the install button.
 - Edits to upstream files are listed in [UPSTREAM_SYNC.md](../UPSTREAM_SYNC.md).
