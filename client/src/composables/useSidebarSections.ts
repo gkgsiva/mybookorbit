@@ -11,6 +11,7 @@ import { usePermissions } from '@/features/auth/composables/usePermissions'
 import { useLibraries } from '@/features/library/composables/useLibraries'
 import { useSmartScopes } from '@/features/smart-scope/composables/useSmartScopes'
 import { useCollections } from '@/features/collection/composables/useCollections'
+import { useCollectionPermissions } from '@/features/collection/composables/useCollectionPermissions'
 import { canMutateCollection } from '@/features/collection/lib/collection-access'
 
 export type SidebarListKind = 'library' | 'smartScope' | 'collection'
@@ -121,6 +122,7 @@ export function useSidebarSections() {
   const { libraries, reorderLibraries } = useLibraries()
   const { smartScopes, reorderSmartScopes } = useSmartScopes()
   const { collections, reorderCollections } = useCollections()
+  const { canCreateCollection } = useCollectionPermissions()
   const { activityFor } = useSidebarLibraryActivity()
 
   const canManageLibraries = computed(() => hasPermission('manage_libraries'))
@@ -129,6 +131,12 @@ export function useSidebarSections() {
     library: () => libraries.value,
     smartScope: () => smartScopes.value,
     collection: () => collections.value,
+  }
+
+  const canAdd: Record<SidebarListKind, () => boolean> = {
+    library: () => canManageLibraries.value,
+    smartScope: () => true,
+    collection: () => canCreateCollection.value,
   }
 
   // Shared scopes and collections belong to their owner, so their display order is not this user's to persist.
@@ -162,7 +170,7 @@ export function useSidebarSections() {
         filterLabel: t(definition.copy.filter),
         filterPlaceholder: t(definition.copy.filterPlaceholder),
         seeAllLabel: t(definition.copy.seeAll, { count: formatNumber(items.length) }),
-        canAdd: isLibrary ? canManageLibraries.value : true,
+        canAdd: canAdd[definition.kind](),
         addLabel: t(definition.copy.add),
         importLabel: definition.kind === 'smartScope' ? t('smartScope.transfer.importTitle') : undefined,
       },
