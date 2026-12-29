@@ -16589,7 +16589,9 @@
       "viewRequests": "View requests",
       "openLibrary": "Open library",
       "openBook": "Open book",
-      "emailSettings": "Email settings"
+      "emailSettings": "Email settings",
+      "chooseFile": "Choose file",
+      "viewBooks": "View books"
     },
     "empty": "No notifications yet",
     "emptyTitle": "You are all caught up",
@@ -16608,6 +16610,30 @@
       "reviewExpiringTitle": "Read-aloud review expires soon: {title}",
       "reviewExpiringMessage": "The generated read-aloud will be discarded in a few days unless you review it.",
       "untitledBook": "Untitled book"
+    },
+    "followedBooks": {
+      "authorTitle": "{count, plural, one {New book by {name}} other {# new books by {name}}}",
+      "seriesTitle": "{count, plural, one {New book in {name}} other {# new books in {name}}}",
+      "comingOut": "{title}, out on {date}",
+      "andMore": "{titles} and {count, plural, one {# more} other {# more}}"
+    },
+    "bookDownloads": {
+      "readyTitle": "Ready to read: {title}",
+      "needsChoiceTitle": "Choose a file: {title}",
+      "needsChoiceMessage": "The torrent holds several books.",
+      "failedTitle": "Download failed: {title}"
+    },
+    "device": {
+      "label": "Notifications on this device",
+      "hint": "Shows new books and finished downloads as notifications, even when BookOrbit is closed.",
+      "needsInstall": "On an iPhone or iPad this works only in the installed app. Add BookOrbit to your Home Screen, open it from there and turn this on.",
+      "unsupported": "This browser cannot receive notifications. An iPhone or iPad needs iOS 16.4 or later.",
+      "blocked": "Notifications from BookOrbit are blocked. Allow them in the settings of your browser or device.",
+      "test": "Send a test",
+      "testSent": "Test sent. It should appear in a few seconds.",
+      "testFailed": "The test could not be sent. Turn this off and on again, then retry.",
+      "enableFailed": "Notifications could not be turned on for this device",
+      "disableFailed": "Notifications could not be turned off for this device"
     },
     "bookDock": {
       "digestTitle": "Library Dock: {library}",
@@ -16678,6 +16704,14 @@
         "bulkActions": {
           "label": "Bulk actions",
           "description": "When a bulk action you started finishes after you left it, stops, or is cut short by a restart."
+        },
+        "followedBooks": {
+          "label": "Followed authors and series",
+          "description": "When an author or series you follow has a new book."
+        },
+        "bookDownloads": {
+          "label": "MyAnonamouse downloads",
+          "description": "When a download is in your library, needs you to choose a file, or fails."
         },
         "fileWriteBack": {
           "label": "File write-back",

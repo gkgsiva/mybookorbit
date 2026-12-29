@@ -30,7 +30,10 @@ describe('NotificationService', () => {
     emitCleared: ReturnType<typeof vi.fn>;
   };
 
+  const push = { sendToUsers: vi.fn() };
+
   beforeEach(() => {
+    push.sendToUsers.mockReset().mockResolvedValue(undefined);
     repo = {
       insertOrCollapse: vi.fn(),
       findByUser: vi.fn(),
@@ -55,7 +58,7 @@ describe('NotificationService', () => {
       emitAllRead: vi.fn(),
       emitCleared: vi.fn(),
     };
-    service = new NotificationService(repo as never, gateway as never);
+    service = new NotificationService(repo as never, gateway as never, push as never);
   });
 
   function makeInserted(userId: number, overrides?: Partial<{ id: number; type: string; title: string; count: number }>) {
@@ -517,5 +520,22 @@ describe('NotificationService', () => {
 
       vi.useRealTimers();
     });
+  });
+
+  it('also sends new books and downloads to devices, only for users who want them', async () => {
+    repo.findUserSettings.mockResolvedValue(new Map([[2, { notificationPreferences: { followedBooks: 'off' } }]]));
+    repo.insertOrCollapse.mockResolvedValue([{ id: 9, userId: 1, count: 1, createdAt: new Date(), updatedAt: new Date() }]);
+    const payload = { title: 'New book by Tana French', message: 'The Hunter', scope: { kind: 'users', userIds: [1, 2] } } as const;
+
+    await service.notify({ ...payload, type: NotificationType.FollowedBooksFound, actionUrl: '/collection/4' });
+    expect(push.sendToUsers).toHaveBeenCalledExactlyOnceWith([1], {
+      title: 'New book by Tana French',
+      body: 'The Hunter',
+      url: '/collection/4',
+      tag: 'notification-9',
+    });
+
+    await service.notify({ ...payload, type: NotificationType.ScanCompleted });
+    expect(push.sendToUsers).toHaveBeenCalledTimes(1);
   });
 });

@@ -20,6 +20,7 @@ const AUTHOR_SOURCE = {
   seriesName: null,
   ownerIsSuperuser: false,
   ownerActive: true,
+  lastDiscoveryAt: null,
 } as const;
 
 const AUTHOR_CANDIDATE: MetadataCandidate = {
@@ -37,6 +38,7 @@ function makeService(
     candidate?: MetadataCandidate;
     autoAddResult?: unknown;
     discoveryStatus?: string;
+    isNew?: boolean;
     locked?: boolean;
   } = {},
 ) {
@@ -58,7 +60,10 @@ function makeService(
     withResolutionTransaction: vi.fn((work: (tx: object) => Promise<unknown>) => work({ transaction: true })),
     lockCollectionIdentity: vi.fn().mockResolvedValue([{ ...AUTHOR_SOURCE, ...options.source }]),
     updateDiscoveryCheck: vi.fn().mockResolvedValue([]),
-    upsertDiscovery: vi.fn((input: Record<string, unknown>) => Promise.resolve({ ...discovery, ...input, status: discoveryStatus })),
+    upsertDiscovery: vi.fn((input: Record<string, unknown>) =>
+      Promise.resolve({ ...discovery, ...input, status: discoveryStatus, isNew: options.isNew ?? true }),
+    ),
+    hasDiscoveries: vi.fn().mockResolvedValue(false),
     findAuthorBookIdsForBooks: vi.fn((_authorId: number, _libraryId: number, bookIds: number[]) =>
       Promise.resolve(bookIds.map((bookId) => ({ bookId }))),
     ),
@@ -98,6 +103,7 @@ function makeService(
   const config = { get: vi.fn().mockReturnValue(24) };
   const bookChanges = { notify: vi.fn() };
   const contentFilters = { findByUserId: vi.fn().mockResolvedValue({ ...NO_FILTERS, excludeTagIds: [5] }) };
+  const notifier = { announce: vi.fn().mockResolvedValue(undefined) };
   const service = new CollectionFollowingService(
     repo as never,
     libraryService as never,
@@ -108,8 +114,9 @@ function makeService(
     config as never,
     bookChanges as never,
     contentFilters as never,
+    notifier as never,
   );
-  return { service, repo, libraryService, metadataOnlyBooks, audibleDiscovery, metadataFetch, bookChanges };
+  return { notifier, service, repo, libraryService, metadataOnlyBooks, audibleDiscovery, metadataFetch, bookChanges };
 }
 
 describe('CollectionFollowingService', () => {
@@ -378,5 +385,51 @@ describe('CollectionFollowingService', () => {
     });
     expect(repo.updateDiscovery).toHaveBeenCalledWith(60, expect.objectContaining({ status: 'failed' }));
     expect(repo.updateDiscoveryCheck).toHaveBeenCalledWith(AUTHOR_SOURCE.collectionId, expect.objectContaining({ lastDiscoveryStatus: 'partial' }));
+  });
+
+  describe('news', () => {
+    const recent = { ...AUTHOR_CANDIDATE, publishedYear: new Date().getUTCFullYear() };
+    const checked = { lastDiscoveryAt: new Date('2026-01-01') };
+
+    async function announced(options: Parameters<typeof makeService>[0], prepare?: (made: ReturnType<typeof makeService>) => void) {
+      const made = makeService({ candidate: recent, ...options });
+      made.metadataOnlyBooks.findIdentityMatches.mockResolvedValue([{ matches: [], overflow: false }]);
+      made.repo.findDueFollowingCollections.mockResolvedValue([{ collectionId: AUTHOR_SOURCE.collectionId }]);
+      prepare?.(made);
+      await made.service.runScheduledChecks();
+      const found = made.notifier.announce.mock.calls[0]?.[1] as Array<{ title: string }>;
+      return found.map((book) => book.title);
+    }
+
+    it('announces a book that an earlier check did not find', async () => {
+      expect(await announced({ source: checked })).toEqual(['The New Book']);
+      expect(await announced({}, ({ repo }) => repo.hasDiscoveries.mockResolvedValue(true))).toEqual(['The New Book']);
+    });
+
+    it('stays quiet about the first check, known books, old books and books in the library', async () => {
+      expect(await announced({})).toEqual([]);
+      expect(await announced({ source: checked, isNew: false })).toEqual([]);
+      expect(await announced({ source: checked, candidate: { ...recent, publishedYear: 1968 } })).toEqual([]);
+      const withMatch = (match: object) =>
+        announced({ source: checked }, ({ metadataOnlyBooks }) =>
+          metadataOnlyBooks.findIdentityMatches.mockResolvedValue([{ matches: [{ bookId: 72, ...match }], overflow: false }]),
+        );
+      expect(await withMatch({ confirmed: true, reasons: ['provider'] })).toEqual([]);
+      expect(await withMatch({ confirmed: false, reasons: ['title', 'author'] })).toEqual([]);
+      expect(await withMatch({ confirmed: false, reasons: ['similar-title', 'author'] })).toEqual(['The New Book']);
+    });
+
+    it('does not announce what a person sees on the screen', async () => {
+      const { service, notifier } = makeService({ source: checked, candidate: recent });
+      await service.checkNow(AUTHOR_SOURCE.collectionId, USER);
+      expect(notifier.announce).toHaveBeenCalledWith(expect.anything(), []);
+    });
+
+    it('announces what it found before the check broke off', async () => {
+      const found = await announced({ source: { ...checked, autoAddEnabled: true } }, ({ repo }) =>
+        repo.withResolutionTransaction.mockRejectedValue(new ConflictException('changed')),
+      );
+      expect(found).toEqual(['The New Book']);
+    });
   });
 });

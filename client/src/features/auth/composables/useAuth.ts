@@ -25,6 +25,7 @@ import { resetSmartScopes } from '@/features/smart-scope/composables/useSmartSco
 import { resetCollections } from '@/features/collection/composables/useCollections'
 import { resetBrowseCounts } from '@/composables/useBrowseCounts'
 import { resetBookRequestSummary } from '@/features/book-requests/composables/useBookRequestSummary'
+import { forgetPushDevice } from '@/features/notifications/lib/push-device'
 import { clearOfflineOwner } from '@/features/offline-reading/lib/offline-owner'
 import { clearReleaseSearchCache } from '@/features/book-requests/composables/useReleasePicker'
 
@@ -239,6 +240,7 @@ export function useAuth() {
 
   async function logout(): Promise<void> {
     try {
+      await forgetPushDevice()
       await fetchWithAuthProxyRecovery('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => undefined)
     } finally {
       clearOfflineOwner()

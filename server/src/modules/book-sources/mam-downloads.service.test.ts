@@ -7,6 +7,7 @@ import type { RequestUser } from '../../common/types/request-user';
 import type { MamDownloadRow } from '../../db/cloud-schema';
 import type { HelperMailbox } from '../cloud-storage/helper-mailbox.service';
 import type { BookSourcesAccess } from './book-sources-access.service';
+import type { MamDownloadNotifier } from './mam-download-notifier.service';
 import { MamDownloadsService } from './mam-downloads.service';
 import type { MamDownloadsRepository } from './mam-downloads.repository';
 import type { MamSearchService } from './mam-search.service';
@@ -20,6 +21,7 @@ const row = (more: Partial<MamDownloadRow> = {}): MamDownloadRow => ({
   torrentId: 5,
   title: 'Dune',
   error: null,
+  askedAt: null,
   createdAt: new Date(),
   ...more,
 });
@@ -36,7 +38,8 @@ const answer = (more: Partial<MamDownloadAnswer>): MamDownloadAnswer => ({
 describe('MamDownloadsService', () => {
   const mailbox = { send: vi.fn(), answer: vi.fn(), clear: vi.fn(), withFile: vi.fn() };
   const mamSwitch = { available: vi.fn(), enabled: vi.fn() };
-  const repo = { start: vi.fn(), ofBook: vi.fn(), underWay: vi.fn(), fail: vi.fn(), remove: vi.fn() };
+  const repo = { start: vi.fn(), ofBook: vi.fn(), underWay: vi.fn(), fail: vi.fn(), remove: vi.fn(), markAsked: vi.fn() };
+  const notifier = { ready: vi.fn(), needsChoice: vi.fn(), failed: vi.fn() };
   const searches = { torrent: vi.fn() };
   const access = { book: vi.fn(), find: vi.fn(), assertMayAddFiles: vi.fn() };
   const upload = { addFileToBook: vi.fn(), findByIdWithPermissions: vi.fn() };
@@ -47,7 +50,8 @@ describe('MamDownloadsService', () => {
     mamSwitch.available.mockReturnValue(true);
     mamSwitch.enabled.mockResolvedValue(true);
     mailbox.withFile.mockImplementation((_id: string, use: (path: string) => Promise<unknown>) => use('/dev/null'));
-    repo.fail.mockResolvedValue(undefined);
+    repo.fail.mockResolvedValue(true);
+    repo.markAsked.mockResolvedValue(true);
     repo.underWay.mockResolvedValue([]);
     access.find.mockResolvedValue({ title: 'Dune', authors: ['Frank Herbert'] });
     upload.findByIdWithPermissions.mockResolvedValue(user);
@@ -59,6 +63,7 @@ describe('MamDownloadsService', () => {
       searches as unknown as MamSearchService,
       access as unknown as BookSourcesAccess,
       { get: () => upload } as unknown as ModuleRef,
+      notifier as unknown as MamDownloadNotifier,
     );
   });
 
@@ -177,5 +182,37 @@ describe('MamDownloadsService', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('tells the user once how a download ended', async () => {
+    repo.ofBook.mockResolvedValue(row());
+    mailbox.answer.mockResolvedValue(answer({ state: 'error', error: 'no ebook' }));
+    await service.status(1, user);
+    expect(notifier.failed).toHaveBeenCalledWith(expect.objectContaining({ bookId: 1, userId: 7 }), 'no ebook');
+    repo.fail.mockResolvedValue(false);
+    await service.status(1, user);
+    expect(notifier.failed).toHaveBeenCalledTimes(1);
+
+    repo.underWay.mockResolvedValue([row()]);
+    mailbox.answer.mockResolvedValue(answer({ state: 'copied', fileName: 'Dune.epub' }));
+    await service.pass();
+    expect(notifier.ready).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ bookId: 1, userId: 7 }));
+  });
+
+  it('asks the user once to choose a file, and not when the choice is clear', async () => {
+    const files = ['One.epub', 'Two.epub'].map((path) => ({ path, sizeBytes: 1 }));
+    mailbox.answer.mockResolvedValue(answer({ state: 'choose', files }));
+    repo.underWay.mockResolvedValue([row()]);
+    await service.pass();
+    expect(notifier.needsChoice).toHaveBeenCalledTimes(1);
+    repo.underWay.mockResolvedValue([row({ askedAt: new Date() })]);
+    await service.pass();
+    repo.underWay.mockResolvedValue([row()]);
+    repo.markAsked.mockResolvedValue(false);
+    await service.pass();
+    repo.markAsked.mockResolvedValue(true);
+    mailbox.answer.mockResolvedValue(answer({ state: 'choose', files: [{ path: 'Frank Herbert - Dune.epub', sizeBytes: 1 }, files[0]] }));
+    await service.pass();
+    expect(notifier.needsChoice).toHaveBeenCalledTimes(1);
   });
 });
