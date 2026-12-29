@@ -298,6 +298,20 @@ With the matching permission, **Settings** has a page for each service where you
 
 The bell at the bottom of the sidebar shows news, such as a request that is ready or an email that failed. Choose what you want to hear about in **Settings**, then **Notifications**.
 
+### On your phone or computer
+
+BookOrbit can also notify you while it is closed.
+
+1. On an iPhone or iPad, add BookOrbit to the Home Screen and open it from there. It needs iOS 16.4 or later.
+2. Open **Settings**, then **Notifications**, and turn on **Notifications on this device**.
+3. Press **Send a test** to see whether it works.
+
+Do this once on each device. Signing out turns it off on that device.
+
+### New books by an author or in a series
+
+You are told when an author or series collection that you follow has a new book. A tap on the message opens the collection. Following a collection needs editor access to its library.
+
 ## Make it yours
 
 - **Colours:** the palette button at the bottom of the sidebar has light and dark themes, accent colours and backgrounds.
