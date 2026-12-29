@@ -37,6 +37,7 @@ const libraryBook = {
 
 let knownAuthors: Array<{ id: number; name: string }>
 let unresolved: number[][]
+let online: MetadataCandidate[]
 
 function requests(path: string): Array<Record<string, unknown>> {
   return mocks.api.mock.calls
@@ -69,12 +70,13 @@ describe('creating an author collection', () => {
     vi.clearAllMocks()
     knownAuthors = [{ id: 5, name: 'Brandon Sanderson' }]
     unresolved = []
+    online = ['Elantris', 'Warbreaker', 'Skyward'].map(found)
     mocks.api.mockImplementation(async (path, init) => {
       if (path.startsWith('/api/v1/authors?')) return json({ items: knownAuthors })
       if (path.startsWith('/api/v1/authors/5/books')) return json({ items: [libraryBook], total: 1 })
       if (path.startsWith('/api/v1/metadata-fetch/providers')) return json([{ key: 'google', label: 'Google Books' }])
       if (path.startsWith('/api/v1/metadata-fetch/stream')) {
-        return new Response(['Elantris', 'Warbreaker', 'Skyward'].map((title) => `data: ${JSON.stringify(found(title))}\n\n`).join(''))
+        return new Response(online.map((candidate) => `data: ${JSON.stringify(candidate)}\n\n`).join(''))
       }
       if (path === '/api/v1/collections/match-books') {
         const { items } = JSON.parse(String(init?.body)) as { items: Array<{ title: string }> }
@@ -100,6 +102,23 @@ describe('creating an author collection', () => {
 
     await button(wrapper, 'In library').trigger('click')
     expect(wrapper.findAll('li')).toHaveLength(1)
+  })
+
+  it('ticks a whole series at once', async () => {
+    online = [
+      { ...found('The Hero of Ages'), seriesName: 'Mistborn', seriesIndex: '3' },
+      { ...found('The Final Empire'), seriesName: 'Mistborn', seriesIndex: '1' },
+      found('Warbreaker'),
+    ]
+    const wrapper = await openBooks('Brandon Sanderson')
+
+    expect(wrapper.findAll('ul').map((list) => list.attributes('aria-label'))).toEqual(['Mistborn', 'Standalone books'])
+    expect(wrapper.findAll('li')[0]!.text()).toContain('The Final Empire')
+    const series = wrapper.find('input[aria-label="Select all books in Mistborn"]')
+    await series.setValue(true)
+    expect(wrapper.text()).toContain('0 from the library, 2 to add with details only')
+    await series.setValue(false)
+    expect(wrapper.text()).toContain('0 from the library, 0 to add with details only')
   })
 
   it('adds the library copy of a chosen book and creates the others', async () => {

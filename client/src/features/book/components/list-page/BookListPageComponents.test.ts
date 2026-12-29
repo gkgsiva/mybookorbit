@@ -20,6 +20,7 @@ function fakePage(overrides: Record<string, unknown> = {}) {
     sortLabel: 'Title',
     sortDirection: 'asc',
     isDefaultSort: true,
+    tableSort: [],
     tableSortModel: [],
     randomSortActive: false,
     filterOpen: false,
@@ -148,21 +149,47 @@ describe('BookListContent', () => {
     expect(page.handleSelect).toHaveBeenCalledWith(4, true)
   })
 
-  it('groups author collection list rows by series and keeps standalone books together', () => {
+  describe('grouped by series', () => {
     const books = [
-      { id: 1, title: 'First', seriesName: 'The Expanse' },
-      { id: 2, title: 'Second', seriesName: 'The Expanse' },
-      { id: 3, title: 'Standalone', seriesName: null },
+      { id: 1, title: 'First', seriesId: 7, seriesName: 'The Expanse', files: [{ id: 1 }] },
+      { id: 2, title: 'Second', seriesId: 7, seriesName: 'The Expanse', files: [] },
+      { id: 3, title: 'Standalone', seriesName: null, files: [{ id: 2 }] },
     ]
-    const wrapper = mount(BookListContent, {
-      props: {
-        page: fakePage({ effectiveViewMode: 'list', contiguousPrefix: books }),
-        groupBySeries: true,
-      },
-      global: { plugins: [i18n], stubs },
+
+    function mountGrouped(overrides: Record<string, unknown>) {
+      return mount(BookListContent, {
+        props: { page: fakePage({ contiguousPrefix: books, tableSort: [{ field: 'series', dir: 'asc' }], ...overrides }), groupBySeries: true },
+        global: {
+          plugins: [i18n],
+          stubs: { ...stubs, RouterLink: { props: ['to'], template: '<a :data-series="to.params.seriesId"><slot /></a>' } },
+        },
+      })
+    }
+
+    function headings(wrapper: ReturnType<typeof mountGrouped>) {
+      return wrapper.findAll('h2').map((heading) => heading.text())
+    }
+
+    it.each(['grid', 'list'])('gives each series and the standalone books a section in %s view', (effectiveViewMode) => {
+      const wrapper = mountGrouped({ effectiveViewMode })
+      expect(headings(wrapper)).toEqual(['The Expanse', 'Standalone books'])
+      expect(wrapper.find('[data-series="7"]').exists()).toBe(true)
+      expect(wrapper.text()).toContain('2 books · 1 without files')
     })
 
-    expect(wrapper.findAll('h2').map((heading) => heading.text())).toEqual(['The Expanse', 'Standalone books'])
+    it('holds back the numbers of a section that is still loading', () => {
+      const wrapper = mountGrouped({ contiguousPrefix: books.slice(0, 2), hasMorePrefix: true })
+      expect(headings(wrapper)).toEqual(['The Expanse'])
+      expect(wrapper.text()).not.toContain('2 books')
+    })
+
+    it('parts collapsed series from standalone books', () => {
+      expect(headings(mountGrouped({ effectiveCollapseEnabled: true }))).toEqual(['Series', 'Standalone books'])
+    })
+
+    it.each(['grid', 'list'])('shows no sections in %s view under another sort', (effectiveViewMode) => {
+      expect(headings(mountGrouped({ effectiveViewMode, tableSort: [{ field: 'title', dir: 'asc' }] }))).toEqual([])
+    })
   })
 
   it('reports that every book has loaded at the end of the list', () => {
