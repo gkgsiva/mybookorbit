@@ -19741,6 +19741,13 @@
       }
     }
   },
+  "userManual": {
+    "title": "User manual",
+    "subtitle": "How to find, read and keep track of your books",
+    "contents": "Contents",
+    "searchPlaceholder": "Search the manual",
+    "noMatch": "Nothing in the manual matches. Try another word."
+  },
   "whatsNew": {
     "title": "What's New",
     "subtitle": "Everything that's shipped, newest first.",
@@ -20263,6 +20270,7 @@
     }
   },
   "titles": {
+    "userManual": "User manual",
     "offlineBooks": "Offline library",
     "dashboard": "Dashboard",
     "libraries": "Libraries",

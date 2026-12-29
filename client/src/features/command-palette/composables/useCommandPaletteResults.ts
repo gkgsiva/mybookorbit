@@ -1,7 +1,7 @@
 import { computed, ref, watch, type Component, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { RouteLocationRaw } from 'vue-router'
-import { Moon, Settings, SlidersHorizontal, Sparkles, Sun, Upload } from '@lucide/vue'
+import { BookOpenText, Moon, Settings, SlidersHorizontal, Sparkles, Sun, Upload } from '@lucide/vue'
 import type { AuthorSummary, BookCard, BookDockFile, DashboardScrollerBatchResponse, SeriesSummary } from '@bookorbit/types'
 import { api } from '@/lib/api'
 import { entityCount, type CountableEntity } from '@/lib/entity-count'
@@ -207,6 +207,13 @@ export function useCommandPaletteResults(query: Ref<string>, tab: Ref<PaletteTab
       label: toLight ? t('commandPalette.actions.lightTheme') : t('commandPalette.actions.darkTheme'),
       icon: toLight ? Sun : Moon,
       run: themeStore.toggleTheme,
+    })
+    list.push({
+      kind: 'action',
+      key: 'action:user-manual',
+      label: t('userManual.title'),
+      icon: BookOpenText,
+      run: () => handlers.navigate({ name: 'user-manual' }),
     })
     list.push({
       kind: 'action',

@@ -2,6 +2,8 @@
 
 For installation and day-to-day use, see the [user documentation](https://bookorbit.app/what-is-bookorbit).
 
+For readers, this fork has a manual inside the app: **Help**, then **User manual** (`/manual`). Its text is [user-manual.md](../client/src/features/user-manual/user-manual.md); update it when a change alters what readers see.
+
 ## Feature guides
 
 - Configure read-only network libraries, Docker mounts, and scanning. [Storage requirements](STORAGE.md)

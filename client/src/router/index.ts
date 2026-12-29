@@ -613,6 +613,12 @@ export const routes: RouteRecordRaw[] = [
         ],
       },
       {
+        path: '/manual',
+        name: 'user-manual',
+        component: () => import('@/features/user-manual/views/UserManualView.vue'),
+        meta: { titleRow: true, title: () => t('titles.userManual') },
+      },
+      {
         path: '/whats-new',
         name: 'whats-new',
         component: () => import('@/features/whats-new/WhatsNewView.vue'),
