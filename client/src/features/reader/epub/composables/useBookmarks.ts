@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { api } from '@/lib/api'
+import { marksWithOffline } from '@/features/offline-reading/lib/offline-marks'
 import { jsonBody } from '@/lib/api-json'
 
 export interface Bookmark {
@@ -18,7 +19,7 @@ export interface BookmarkPatch {
 
 async function send(path: string, init?: RequestInit): Promise<Response | null> {
   try {
-    return await (init ? api(path, init) : api(path))
+    return await marksWithOffline(path, init, (url) => (init ? api(url, init) : api(url)))
   } catch {
     return null
   }
