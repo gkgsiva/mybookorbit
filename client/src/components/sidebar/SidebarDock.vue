@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { BadgeQuestionMark, ExternalLink, Info, KeyRound, LogOut, Settings, Sparkles, User } from '@lucide/vue'
+import { BadgeQuestionMark, BookOpenText, ExternalLink, Info, KeyRound, LogOut, Settings, Sparkles, User } from '@lucide/vue'
 import { Permission } from '@bookorbit/types'
 import { Button } from '@/components/ui/button'
 import {
@@ -78,6 +78,10 @@ function navigateToAccount() {
 
 function navigateToSettings() {
   goTo('settings-libraries')
+}
+
+function navigateToManual() {
+  goTo('user-manual')
 }
 
 function navigateToWhatsNew() {
@@ -168,6 +172,10 @@ function handleNotificationNavigate() {
               </DropdownMenuTrigger>
             </TooltipTrigger>
             <DropdownMenuContent :side="menuSide" align="end" :side-offset="12" :reference="menuReference" class="w-48">
+              <DropdownMenuItem data-testid="user-manual-link" @click="navigateToManual">
+                <BookOpenText :size="14" class="mr-2 text-muted-foreground" />
+                {{ t('userManual.title') }}
+              </DropdownMenuItem>
               <DropdownMenuItem as-child>
                 <a :href="DOCUMENTATION_URL" target="_blank" rel="noopener noreferrer">
                   <BadgeQuestionMark :size="14" class="mr-2 text-muted-foreground" />

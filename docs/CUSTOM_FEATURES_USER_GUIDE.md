@@ -2,6 +2,8 @@
 
 This guide covers the fork's library and collection features. It uses the labels shown in the English interface. Available actions depend on your library and collection permissions.
 
+Readers who only want to find and read books can use the shorter manual in the app: **Help**, then **User manual**.
+
 ## Libraries and collections
 
 ### Create a library
