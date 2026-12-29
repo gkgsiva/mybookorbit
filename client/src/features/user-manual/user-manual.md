@@ -145,12 +145,15 @@ Open **Offline library** at the bottom of the sidebar.
 - **On this device** lists the books you kept.
 - **Collections** shows your collections and says which books are on this device. A switch shows only those.
 
-Your place is sent to BookOrbit when you are connected again. **Sync now** does it at once.
+In a book you kept, you can also add, change and remove bookmarks, highlights and notes.
+
+Your place and these changes are sent to BookOrbit when you are connected again. The Offline library shows how many changes are waiting, and **Sync now** sends them at once.
 
 ### Good to know
 
 - EPUB, MOBI, AZW3, FB2 and PDF can be kept. Comics and audiobooks cannot.
-- Offline, only your place in the book is saved. New bookmarks, highlights and notes need a connection.
+- Changes that are not sent yet exist only on this device. Clearing the browser's data for BookOrbit loses them.
+- If you change the same highlight on two devices, the change sent last wins.
 - Kept books belong to one device and one browser. Clearing the browser's data removes them.
 - The files are not encrypted. Remove them from a device you share.
 
