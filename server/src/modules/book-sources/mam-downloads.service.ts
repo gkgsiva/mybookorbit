@@ -12,6 +12,7 @@ import { HelperMailbox } from '../cloud-storage/helper-mailbox.service';
 import { UploadService } from '../upload/upload.service';
 import { UserService } from '../user/user.service';
 import { BookSourcesAccess } from './book-sources-access.service';
+import { MamDownloadNotifier } from './mam-download-notifier.service';
 import { MamDownloadsRepository } from './mam-downloads.repository';
 import { MamSearchService, QUIET_MS } from './mam-search.service';
 import { MamSwitch } from './mam-switch.service';
@@ -42,6 +43,7 @@ export class MamDownloadsService implements OnApplicationBootstrap, OnModuleDest
     private readonly searches: MamSearchService,
     private readonly access: BookSourcesAccess,
     private readonly moduleRef: ModuleRef,
+    private readonly notifier: MamDownloadNotifier,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -130,6 +132,7 @@ export class MamDownloadsService implements OnApplicationBootstrap, OnModuleDest
     if (answer?.state === 'choose') {
       const path = await this.obviousFile(row.bookId, answer);
       if (path) await this.pick(row, path);
+      else if (!row.askedAt && (await this.repo.markAsked(row.id))) await this.notifier.needsChoice(row);
     }
     if (answer?.state === 'copied' && !this.adding.has(row.id)) {
       this.adding.add(row.id);
@@ -167,11 +170,13 @@ export class MamDownloadsService implements OnApplicationBootstrap, OnModuleDest
     this.logger.log(`[mam_download.fetch] [end] bookId=${bookId} downloadId=${id} durationMs=${Date.now() - startedAt} - file added to the book`);
     await this.repo.remove(id);
     await this.clear(id);
+    await this.notifier.ready(row);
   }
 
   private async fail(row: MamDownloadRow, error: string): Promise<void> {
-    await this.repo.fail(row.id, error.slice(0, 500));
+    const failedNow = await this.repo.fail(row.id, error.slice(0, 500));
     await this.clear(row.id);
+    if (failedNow) await this.notifier.failed(row, error.slice(0, 500));
   }
 
   /** The download is settled by now, so leftovers in the bucket must not turn it into a failure. */

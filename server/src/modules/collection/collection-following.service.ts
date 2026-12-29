@@ -25,6 +25,8 @@ import type { MetadataSearchEvent } from '../metadata-fetch/metadata-fetch.servi
 import { LibraryService } from '../library/library.service';
 import { ContentFilterRepository } from '../user/content-filter.repository';
 import { CollectionRepository } from './collection.repository';
+import { FollowedBooksNotifier, type FoundBook } from './followed-books-notifier.service';
+import { mayBeNewRelease } from './new-release';
 
 const DISCOVERY_POLL_INTERVAL_MS = 60_000;
 const DISCOVERY_BATCH_SIZE = 10;
@@ -47,6 +49,7 @@ type CollectionSource = {
   seriesName: string | null;
   ownerIsSuperuser: boolean;
   ownerActive: boolean;
+  lastDiscoveryAt: Date | null;
 };
 
 type AddCandidateOptions = {
@@ -60,6 +63,11 @@ type AddCandidateOptions = {
 function conflictCode(error: ConflictException): unknown {
   const response = error.getResponse();
   return typeof response === 'object' && response !== null && 'errorCode' in response ? response.errorCode : undefined;
+}
+
+/** Enough to leave a book out of the news, but not to merge it with the one in the library. */
+function isSameBook(reasons: string[]): boolean {
+  return reasons.includes('title') && (reasons.includes('author') || reasons.includes('series'));
 }
 
 @Injectable()
@@ -77,6 +85,7 @@ export class CollectionFollowingService {
     private readonly config: ConfigService,
     private readonly bookChanges: BookChangesService,
     private readonly contentFilters: ContentFilterRepository,
+    private readonly notifier: FollowedBooksNotifier,
   ) {}
 
   @Interval(DISCOVERY_POLL_INTERVAL_MS)
@@ -214,33 +223,44 @@ export class CollectionFollowingService {
       this.logger.log(
         `[collection.discovery.check] [start] collectionId=${collectionId} userId=${source.userId} scheduled=${scheduled} - collection discovery started`,
       );
+      // The first check brings in everything already out, so nothing it finds is news.
+      const announce = scheduled && (source.lastDiscoveryAt !== null || (await this.repo.hasDiscoveries(collectionId)));
       const { candidates, failed } = await this.discover(source);
+      const found: FoundBook[] = [];
       let discovered = 0;
       let autoAdded = 0;
-      for (const candidate of candidates) {
-        const title = candidate.title?.trim() || candidate.displayTitle?.trim();
-        const providerId = candidate.providerId.trim();
-        if (!title || !providerId || providerId.length > 512) continue;
-        const normalizedCandidate = { ...candidate, providerId };
-        const identityKey = this.identityKey(source, title);
-        const row = await this.repo.upsertDiscovery({
-          collectionId,
-          authorId: source.authorId,
-          seriesId: source.seriesId,
-          provider: candidate.provider,
-          providerId,
-          identityKey,
-          candidate: normalizedCandidate,
-        });
-        if (row.status === 'dismissed' || row.status === 'added') continue;
-        discovered += 1;
-        if (source.followingEnabled && source.autoAddEnabled) {
-          const outcome = await this.addCandidate(source, row.id, normalizedCandidate, {
-            contentFilters: requesterContentFilters(identity),
-            automaticallyAdded: true,
+      try {
+        for (const candidate of candidates) {
+          const title = candidate.title?.trim() || candidate.displayTitle?.trim();
+          const providerId = candidate.providerId.trim();
+          if (!title || !providerId || providerId.length > 512) continue;
+          const normalizedCandidate = { ...candidate, providerId };
+          const identityKey = this.identityKey(source, title);
+          const row = await this.repo.upsertDiscovery({
+            collectionId,
+            authorId: source.authorId,
+            seriesId: source.seriesId,
+            provider: candidate.provider,
+            providerId,
+            identityKey,
+            candidate: normalizedCandidate,
           });
-          if (outcome === 'added') autoAdded += 1;
+          if (row.status === 'dismissed' || row.status === 'added') continue;
+          discovered += 1;
+          if (announce && row.isNew && mayBeNewRelease(candidate) && !(await this.isInLibrary(source, normalizedCandidate, identity))) {
+            found.push({ discoveryId: row.id, title, publishedDate: candidate.publishedDate ?? null });
+          }
+          if (source.followingEnabled && source.autoAddEnabled) {
+            const outcome = await this.addCandidate(source, row.id, normalizedCandidate, {
+              contentFilters: requesterContentFilters(identity),
+              automaticallyAdded: true,
+            });
+            if (outcome === 'added') autoAdded += 1;
+          }
         }
+      } finally {
+        // These books are no longer new in the next check, so they are announced even when this one breaks off.
+        await this.notifier.announce(source, found);
       }
 
       const now = new Date();
@@ -297,6 +317,13 @@ export class CollectionFollowingService {
       );
       return { candidates: [], failed: true };
     }
+  }
+
+  private async isInLibrary(source: CollectionSource, candidate: MetadataCandidate, user: MetadataOnlyRequester): Promise<boolean> {
+    const input = this.toMetadataInput(source, candidate);
+    if (!input) return false;
+    const [identity] = await this.metadataOnlyBooks.findIdentityMatches([input], { contentFilters: requesterContentFilters(user) });
+    return identity?.matches.some((match) => match.confirmed || isSameBook(match.reasons)) ?? false;
   }
 
   private matchesSource(source: CollectionSource, candidate: MetadataCandidate): boolean {

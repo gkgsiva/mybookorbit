@@ -1,8 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NOTIFICATION_TYPE_META, NotificationType, Permission, isNotificationAllowed, resolveNotificationLevel } from '@bookorbit/types';
+import {
+  NOTIFICATION_TYPE_META,
+  NotificationType,
+  PUSHED_NOTIFICATION_CATEGORIES,
+  Permission,
+  isNotificationAllowed,
+  resolveNotificationLevel,
+} from '@bookorbit/types';
 import type { NotificationItem, NotificationPreferences } from '@bookorbit/types';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 
+import { PushService } from '../push/push.service';
 import { NotificationGateway } from './notification.gateway';
 import { NotificationRepository, type NotificationClearFilter } from './notification.repository';
 import type { NewNotification } from '../../db/schema';
@@ -46,6 +54,7 @@ export class NotificationService {
   constructor(
     private readonly repo: NotificationRepository,
     private readonly gateway: NotificationGateway,
+    private readonly push: PushService,
   ) {}
 
   async notify(payload: NotifyPayload): Promise<void> {
@@ -95,6 +104,15 @@ export class NotificationService {
           collapsedCount++;
           this.gateway.emitUpdated(notification.userId, this.toItem(notification));
         }
+      }
+
+      if (PUSHED_NOTIFICATION_CATEGORIES.includes(NOTIFICATION_TYPE_META[payload.type]?.category)) {
+        void this.push.sendToUsers(eligibleUserIds, {
+          title: payload.title,
+          body: payload.message ?? null,
+          url: payload.actionUrl ?? '/',
+          tag: `notification-${persisted[0]?.id ?? payload.type}`,
+        });
       }
 
       this.logger.log(

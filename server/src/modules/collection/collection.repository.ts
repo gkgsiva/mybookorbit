@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { SQL, and, asc, count, desc, eq, exists, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { SQL, and, asc, count, desc, eq, exists, inArray, isNull, lt, lte, ne, notInArray, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Pool } from 'pg';
 
 import { DB } from '../../db';
@@ -357,7 +358,7 @@ export class CollectionRepository {
       )
       .limit(1);
     if (existing) {
-      if (existing.status === 'dismissed' || existing.status === 'added') return existing;
+      if (existing.status === 'dismissed' || existing.status === 'added') return { ...existing, isNew: false };
       const [updated] = await this.db
         .update(collectionDiscoveries)
         .set({
@@ -373,14 +374,14 @@ export class CollectionRepository {
         })
         .where(eq(collectionDiscoveries.id, existing.id))
         .returning();
-      return updated ?? existing;
+      return { ...(updated ?? existing), isNew: false };
     }
     const [inserted] = await this.db
       .insert(collectionDiscoveries)
       .values({ ...input, status: 'pending' })
       .onConflictDoNothing()
       .returning();
-    if (inserted) return inserted;
+    if (inserted) return { ...inserted, isNew: true };
     const [conflict] = await this.db
       .select()
       .from(collectionDiscoveries)
@@ -395,7 +396,43 @@ export class CollectionRepository {
       )
       .limit(1);
     if (!conflict) throw new Error('Discovery identity conflict could not be resolved');
-    return conflict;
+    return { ...conflict, isNew: false };
+  }
+
+  /** Whether an earlier check of this collection has found anything. */
+  async hasDiscoveries(collectionId: number): Promise<boolean> {
+    const rows = await this.db
+      .select({ id: collectionDiscoveries.id })
+      .from(collectionDiscoveries)
+      .where(eq(collectionDiscoveries.collectionId, collectionId))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  /** Which of these discoveries another collection of the same user found first, by title and a shared author. */
+  async findKnownFromOtherCollections(userId: number, discoveryIds: number[]): Promise<number[]> {
+    if (discoveryIds.length === 0) return [];
+    const earlier = alias(collectionDiscoveries, 'earlier');
+    const titleOf = (candidate: SQLWrapper) => sql`lower(trim(${candidate}->>'title'))`;
+    const authorsOf = (candidate: SQLWrapper) => sql`coalesce(${candidate}->'authors', '[]'::jsonb)`;
+    const rows = await this.db
+      .selectDistinct({ id: collectionDiscoveries.id })
+      .from(collectionDiscoveries)
+      .innerJoin(collections, and(eq(collections.userId, userId), ne(collections.id, collectionDiscoveries.collectionId)))
+      .innerJoin(
+        earlier,
+        and(
+          eq(earlier.collectionId, collections.id),
+          lt(earlier.id, collectionDiscoveries.id),
+          sql`${titleOf(earlier.candidate)} = ${titleOf(collectionDiscoveries.candidate)}`,
+          sql`exists (
+            select 1 from jsonb_array_elements_text(${authorsOf(earlier.candidate)}) as known(name)
+            join jsonb_array_elements_text(${authorsOf(collectionDiscoveries.candidate)}) as found(name) on lower(known.name) = lower(found.name)
+          )`,
+        ),
+      )
+      .where(inArray(collectionDiscoveries.id, discoveryIds));
+    return rows.map((row) => row.id);
   }
 
   async listDiscoveries(collectionId: number, status: string | undefined, limit: number, offset: number) {
@@ -484,6 +521,7 @@ export class CollectionRepository {
         seriesName: bookSeries.name,
         ownerIsSuperuser: users.isSuperuser,
         ownerActive: users.active,
+        lastDiscoveryAt: collectionHierarchy.lastDiscoveryAt,
       })
       .from(collections)
       .innerJoin(collectionHierarchy, eq(collectionHierarchy.collectionId, collections.id))

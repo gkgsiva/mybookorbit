@@ -56,6 +56,10 @@ const STORED: Record<NotificationType, Record<string, unknown>> = {
   bulk_run_completed_with_errors: { kind: 'x', total: 2, failed: 1 },
   bulk_run_failed: { kind: 'x' },
   bulk_run_interrupted: { kind: 'x' },
+  followed_books_found: { collectionId: 1, source: 'author', sourceName: 'Tana French', count: 1, titles: ['The Hunter'], publishedDate: null },
+  book_download_ready: { bookId: 1, bookTitle: 'Dune' },
+  book_download_needs_choice: { bookId: 1, bookTitle: 'Dune' },
+  book_download_failed: { bookId: 1, bookTitle: 'Dune' },
 }
 
 describe('notificationCopy', () => {

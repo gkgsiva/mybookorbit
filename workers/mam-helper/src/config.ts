@@ -11,8 +11,10 @@ export interface HelperConfig {
   s3: S3Settings;
   /** The folder in the bucket shared with BookOrbit, ending in a slash. */
   folder: string;
-  /** Opened once a file is ready, which wakes a sleeping server. */
+  /** Opened once a download has ended, which wakes a sleeping server. */
   bookorbitUrl: string | null;
+  /** Also open it once a day, so checks for new books run on a server that sleeps. */
+  dailyWake: boolean;
   pollMs: number;
 }
 
@@ -49,6 +51,7 @@ export function readConfig(env: NodeJS.ProcessEnv): HelperConfig {
     },
     folder: `${base}/downloads/`,
     bookorbitUrl: optional("BOOKORBIT_URL"),
+    dailyWake: !/^(0|false|no|off)$/i.test(optional("BOOKORBIT_DAILY_WAKE") ?? ""),
     pollMs: Math.max(1, Number(optional("POLL_SECONDS")) || 3) * 1000,
   };
   if (missing.length > 0) throw new Error(`Set ${missing.join(", ")}`);

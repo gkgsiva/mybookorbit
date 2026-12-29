@@ -55,14 +55,14 @@ describe("Helper", () => {
   let mam: FakeMam;
   let qb: FakeQbittorrent;
   let helper: Helper;
-  let copied: number;
+  let settled: number;
 
   const start = () =>
     new Helper({
       store,
       mam: new Mam(mam.url, "first", join(dir, "data")),
       qbittorrent: new Qbittorrent({ url: qb.url, username: "siva", password: "pw", category: "books" }),
-      onCopied: () => (copied += 1),
+      onSettled: () => (settled += 1),
       now: () => store.now,
     });
 
@@ -71,7 +71,7 @@ describe("Helper", () => {
     store = new MemoryStore();
     mam = await fakeMam("first");
     qb = await fakeQbittorrent(join(dir, "downloads"), "siva", "pw");
-    copied = 0;
+    settled = 0;
     helper = start();
   });
 
@@ -162,7 +162,7 @@ describe("Helper", () => {
     const done = await inState("d1", "copied");
     assert.equal(done.fileName, "Dune.epub");
     assert.deepEqual(store.entries.get("files/d1")!.data, EPUB);
-    assert.equal(copied, 1);
+    assert.equal(settled, 1);
     assert.equal(store.entries.has("requests/d1.json"), true, "the server takes the request away");
   });
 

@@ -41,6 +41,13 @@ export const NotificationType = {
   StoryGuidesImported: "story_guides_imported",
   /** The same, when something is left to decide. */
   StoryGuidesImportedNeedsReview: "story_guides_imported_needs_review",
+  /** New books by a followed author or in a followed series; `meta` is a `FollowedBooksMeta`. */
+  FollowedBooksFound: "followed_books_found",
+  /** A file fetched for a book is in it now; `meta` holds `{ bookId, bookTitle }`, as in the next two. */
+  BookDownloadReady: "book_download_ready",
+  /** The torrent holds several books and somebody has to say which one it is. */
+  BookDownloadNeedsChoice: "book_download_needs_choice",
+  BookDownloadFailed: "book_download_failed",
   BulkRunCompleted: "bulk_run_completed",
   BulkRunCompletedWithErrors: "bulk_run_completed_with_errors",
   BulkRunFailed: "bulk_run_failed",
@@ -77,6 +84,8 @@ export const NOTIFICATION_CATEGORY_IDS = [
   "readAloud",
   "storyGuides",
   "bulkActions",
+  "followedBooks",
+  "bookDownloads",
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORY_IDS)[number];
@@ -134,6 +143,10 @@ export const NOTIFICATION_TYPE_META: Record<NotificationType, NotificationTypeMe
   [NotificationType.BulkRunCompletedWithErrors]: { category: "bulkActions", severity: "warning" },
   [NotificationType.BulkRunFailed]: { category: "bulkActions", severity: "error" },
   [NotificationType.BulkRunInterrupted]: { category: "bulkActions", severity: "warning" },
+  [NotificationType.FollowedBooksFound]: { category: "followedBooks", severity: "success" },
+  [NotificationType.BookDownloadReady]: { category: "bookDownloads", severity: "success" },
+  [NotificationType.BookDownloadNeedsChoice]: { category: "bookDownloads", severity: "warning" },
+  [NotificationType.BookDownloadFailed]: { category: "bookDownloads", severity: "error" },
 };
 
 export const NOTIFICATION_CATEGORIES: Record<NotificationCategory, readonly NotificationType[]> = NOTIFICATION_CATEGORY_IDS.reduce(
@@ -210,6 +223,34 @@ export interface NotificationItem {
   count: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface FollowedBooksMeta {
+  collectionId: number;
+  source: "author" | "series";
+  sourceName: string;
+  count: number;
+  /** The first few titles. */
+  titles: string[];
+  /** When there is one book and its full date is known, as `YYYY-MM-DD`. */
+  publishedDate: string | null;
+}
+
+/** What is also sent to the devices a user turned notifications on for. */
+export const PUSHED_NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = ["followedBooks", "bookDownloads"];
+
+export interface PushKeyResponse {
+  publicKey: string;
+}
+
+/** What the push worker of the app receives and shows. */
+export interface PushPayload {
+  title: string;
+  body: string | null;
+  /** Path in the app that opens on a tap. */
+  url: string;
+  /** A later message with the same tag takes the place of the earlier one. */
+  tag: string;
 }
 
 export interface NotificationPage {

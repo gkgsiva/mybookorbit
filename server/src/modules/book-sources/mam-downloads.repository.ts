@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { asc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DB } from '../../db';
@@ -18,7 +18,7 @@ export class MamDownloadsRepository {
       .values(row)
       .onConflictDoUpdate({
         target: mamDownloads.bookId,
-        set: { id, userId, torrentId, title, error: null, createdAt: new Date() },
+        set: { id, userId, torrentId, title, error: null, askedAt: null, createdAt: new Date() },
         setWhere: isNotNull(mamDownloads.error),
       })
       .returning();
@@ -34,8 +34,22 @@ export class MamDownloadsRepository {
     return this.db.select().from(mamDownloads).where(isNull(mamDownloads.error)).orderBy(asc(mamDownloads.createdAt)).limit(limit);
   }
 
-  async fail(id: string, error: string): Promise<void> {
-    await this.db.update(mamDownloads).set({ error }).where(eq(mamDownloads.id, id));
+  /** False when it had failed already or is gone. */
+  async fail(id: string, error: string): Promise<boolean> {
+    const result = await this.db
+      .update(mamDownloads)
+      .set({ error })
+      .where(and(eq(mamDownloads.id, id), isNull(mamDownloads.error)));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  /** True only the first time. */
+  async markAsked(id: string): Promise<boolean> {
+    const result = await this.db
+      .update(mamDownloads)
+      .set({ askedAt: new Date() })
+      .where(and(eq(mamDownloads.id, id), isNull(mamDownloads.askedAt)));
+    return (result.rowCount ?? 0) > 0;
   }
 
   async remove(id: string): Promise<void> {
