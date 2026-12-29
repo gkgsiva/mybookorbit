@@ -25,6 +25,10 @@ Custom collections are manually managed. They do not have following controls.
 
 To remove books from a collection, open it, select the books, and use the collection removal action. Removing membership does not delete the book or its files.
 
+### Collections of readers
+
+Someone who can open a library but not edit it can still make collections in it, for themselves. Such a collection is private and hand-picked, and it only holds books of that library that have files. In a mixed selection, books without files are left out and the app says how many. There can be up to 20 collections per person in each library, with up to 500 books each. Sharing a collection, author and series collections, following, and **Find new books** still need editor access.
+
 ### Create an author or series collection
 
 1. From the selected library's **Collections in this library** panel, choose **Create collection**.

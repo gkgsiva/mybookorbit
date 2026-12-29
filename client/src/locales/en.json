@@ -13403,6 +13403,14 @@
       "adding": "Adding books...",
       "addFailed": "Could not add the selected books."
     },
+    "personal": {
+      "hint": "Only you will see this collection. You can make up to {collections} in this library, each with up to {books} books that have files.",
+      "withFilesOnly": "Only books that have files are listed.",
+      "collectionLimit": "You already have {limit} collections in this library, which is the most you can have. Delete one to make room.",
+      "bookLimit": "A collection can hold up to {limit} books.",
+      "booksWithoutFiles": "Only books of this library that have files can be added.",
+      "skipped": "{count, plural, one {# book was left out because it has no files here.} other {# books were left out because they have no files here.}}"
+    },
     "visibleToAll": "Visible to all users",
     "visibleToAllHint": "Every user can see this collection, but only you can change its books",
     "following": {

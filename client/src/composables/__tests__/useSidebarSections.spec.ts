@@ -67,10 +67,10 @@ function section(id: string) {
 }
 
 describe('useSidebarSections', () => {
-  it('offers a new collection only with editor access to a library', () => {
-    libraries.value = [row(1, { accessLevel: 'viewer' })]
+  it('offers a new collection to everybody who can open a library', () => {
+    libraries.value = []
     expect(section('collections').props.canAdd).toBe(false)
-    libraries.value = [row(1, { accessLevel: 'editor' })]
+    libraries.value = [row(1, { accessLevel: 'viewer' })]
     expect(section('collections').props.canAdd).toBe(true)
   })
 

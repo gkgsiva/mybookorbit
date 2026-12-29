@@ -211,13 +211,13 @@ Your reading statistics are private unless you share them. **Settings**, then **
 
 A collection is a hand-picked list of books from one library. You see your own and the ones that others share with everybody. Open one from the sidebar to browse it or keep it offline.
 
-> Making your own collection needs editor access to a library. Without it, the **+** beside **Collections** is not shown. Ask your administrator, or use a Smart Scope, which everybody can make.
-
 1. Press **+** beside **Collections** and choose the library.
-2. Choose **Custom collection**, a name and an icon, then **Create**.
-3. On a book's page, press the button with the books on a shelf to add the book. For several, use **Select** in the library.
+2. Choose a name and an icon, then **Create**.
+3. Open the collection and press **Add books**, or press the button with the books on a shelf on a book's page. For several books at once, use **Select** in the library.
 
-**Author collection** and **Series collection** begin with a list of that author's or series' books, where you tick the ones you want.
+> If you cannot edit the library, your collections are only for you, and they hold books that have files. You can make up to 20 in each library, with up to 500 books each. When you add several books at once, those without files are left out and the app says how many.
+
+With editor access to a library you can also share a collection with everybody and make an author or series collection: choose it under **Collection type**. **Author collection** and **Series collection** begin with a list of that author's or series' books, where you tick the ones you want.
 
 An author collection shows each series under its own heading in reading order, with **Standalone books** last. Press the series name to open the series. Choosing another order than **Series** removes the headings, and **Collapse series** shows one card per series.
 

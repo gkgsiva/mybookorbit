@@ -24,6 +24,7 @@ const mockState = vi.hoisted(() => ({
   libraryId: null as { value: number | null } | null,
 }))
 
+vi.mock('@/features/auth/composables/usePermissions', () => ({ usePermissions: () => ({ isSuperuser: { value: true } }) }))
 vi.mock('../../composables/useCollections', () => ({
   useCollections: () => ({ createCollection: mockState.createCollection }),
 }))

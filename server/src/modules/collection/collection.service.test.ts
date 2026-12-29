@@ -2,7 +2,12 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 
 import type { RequestUser } from '../../common/types/request-user';
 import { CollectionService } from './collection.service';
-import { EMPTY_CONTENT_FILTER_RULES } from '@bookorbit/types';
+import {
+  COLLECTION_ERROR_CODES,
+  EMPTY_CONTENT_FILTER_RULES,
+  PERSONAL_COLLECTIONS_PER_LIBRARY,
+  PERSONAL_COLLECTION_MAX_BOOKS,
+} from '@bookorbit/types';
 
 function makeUser(overrides?: Partial<RequestUser>): RequestUser {
   return {
@@ -69,6 +74,9 @@ function makeService() {
     findIncompatibleMembershipBookIds: vi.fn(),
     findMembershipLibraryIds: vi.fn(),
     assignLibrary: vi.fn(),
+    findBooksWithFiles: vi.fn(),
+    countOwnedInLibrary: vi.fn().mockResolvedValue(0),
+    countBooksWith: vi.fn().mockResolvedValue(1),
     findBookLibraryIds: vi.fn().mockImplementation((bookIds: number[]) => Promise.resolve(bookIds.map((id) => ({ id, libraryId: 100 })))),
     findAuthorById: vi.fn(),
     findSeriesById: vi.fn(),
@@ -605,6 +613,101 @@ describe('CollectionService', () => {
       await service.update(10, { isPublic: false }, makeUser());
 
       expect(bookChanges.notify).toHaveBeenCalledExactlyOnceWith({ everyone: true });
+    });
+  });
+
+  describe('personal collections of people who cannot edit the library', () => {
+    const PERSONAL = { name: 'Mine', icon: 'user', libraryId: 100 };
+
+    function makeReaderService(collection = makeCollection()) {
+      const made = makeService();
+      made.libraryService.verifyAccessLevel.mockRejectedValue(new ForbiddenException('Insufficient library access level'));
+      made.collectionRepo.findById.mockResolvedValue([collection]);
+      made.collectionRepo.insertWithHierarchy.mockResolvedValue([collection]);
+      return made;
+    }
+
+    it('creates a private custom collection', async () => {
+      const { service, collectionRepo, libraryService } = makeReaderService();
+
+      await service.create(PERSONAL, makeUser());
+
+      expect(libraryService.verifyAccess).toHaveBeenCalledWith(expect.anything(), 100);
+      expect(collectionRepo.insertWithHierarchy).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 1, isPublic: false }),
+        expect.objectContaining({ libraryId: 100, type: 'custom' }),
+      );
+    });
+
+    it.each([{ isPublic: true }, { type: 'author' as const, sourceName: 'Someone' }, { type: 'series' as const, seriesId: 3 }])(
+      'refuses to create %o',
+      async (extra) => {
+        const { service, collectionRepo } = makeReaderService();
+        await expect(service.create({ ...PERSONAL, ...extra }, makeUser())).rejects.toThrow(ForbiddenException);
+        expect(collectionRepo.insertWithHierarchy).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses a library the person cannot open', async () => {
+      const { service, collectionRepo, libraryService } = makeReaderService();
+      libraryService.verifyAccess.mockRejectedValue(new ForbiddenException('No access to this library'));
+      await expect(service.create(PERSONAL, makeUser())).rejects.toThrow('No access to this library');
+      expect(collectionRepo.insertWithHierarchy).not.toHaveBeenCalled();
+    });
+
+    it('stops at the number of collections', async () => {
+      const { service, collectionRepo } = makeReaderService();
+      collectionRepo.countOwnedInLibrary.mockResolvedValue(PERSONAL_COLLECTIONS_PER_LIBRARY);
+      await expect(service.create(PERSONAL, makeUser())).rejects.toMatchObject({
+        response: { errorCode: COLLECTION_ERROR_CODES.collectionLimit },
+      });
+    });
+
+    it('leaves out books without files and says how many', async () => {
+      const { service, collectionRepo, bookService } = makeReaderService();
+      bookService.resolveSelectionToIds.mockResolvedValue([7, 8, 9]);
+      collectionRepo.findBooksWithFiles.mockResolvedValue([{ id: 9 }, { id: 7 }]);
+
+      const result = await service.addBooks(10, { bookIds: [7, 8, 9] }, makeUser());
+
+      expect(collectionRepo.addBooks).toHaveBeenCalledWith(10, [7, 9]);
+      expect(result.skippedBookCount).toBe(1);
+    });
+
+    it.each([
+      ['no chosen book has files', [], 1, COLLECTION_ERROR_CODES.booksWithoutFiles],
+      ['the collection would grow too big', [{ id: 7 }], PERSONAL_COLLECTION_MAX_BOOKS + 1, COLLECTION_ERROR_CODES.bookLimit],
+    ])('adds nothing when %s', async (_, withFiles, total, errorCode) => {
+      const { service, collectionRepo, bookService } = makeReaderService();
+      bookService.resolveSelectionToIds.mockResolvedValue([7]);
+      collectionRepo.findBooksWithFiles.mockResolvedValue(withFiles);
+      collectionRepo.countBooksWith.mockResolvedValue(total);
+
+      await expect(service.addBooks(10, { bookIds: [7] }, makeUser())).rejects.toMatchObject({ response: { errorCode } });
+      expect(collectionRepo.addBooks).not.toHaveBeenCalled();
+    });
+
+    it('lets the owner rename and delete it, but not share it', async () => {
+      const { service, collectionRepo } = makeReaderService();
+
+      await service.update(10, { name: 'Renamed' }, makeUser());
+      expect(collectionRepo.update).toHaveBeenCalledWith(10, 1, { name: 'Renamed' });
+      await expect(service.update(10, { isPublic: true }, makeUser())).rejects.toThrow(ForbiddenException);
+      await service.remove(10, makeUser());
+      expect(collectionRepo.delete).toHaveBeenCalledWith(10, 1);
+    });
+
+    it.each([{ userId: 2 }, { isPublic: true }, { type: 'author', authorId: 4 }])('does not open up a collection with %o', async (overrides) => {
+      const { service, collectionRepo } = makeReaderService(makeCollection(overrides));
+      await expect(service.addBooks(10, { bookIds: [7] }, makeUser())).rejects.toThrow(ForbiddenException);
+      await expect(service.remove(10, makeUser())).rejects.toThrow(ForbiddenException);
+      expect(collectionRepo.delete).not.toHaveBeenCalled();
+    });
+
+    it('keeps creating book records for editors', async () => {
+      const { service, metadataOnlyBookService } = makeReaderService();
+      await expect(service.addDiscoveredBooks(10, { bookIds: [7] }, makeUser())).rejects.toThrow(ForbiddenException);
+      expect(metadataOnlyBookService.createBatch).not.toHaveBeenCalled();
     });
   });
 

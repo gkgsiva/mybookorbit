@@ -25,6 +25,7 @@ const {
   metadataSearchResults: { value: [] as MetadataCandidate[] },
 }))
 
+vi.mock('@/features/auth/composables/usePermissions', () => ({ usePermissions: () => ({ isSuperuser: { value: true } }) }))
 vi.mock('vue-sonner', () => ({
   toast: {
     success: toastSuccess,

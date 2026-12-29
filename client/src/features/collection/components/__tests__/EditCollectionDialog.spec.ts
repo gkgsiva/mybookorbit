@@ -9,6 +9,7 @@ const mockState = vi.hoisted(() => ({
   getCollectionLibraryAssignment: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 }))
 
+vi.mock('@/features/auth/composables/usePermissions', () => ({ usePermissions: () => ({ isSuperuser: { value: true } }) }))
 vi.mock('../../composables/useCollections', () => ({
   useCollections: () => ({
     updateCollection: mockState.updateCollection,

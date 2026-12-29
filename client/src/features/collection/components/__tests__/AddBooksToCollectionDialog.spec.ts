@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   addBooksToCollection: vi.fn<(collectionId: number, payload: { bookIds: number[] }) => Promise<Collection>>(),
 }))
 
+vi.mock('@/features/auth/composables/usePermissions', () => ({ usePermissions: () => ({ isSuperuser: { value: true } }) }))
 vi.mock('@/lib/api', () => ({ api: mocks.api }))
 vi.mock('@/features/collection/composables/useCollections', () => ({
   useCollections: () => ({ addBooksToCollection: mocks.addBooksToCollection }),

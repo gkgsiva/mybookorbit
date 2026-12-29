@@ -2,6 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { and, type SQL } from 'drizzle-orm';
 
 import {
+  COLLECTION_ERROR_CODES,
+  PERSONAL_COLLECTIONS_PER_LIBRARY,
+  PERSONAL_COLLECTION_MAX_BOOKS,
   isSameName,
   normalizeCoverAspectRatio,
   type BookQuery,
@@ -195,6 +198,66 @@ export class CollectionService {
     return collection;
   }
 
+  private async canEditLibrary(user: RequestUser, libraryId: number): Promise<boolean> {
+    try {
+      await this.libraryService.verifyAccessLevel(user, libraryId, 'editor');
+      return true;
+    } catch (error) {
+      if (error instanceof ForbiddenException) return false;
+      throw error;
+    }
+  }
+
+  /**
+   * For what an owner may do with a personal collection too. Without editor access to its library, the
+   * collection has to be private and hand-picked, so nothing here changes what other people see.
+   */
+  private async getOwnCollectionOrThrow(id: number, user: RequestUser): Promise<{ collection: CollectionWithHierarchy; isPersonal: boolean }> {
+    const collection = await this.getCollectionOrThrow(id);
+    this.assertWriteAccess(collection, user);
+    if (collection.libraryId == null || (await this.canEditLibrary(user, collection.libraryId))) return { collection, isPersonal: false };
+    await this.libraryService.verifyAccess(user, collection.libraryId);
+    if (collection.isPublic || collection.type !== 'custom') throw new ForbiddenException('Insufficient library access level');
+    return { collection, isPersonal: true };
+  }
+
+  private async assertMayCreatePersonal(dto: CreateCollectionDto, libraryId: number, user: RequestUser): Promise<void> {
+    await this.libraryService.verifyAccess(user, libraryId);
+    if ((dto.type ?? 'custom') !== 'custom') throw new ForbiddenException('Author and series collections need editor access to the library');
+    if (dto.isPublic) throw new ForbiddenException('Sharing a collection needs editor access to the library');
+    if ((await this.collectionRepo.countOwnedInLibrary(user.id, libraryId)) >= PERSONAL_COLLECTIONS_PER_LIBRARY) {
+      throw new ForbiddenException({
+        message: `You can have up to ${PERSONAL_COLLECTIONS_PER_LIBRARY} collections in this library`,
+        errorCode: COLLECTION_ERROR_CODES.collectionLimit,
+        errorMeta: { limit: PERSONAL_COLLECTIONS_PER_LIBRARY },
+      });
+    }
+  }
+
+  /** The chosen books a personal collection may hold. Books without files are left out, not refused. */
+  private async selectPersonalBooks(collection: CollectionWithHierarchy, bookIds: number[], user: RequestUser): Promise<number[]> {
+    const rows = await this.collectionRepo.findBooksWithFiles(bookIds, collection.libraryId!, await this.buildViewerBookWhere(user));
+    const withFiles = new Set(rows.map((row) => row.id));
+    const allowed = bookIds.filter((bookId) => withFiles.has(bookId));
+    if (allowed.length === 0) {
+      throw new BadRequestException({
+        message: 'Only books of this library that have files can be added',
+        errorCode: COLLECTION_ERROR_CODES.booksWithoutFiles,
+      });
+    }
+    if (
+      allowed.length > PERSONAL_COLLECTION_MAX_BOOKS ||
+      (await this.collectionRepo.countBooksWith(collection.id, allowed)) > PERSONAL_COLLECTION_MAX_BOOKS
+    ) {
+      throw new ForbiddenException({
+        message: `A collection can have up to ${PERSONAL_COLLECTION_MAX_BOOKS} books`,
+        errorCode: COLLECTION_ERROR_CODES.bookLimit,
+        errorMeta: { limit: PERSONAL_COLLECTION_MAX_BOOKS },
+      });
+    }
+    return allowed;
+  }
+
   private toResponse<T extends CollectionRow & { bookCount: number }>(collection: T, user: RequestUser) {
     return { ...collection, coverAspectRatio: normalizeCoverAspectRatio(collection.coverAspectRatio), isOwner: collection.userId === user.id };
   }
@@ -279,7 +342,7 @@ export class CollectionService {
     if (dto.libraryId == null) {
       throw new BadRequestException('libraryId is required');
     }
-    await this.libraryService.verifyAccessLevel(user, dto.libraryId, 'editor');
+    if (!(await this.canEditLibrary(user, dto.libraryId))) await this.assertMayCreatePersonal(dto, dto.libraryId, user);
     const type = dto.type ?? 'custom';
     const newSourceName = type !== 'custom' && dto.authorId == null && dto.seriesId == null ? dto.sourceName : undefined;
     if (type === 'author' && dto.authorId == null && !newSourceName) {
@@ -332,7 +395,8 @@ export class CollectionService {
   }
 
   async update(id: number, dto: UpdateCollectionDto, user: RequestUser) {
-    const existing = await this.getWritableCollectionOrThrow(id, user);
+    const { collection: existing, isPersonal } = await this.getOwnCollectionOrThrow(id, user);
+    if (isPersonal && dto.isPublic) throw new ForbiddenException('Sharing a collection needs editor access to the library');
     const icon = dto.icon !== undefined ? normalizeIconValue(dto.icon) : normalizeIconValue(existing.icon);
     if (!icon) {
       throw new BadRequestException('Icon is required');
@@ -361,7 +425,7 @@ export class CollectionService {
   }
 
   async remove(id: number, user: RequestUser) {
-    const existing = await this.getWritableCollectionOrThrow(id, user);
+    const { collection: existing } = await this.getOwnCollectionOrThrow(id, user);
     await this.collectionRepo.delete(id, existing.userId);
     this.announceChange(existing);
   }
@@ -392,7 +456,7 @@ export class CollectionService {
   }
 
   async getLibraryAssignment(id: number, user: RequestUser, libraryId?: number) {
-    const collection = await this.getWritableCollectionOrThrow(id, user);
+    const { collection } = await this.getOwnCollectionOrThrow(id, user);
     if (!collection.legacyAssignmentRequired) {
       return {
         legacyAssignmentRequired: false,
@@ -442,12 +506,14 @@ export class CollectionService {
       `[${event}] [start] collectionId=${id} userId=${user.id} selectionMode=${this.getSelectionMode(dto)} requestedCount=${this.getRequestedCount(dto)} - add books started`,
     );
     try {
-      const collection = await this.getWritableCollectionOrThrow(id, user);
+      const { collection, isPersonal } = await this.getOwnCollectionOrThrow(id, user);
       if (collection.libraryId == null) {
         throw new BadRequestException('Assign a library to this collection before adding books');
       }
-      const bookIds = await this.resolveSelectionBookIds(dto, user);
-      if (bookIds.length > 0) {
+      const selectedIds = await this.resolveSelectionBookIds(dto, user);
+      const bookIds = isPersonal && selectedIds.length > 0 ? await this.selectPersonalBooks(collection, selectedIds, user) : selectedIds;
+      const skippedBookCount = selectedIds.length - bookIds.length;
+      if (!isPersonal && bookIds.length > 0) {
         const bookLibraryIds = await this.collectionRepo.findBookLibraryIds(bookIds);
         const foundIds = new Set(bookLibraryIds.map((row) => row.id));
         if (foundIds.size !== bookIds.length) {
@@ -461,8 +527,10 @@ export class CollectionService {
         await this.collectionRepo.addBooks(id, bookIds);
         this.announceChange(collection);
       }
-      this.logger.log(`[${event}] [end] collectionId=${id} durationMs=${Date.now() - startedAt} bookCount=${bookIds.length} - add books completed`);
-      return this.hydrateForViewer(collection, user);
+      this.logger.log(
+        `[${event}] [end] collectionId=${id} durationMs=${Date.now() - startedAt} bookCount=${bookIds.length} skippedCount=${skippedBookCount} - add books completed`,
+      );
+      return { ...(await this.hydrateForViewer(collection, user)), skippedBookCount };
     } catch (error) {
       const { errorClass, errorMessage } = this.buildErrorLogFields(error);
       this.logger.warn(
@@ -632,7 +700,7 @@ export class CollectionService {
       `[${event}] [start] collectionId=${id} userId=${user.id} selectionMode=${this.getSelectionMode(dto)} requestedCount=${this.getRequestedCount(dto)} - remove books started`,
     );
     try {
-      const collection = await this.getWritableCollectionOrThrow(id, user);
+      const { collection } = await this.getOwnCollectionOrThrow(id, user);
       const bookIds = await this.resolveSelectionBookIds(dto, user);
       if (bookIds.length > 0) {
         await this.collectionRepo.removeBooks(id, bookIds);
