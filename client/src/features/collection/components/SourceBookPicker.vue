@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import SourceBookRow from './SourceBookRow.vue'
 import type { ChosenBook } from '../composables/useAddSourceBooks'
 import { useSourceBooks } from '../composables/useSourceBooks'
-import { suggestedMatch, type BookSource, type SourceBook } from '../lib/source-books'
+import { groupSourceBooks, suggestedMatch, type BookSource, type SourceBook, type SourceBookGroup } from '../lib/source-books'
 
 const props = defineProps<{ source: BookSource; libraryId: number }>()
 const emit = defineEmits<{
@@ -47,14 +47,23 @@ const titleQuery = ref('')
 const selectedKeys = reactive(new Set<string>())
 const matchChoices = reactive(new Map<string, number | null>())
 
-const listedBooks = computed(() => (showUnnamed.value ? [...books.value, ...unnamedBooks.value] : books.value))
+const allBooks = computed(() => {
+  const all = [...books.value, ...unnamedBooks.value]
+  return props.source.type === 'author' ? groupSourceBooks(all).flatMap((group) => group.books) : all
+})
+const listedBooks = computed(() => (showUnnamed.value || props.source.type === 'author' ? allBooks.value : books.value))
 const shownBooks = computed(() =>
   listedBooks.value.filter((book) => filter.value === 'all' || (filter.value === 'inLibrary') === (book.bookId !== null)),
 )
+const groups = computed<SourceBookGroup[]>(() => {
+  const all = { key: 'all', name: null, books: shownBooks.value }
+  if (props.source.type === 'series') return [all]
+  const grouped = groupSourceBooks(shownBooks.value)
+  return grouped.some((group) => group.name !== null) ? grouped : [all]
+})
+const hasHeadings = computed(() => groups.value.some((group) => group.name !== null))
 const chosenBooks = computed<ChosenBook[]>(() =>
-  [...books.value, ...unnamedBooks.value]
-    .filter((book) => selectedKeys.has(book.key))
-    .map((book) => ({ book, bookId: book.bookId ?? matchIdOf(book) })),
+  allBooks.value.filter((book) => selectedKeys.has(book.key)).map((book) => ({ book, bookId: book.bookId ?? matchIdOf(book) })),
 )
 const libraryCount = computed(() => chosenBooks.value.filter(({ bookId }) => bookId !== null).length)
 const newCount = computed(() => chosenBooks.value.length - libraryCount.value)
@@ -83,6 +92,19 @@ function setMatchId(book: SourceBook, bookId: number | null) {
 function toggleAllShown() {
   const value = !allShownSelected.value
   for (const book of shownBooks.value) setSelected(book, value)
+}
+
+function groupTitle(group: SourceBookGroup): string {
+  return group.name ?? t('collection.preview.standaloneBooks')
+}
+
+function selectedInGroup(group: SourceBookGroup): number {
+  return group.books.filter((book) => selectedKeys.has(book.key)).length
+}
+
+function toggleGroup(group: SourceBookGroup) {
+  const value = selectedInGroup(group) < group.books.length
+  for (const book of group.books) setSelected(book, value)
 }
 
 function setFilter(value: Filter) {
@@ -166,17 +188,38 @@ void open(props.source, props.libraryId)
 
     <div class="min-h-40 flex-1 overflow-y-auto">
       <p v-if="isEmpty" class="py-6 text-center text-sm text-muted-foreground" role="status">{{ t('collection.sourceBooks.empty') }}</p>
-      <ul v-if="shownBooks.length > 0" class="space-y-2" :aria-label="source.name">
-        <SourceBookRow
-          v-for="book in shownBooks"
-          :key="book.key"
-          :book="book"
-          :selected="selectedKeys.has(book.key)"
-          :match-id="matchIdOf(book)"
-          @update:selected="(value: boolean) => setSelected(book, value)"
-          @update:match-id="(value: number | null) => setMatchId(book, value)"
-        />
-      </ul>
+      <div v-if="shownBooks.length > 0" class="space-y-5">
+        <section v-for="group in groups" :key="group.key">
+          <label
+            v-if="hasHeadings"
+            class="sticky top-0 z-10 mb-2 flex cursor-pointer items-center gap-3 border-b border-border bg-background px-3 py-2 text-sm font-semibold text-foreground"
+          >
+            <input
+              type="checkbox"
+              class="size-4 shrink-0 accent-primary"
+              :checked="selectedInGroup(group) === group.books.length"
+              :indeterminate="selectedInGroup(group) > 0 && selectedInGroup(group) < group.books.length"
+              :aria-label="t('collection.sourceBooks.selectGroup', { name: groupTitle(group) })"
+              @change="toggleGroup(group)"
+            />
+            <span class="min-w-0 flex-1 break-words">{{ groupTitle(group) }}</span>
+            <span class="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
+              {{ t('collection.preview.bookCount', { count: group.books.length }) }}
+            </span>
+          </label>
+          <ul class="space-y-2" :aria-label="hasHeadings ? groupTitle(group) : source.name">
+            <SourceBookRow
+              v-for="book in group.books"
+              :key="book.key"
+              :book="book"
+              :selected="selectedKeys.has(book.key)"
+              :match-id="matchIdOf(book)"
+              @update:selected="(value: boolean) => setSelected(book, value)"
+              @update:match-id="(value: number | null) => setMatchId(book, value)"
+            />
+          </ul>
+        </section>
+      </div>
       <div class="mt-3 flex flex-wrap gap-2">
         <Button v-if="hasMoreLibraryBooks" type="button" size="sm" variant="outline" :disabled="libraryLoading" @click="handleLoadMore">
           {{ t('collection.sourceBooks.loadMore') }}

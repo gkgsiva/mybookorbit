@@ -118,6 +118,8 @@ export function groupItem(group: CandidateGroup, source: BookSource, libraryId: 
   for (const candidate of [lead!, ...others]) {
     if (candidate.providerId) providerIdentifiers[candidate.provider] ??= candidate.providerId
   }
+  const namesSeries = source.type === 'author' && !item.series ? others.find((candidate) => candidate.seriesName) : undefined
+  if (namesSeries) item.series = providerBookItem(namesSeries, libraryId).series
   const series =
     source.type === 'series' ? { ...(item.series && candidateNamesSource(lead!, source) ? item.series : {}), name: source.name } : item.series
   return { ...item, title: withoutSeriesNote(item.title, series?.name), series, providerIdentifiers, separateBook: true }
@@ -206,6 +208,39 @@ export function sortSourceBooks(books: SourceBook[], type: BookSource['type']): 
     const right = order(b)
     return left === right ? a.title.localeCompare(b.title, undefined, { numeric: true }) : left - right
   })
+}
+
+export type SourceBookGroup = { key: string; name: string | null; books: SourceBook[] }
+
+/** Providers write one series as "Expanse", "The Expanse" or "The Expanse Series". */
+function seriesKey(name: string | null): string {
+  const key = words(name ?? '')
+  return key.replace(/^the (?=.)/, '').replace(/(?<=.) series$/, '')
+}
+
+/** A new book takes the group's spelling, or it would start a second series next to the one it was shown in. */
+function withSeriesName(book: SourceBook, name: string): SourceBook {
+  if (!book.item?.series) return book
+  return { ...book, seriesName: name, item: { ...book.item, series: { ...book.item.series, name } } }
+}
+
+/** An author's books as the collection page shows them: each series in reading order, then the standalone books. */
+export function groupSourceBooks(books: SourceBook[]): SourceBookGroup[] {
+  const groups = new Map<string, SourceBookGroup>()
+  for (const book of books) {
+    const key = seriesKey(book.seriesName)
+    const group = groups.get(key)
+    if (group) group.books.push(book)
+    else groups.set(key, { key, name: key ? book.seriesName : null, books: [book] })
+  }
+  const standalone = groups.get('')
+  groups.delete('')
+  const series = [...groups.values()].map((group) => {
+    const name = group.books.find((book) => book.bookId !== null)?.seriesName ?? group.name!
+    return { ...group, name, books: sortSourceBooks(group.books, 'series').map((book) => withSeriesName(book, name)) }
+  })
+  series.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }))
+  return standalone ? [...series, standalone] : series
 }
 
 /** The way most results spell the name, so a new author or series is not stored as it was typed. */

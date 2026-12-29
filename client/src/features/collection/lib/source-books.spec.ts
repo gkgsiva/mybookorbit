@@ -4,6 +4,7 @@ import {
   commonSpelling,
   groupCandidates,
   groupItem,
+  groupSourceBooks,
   onlineBook,
   otherSourceNames,
   sortSourceBooks,
@@ -116,6 +117,40 @@ describe('source books', () => {
     expect(other.status).toBe('similar')
     expect(suggestedMatch(other)).toBeNull()
     expect(suggestedMatch(onlineBook(group, item, { matches: [match({ reasons: ['similar-title', 'author'] })] }))).toBe(7)
+  })
+
+  it("takes an author's series from whichever result names it", () => {
+    const group = only(
+      [candidate({ title: 'Elantris', isbn13: '9780765311788' }), candidate({ title: 'Elantris', seriesName: 'Elantris Saga', seriesIndex: '1' })],
+      sanderson,
+    )
+    expect(groupItem(group, sanderson, 3)).toMatchObject({ isbns: ['9780765311788'], series: { name: 'Elantris Saga', position: '1' } })
+  })
+
+  it("groups an author's books by series in reading order, with standalone books last", () => {
+    const books = [
+      { title: 'Warbreaker', seriesName: null, seriesIndex: null, bookId: null },
+      { title: 'Caliban', seriesName: 'Expanse', seriesIndex: '2', bookId: null },
+      { title: 'Skyward', seriesName: 'Skyward', seriesIndex: '1', bookId: null },
+      { title: 'Leviathan', seriesName: 'The Expanse Series', seriesIndex: '1', bookId: 4 },
+      { title: 'Late', seriesName: 'the expanse', seriesIndex: '10', bookId: null },
+    ].map((book) => book as Parameters<typeof groupSourceBooks>[0][number])
+    expect(groupSourceBooks(books).map(({ name, books: listed }) => [name, listed.map(({ title }) => title)])).toEqual([
+      ['The Expanse Series', ['Leviathan', 'Caliban', 'Late']],
+      ['Skyward', ['Skyward']],
+      [null, ['Warbreaker']],
+    ])
+  })
+
+  it("creates a new book under the library's spelling of its series", () => {
+    const group = only([candidate({ title: 'Wind and Truth', seriesName: 'Stormlight Archive', seriesIndex: '5' })], sanderson)
+    const added = onlineBook(group, groupItem(group, sanderson, 3), { matches: [] })
+    const owned = { ...added, key: 'library:1', bookId: 1, item: null, seriesName: 'The Stormlight Archive', seriesIndex: '1' }
+    const [series] = groupSourceBooks([added, owned])
+    expect(series!.books.map(({ bookId, item }) => [bookId, item?.series])).toEqual([
+      [1, undefined],
+      [null, { name: 'The Stormlight Archive', position: '5' }],
+    ])
   })
 
   it('sorts a series by number and an author by year', () => {
