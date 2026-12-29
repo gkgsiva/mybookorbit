@@ -15,6 +15,7 @@ import { requestNotificationCopy } from '@/features/book-requests/requestNotific
 import { readAloudNotificationCopy } from '@/features/read-aloud/lib/read-aloud'
 import { storyGuideNotificationCopy } from '@/features/story-guide/lib/story-guide-notification-copy'
 import { NOTIFICATION_CATEGORY_ICONS } from '../lib/notification-category-groups'
+import { newBookNotificationCopy } from '../lib/new-book-notification-copy'
 import { systemNotificationCopy } from '../lib/system-notification-copy'
 import { useNotifications } from './useNotifications'
 
@@ -57,6 +58,10 @@ const ACTION_LABELS: Partial<Record<NotificationType, string>> = {
   read_aloud_failed: 'openBook',
   story_guide_failed: 'openBook',
   story_guides_imported_needs_review: 'review',
+  followed_books_found: 'viewBooks',
+  book_download_ready: 'openBook',
+  book_download_needs_choice: 'chooseFile',
+  book_download_failed: 'openBook',
 }
 
 /** For types the server sends without a link but that have an obvious place to go. */
@@ -75,6 +80,7 @@ export function notificationCopy(
     bulkRunNotificationCopy(item, t, te) ??
     storyGuideNotificationCopy(item, t) ??
     dockDigestNotificationCopy(item, t) ??
+    newBookNotificationCopy(item, t) ??
     requestNotificationCopy(item, t, te) ??
     systemNotificationCopy(item, t, te) ?? { title: item.title, message: item.message }
   )

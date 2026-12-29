@@ -8,6 +8,7 @@ import { CloudStorageModule } from '../cloud-storage/cloud-storage.module';
 import { ircDownloadConfig } from '../irc-download/irc-download.config';
 import { IrcDownloadModule } from '../irc-download/irc-download.module';
 import { LibraryModule } from '../library/library.module';
+import { NotificationModule } from '../notification/notification.module';
 import { BookIrcService } from './book-irc.service';
 import { BookSourcesAccess } from './book-sources-access.service';
 import { BookSourcesController } from './book-sources.controller';
@@ -21,6 +22,7 @@ import { BucketCopyQueue } from './bucket-copy-queue.service';
 import { BucketMatchService } from './bucket-match.service';
 import { BucketScanService } from './bucket-scan.service';
 import { MamController } from './mam.controller';
+import { MamDownloadNotifier } from './mam-download-notifier.service';
 import { MamDownloadsRepository } from './mam-downloads.repository';
 import { MamDownloadsService } from './mam-downloads.service';
 import { MamSearchService } from './mam-search.service';
@@ -39,6 +41,7 @@ import { scurryConfig } from './scurry.config';
     LibraryModule,
     CloudStorageModule,
     IrcDownloadModule,
+    NotificationModule,
   ],
   controllers: [BookSourcesController, BucketBooksController, MamController, MamSettingsController],
   providers: [
@@ -52,6 +55,7 @@ import { scurryConfig } from './scurry.config';
     BucketBookMatcher,
     BucketBookCreator,
     BucketBooksService,
+    MamDownloadNotifier,
     MamDownloadsRepository,
     MamDownloadsService,
     MamSearchService,

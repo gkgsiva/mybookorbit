@@ -29,6 +29,13 @@
       "when": 1798394651544,
       "tag": "0003_mam_downloads",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798552590960,
+      "tag": "0004_push_subscriptions",
+      "breakpoints": true
     }
   ]
 }

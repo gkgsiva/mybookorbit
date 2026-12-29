@@ -231,6 +231,7 @@ export const WIPED_TABLES = [
  * Tables outside the main schema: the cloud_* ones exist where cloud storage migrations have run, the
  * hcl_* ones only where `main` has. They may be absent. The cloud_* rows must go in the same
  * transaction as the books: main's clean-up deletes the S3 object of any row whose book is gone.
+ * cloud_push_subscriptions is left out on purpose: devices keep their notifications, like sign-ins.
  */
 export const WIPED_TABLES_FROM_MAIN = [
   'cloud_book_file_objects',

@@ -19,7 +19,7 @@ import { text } from 'stream/consumers';
 import { eq } from 'drizzle-orm';
 import { vi } from 'vitest';
 
-import { Permission, type BookSources, type MamDownloadStatus, type MamSearch, type MamSwitchState } from '@bookorbit/types';
+import { Permission, type BookSources, type MamDownloadStatus, type MamSearch, type MamSwitchState, type NotificationPage } from '@bookorbit/types';
 import { readConfig } from '../../workers/mam-helper/src/config';
 import { Helper } from '../../workers/mam-helper/src/helper';
 import { Mam } from '../../workers/mam-helper/src/mam';
@@ -231,6 +231,18 @@ describe('MyAnonamouse downloads (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () =>
     expect((await status(bookId))!.error).toMatch(/no ebook/);
     await call('DELETE', `/book-sources/books/${bookId}/mam/download`, undefined, 204);
     expect(await status(bookId)).toBeNull();
+  });
+
+  it('has told the user about each of them once', async () => {
+    const { items } = await call<NotificationPage>('GET', '/notifications?limit=100');
+    const told = items.filter((item) => item.type.startsWith('book_download_')).map((item) => item.title);
+    expect(told.sort()).toEqual([
+      'Choose a file: Heretics',
+      'Download failed: Audio',
+      'Ready to read: Children of Dune',
+      'Ready to read: Dune',
+      'Ready to read: Heretics',
+    ]);
   });
 
   it('can be turned off again', async () => {
