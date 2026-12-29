@@ -14,7 +14,7 @@ import type {
   BucketFile,
   BucketFileSuggestion,
   BucketFolderPage,
-  BucketMatchStatus,
+  BucketMatchRun,
   IrcJobView,
   MamDownloadStatus,
   MamSearch,
@@ -84,13 +84,13 @@ export function fetchBooksWithoutFile(libraryId: number, page: number, size: num
   return request<BooksWithoutFilePage>(`/libraries/${libraryId}/books?${params}`)
 }
 
-export const matchLibrary = (libraryId: number) => request<{ queued: number }>(`/libraries/${libraryId}/match`, {})
+export const matchLibrary = (libraryId: number) => request<BucketMatchRun>(`/libraries/${libraryId}/match`, {})
 
 export const fetchAutoMatch = (libraryId: number) => request<AutoMatchState>(`/libraries/${libraryId}/auto-match`)
 
 export const setAutoMatch = (libraryId: number, enabled: boolean) => request<AutoMatchState>(`/libraries/${libraryId}/auto-match`, { enabled }, 'PUT')
 
-export const fetchMatchStatus = (libraryId: number) => request<BucketMatchStatus>(`/libraries/${libraryId}/match`)
+export const fetchMatchStatus = (libraryId: number) => request<BucketMatchRun>(`/libraries/${libraryId}/match`)
 
 export function fetchBucketBooks(libraryId: number, { page, size, q, show }: { page: number; size: number; q: string; show: BucketBookFilter }) {
   const params = new URLSearchParams({ page: String(page), size: String(size), show })

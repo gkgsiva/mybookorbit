@@ -5,25 +5,22 @@ import { Permission, type AutoMatchState } from '@bookorbit/types';
 
 import { PermissionService } from '../../common/services/permission.service';
 import type { RequestUser } from '../../common/types/request-user';
-import { mapWithConcurrency } from '../../common/utils/batch.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { SYSTEM_TIME_ZONE } from '../../common/utils/timezone.utils';
 import type { BucketAutoMatchLibrary } from '../../db/cloud-schema';
 import { BucketFilesService } from '../cloud-storage/bucket-files.service';
 import { UserService } from '../user/user.service';
-import { isSurely, nightOf } from './auto-match-check';
+import { nightOf } from './auto-match-check';
 import { AutoMatchRepository, pairOf } from './auto-match.repository';
 import { BookSourcesAccess } from './book-sources-access.service';
 import { BookSourcesRepository } from './book-sources.repository';
 import { BucketCopyQueue, type CopyTask } from './bucket-copy-queue.service';
-import { BucketReadError, hasReadableDetails, readFileDetails } from './bucket-file-details';
-import { BucketMatchService, describeBucketFile, soleClaims, type ClearClaim } from './bucket-match.service';
+import { BucketMatchService, describeBucketFile, type ClearClaim } from './bucket-match.service';
 import { EBOOK_FORMATS, formatOf } from './bucket-scan.service';
 
 /** Leaves a server that was woken by a visit time to answer it first. */
 const FIRST_LOOK_MS = 2 * 60_000;
 const LOOK_MS = 10 * 60_000;
-const READ_CONCURRENCY = 4;
 const MAX_ATTEMPTS = 3;
 const RECENT = 20;
 
@@ -103,8 +100,7 @@ export class AutoMatchService implements OnApplicationBootstrap, OnModuleDestroy
     try {
       const user = await this.actingUser(userId);
       const claims = await this.openClaims(libraryId, user);
-      const sure = await mapWithConcurrency(claims, READ_CONCURRENCY, (claim) => this.isSure(claim));
-      const { sole, contestedCount } = soleClaims(claims.filter((_, i) => sure[i]));
+      const { sole, contestedCount } = await this.matches.sureClaims(claims);
       const queued = this.queue.add(
         libraryId,
         sole.map((claim) => this.task(libraryId, claim)),
@@ -143,21 +139,6 @@ export class AutoMatchService implements OnApplicationBootstrap, OnModuleDestroy
     return claims.filter(
       ({ book, file }) => EBOOK_FORMATS.has(formatOf(file.key)) && !unavailable.has(file.key) && !givenUp.has(pairOf(file.key, book.bookId)),
     );
-  }
-
-  /** A file the store would not give is left for the next night. */
-  private async isSure({ book, file: { key, size } }: ClearClaim): Promise<boolean> {
-    const format = formatOf(key);
-    if (!hasReadableDetails(format)) return isSurely(book, key, null);
-    try {
-      return isSurely(book, key, await readFileDetails(format, size, (start, end) => this.bucket.readRange(key, start, end)));
-    } catch (err) {
-      if (!(err instanceof BucketReadError)) throw err;
-      this.logger.warn(
-        `[book_sources.read_file] [fail] key="${sanitizeLogValue(key)}" errorClass=${err.name} error="${sanitizeLogValue(err.message)}" - bucket file not read`,
-      );
-      return false;
-    }
   }
 
   private task(libraryId: number, { book: { bookId }, file: { key } }: ClearClaim): CopyTask {

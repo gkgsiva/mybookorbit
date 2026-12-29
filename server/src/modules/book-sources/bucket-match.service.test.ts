@@ -23,10 +23,12 @@ describe('BucketMatchService', () => {
   const files: BucketObject[] = ['in/Frank Herbert - Dune.epub', 'in/Jane Austen - Emma.epub', 'Notes.pdf'].map((key) => ({ key, size: 5 }));
 
   const repo = { page: vi.fn(), after: vi.fn() };
-  const bucket = { all: vi.fn(), browse: vi.fn(), enabled: vi.fn(), isForeignBook: vi.fn() };
+  const bucket = { all: vi.fn(), browse: vi.fn(), enabled: vi.fn(), isForeignBook: vi.fn(), readRange: vi.fn() };
   const queue = { add: vi.fn(), bookStatus: vi.fn(), libraryStatus: vi.fn() };
   const access = { book: vi.fn(), assertMayAddFiles: vi.fn() };
   const libraries = { verifyAccess: vi.fn() };
+  const IDLE = { running: false, total: 0, processed: 0, failed: 0 };
+  const COPYING = { running: true, total: 2, processed: 1, failed: 0 };
   let service: BucketMatchService;
 
   beforeEach(() => {
@@ -35,6 +37,7 @@ describe('BucketMatchService', () => {
     bucket.enabled.mockReturnValue(true);
     bucket.isForeignBook.mockReturnValue(true);
     access.book.mockResolvedValue(dune);
+    queue.libraryStatus.mockReturnValue(IDLE);
     queue.add.mockImplementation((_libraryId: number, tasks: unknown[]) => tasks.length);
     service = new BucketMatchService(
       repo as unknown as BookSourcesRepository,
@@ -93,22 +96,57 @@ describe('BucketMatchService', () => {
 
   it('tells how copying goes only to people who may see the book or library', async () => {
     queue.bookStatus.mockReturnValue('book status');
-    queue.libraryStatus.mockReturnValue('library status');
+    queue.libraryStatus.mockReturnValue(COPYING);
     expect(await service.copyStatus(1, user)).toBe('book status');
-    expect(await service.matchStatus(1, user)).toBe('library status');
+    expect(await service.matchStatus(1, user)).toEqual({ ...COPYING, checking: false, error: null });
     access.book.mockRejectedValue(new ForbiddenException());
     libraries.verifyAccess.mockRejectedValue(new ForbiddenException());
     await expect(service.copyStatus(1, user)).rejects.toThrow(ForbiddenException);
     await expect(service.matchStatus(1, user)).rejects.toThrow(ForbiddenException);
   });
 
-  it('queues clear matches in batches and gives no file to two books', async () => {
-    const twin = { ...dune, bookId: 3 };
-    repo.after.mockImplementation((_scope: unknown, after: number) =>
-      Promise.resolve([dune, emma, twin].filter((row) => row.bookId > after).slice(0, 2)),
-    );
-    expect(await service.matchLibrary(1, user)).toEqual({ queued: 1 });
-    expect(queue.add).toHaveBeenCalledWith(1, [{ bookId: 2, key: files[1].key }], user);
-    expect(bucket.all).toHaveBeenCalledWith({ fresh: true });
+  describe('matching a library', () => {
+    const pdfs = ['Frank Herbert - Dune', 'Frank Herbert - Messiah', 'Jane Austen - Emma'].map((name) => ({ key: `in/${name}.pdf`, size: 5 }));
+    const library = (...books: WantedBook[]) =>
+      repo.after.mockImplementation((_scope: unknown, after: number) => Promise.resolve(books.filter((row) => row.bookId > after).slice(0, 2)));
+    const finished = () => vi.waitFor(async () => expect((await service.matchStatus(1, user)).running).toBe(false));
+
+    it('queues sure matches in batches and gives no file to two books', async () => {
+      bucket.all.mockResolvedValue(pdfs);
+      library(dune, emma, { ...dune, bookId: 3 });
+      expect(await service.matchLibrary(1, user)).toMatchObject({ running: true, checking: true });
+      await finished();
+      expect(queue.add).toHaveBeenCalledWith(1, [{ bookId: 2, key: pdfs[2].key }], user);
+      expect(bucket.all).toHaveBeenCalledWith({ fresh: true });
+    });
+
+    it('does not take a neighbour, and says when nothing was found', async () => {
+      bucket.all.mockResolvedValue([{ key: 'in/Frank Herbert - Dune Messiah.pdf', size: 5 }]);
+      library(dune);
+      await service.matchLibrary(1, user);
+      await finished();
+      expect(queue.add).toHaveBeenCalledWith(1, [], user);
+      expect(await service.matchStatus(1, user)).toEqual({ ...IDLE, checking: false, error: null });
+    });
+
+    it('runs one check at a time, and leaves files it cannot read', async () => {
+      library(dune);
+      let fail!: (error: Error) => void;
+      bucket.readRange.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      await service.matchLibrary(1, user);
+      await vi.waitFor(async () => expect(await service.matchStatus(1, user)).toMatchObject({ checking: true, total: 1, processed: 0 }));
+      await service.matchLibrary(1, user);
+      expect(bucket.all).toHaveBeenCalledOnce();
+      fail(new Error('timeout'));
+      await finished();
+      expect(queue.add).toHaveBeenCalledWith(1, [], user);
+    });
+
+    it('says why a check failed', async () => {
+      bucket.all.mockRejectedValue(new Error('The bucket could not be listed'));
+      await service.matchLibrary(1, user);
+      await finished();
+      expect(await service.matchStatus(1, user)).toEqual({ ...IDLE, checking: false, error: 'The bucket could not be listed' });
+    });
   });
 });

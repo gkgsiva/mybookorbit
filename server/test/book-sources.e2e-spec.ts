@@ -33,7 +33,7 @@ import {
   type BucketFile,
   type BucketFileSuggestion,
   type BucketFolderPage,
-  type BucketMatchStatus,
+  type BucketMatchRun,
   type CloudBookFolder,
   type IrcJobView,
 } from '@bookorbit/types';
@@ -173,21 +173,23 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     const clear = await addBook(library, 'Piranesi', 'Susanna Clarke');
     const doubtful = await addBook(library, 'Annihilation', 'Jeff VanderMeer');
     const none = await addBook(library, 'Not In The Bucket', 'Nobody Atall');
-    await putInBucket(`${old}match/Susanna Clarke - Piranesi.epub`);
+    const neighbour = await addBook(library, 'Kindred', 'Octavia Butler');
+    await putInBucket(`${old}match/Susanna Clarke - Piranesi.epub`, undefined, 'Piranesi');
+    await putInBucket(`${old}match/Octavia Butler - Kindred Spirits.epub`, undefined, 'Kindred Spirits');
     await putInBucket(`${old}match/Jeff VanderMeer - Annihilation.epub`);
     await putInBucket(`${old}elsewhere/Annihilation - Jeff VanderMeer.epub`, 'another edition');
 
-    expect(await call('POST', `/book-sources/libraries/${library}/match`, undefined, 202)).toEqual({ queued: 1 });
+    expect(await call('POST', `/book-sources/libraries/${library}/match`, undefined, 202)).toMatchObject({ running: true, checking: true });
     await vi.waitFor(async () => {
-      const status = await call<BucketMatchStatus>('GET', `/book-sources/libraries/${library}/match`);
-      expect(status).toEqual({ running: false, total: 1, processed: 1, failed: 0 });
+      const status = await call<BucketMatchRun>('GET', `/book-sources/libraries/${library}/match`);
+      expect(status).toEqual({ running: false, checking: false, total: 1, processed: 1, failed: 0, error: null });
     }, WAIT);
     expect(await files(clear)).toHaveLength(1);
 
     const page = await call<BooksWithoutFilePage>('GET', `/book-sources/libraries/${library}/books`);
-    expect(page.items.map((book) => book.bookId)).toEqual([doubtful, none]);
+    expect(page.items.map((book) => book.bookId)).toEqual([doubtful, neighbour, none]);
     expect(page.items[0].suggestions).toHaveLength(2);
-    expect(page.items[1].suggestions).toEqual([]);
+    expect(page.items[2].suggestions).toEqual([]);
     const found = await call<BooksWithoutFilePage>('GET', `/book-sources/libraries/${library}/books?q=vander&size=1`);
     expect(found).toMatchObject({ total: 1, size: 1, items: [{ title: 'Annihilation', authors: ['Jeff VanderMeer'] }] });
   });

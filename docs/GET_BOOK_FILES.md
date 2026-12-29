@@ -25,7 +25,7 @@ Audiobooks are not suggested, because one book is often a folder of tracks. The 
 Needs `STORAGE_DRIVER=s3`.
 
 - **One book:** open the book, then **Files**, then **Choose from bucket**. It suggests the files whose names fit the title and author. You can also search the bucket or browse its folders.
-- **A whole library:** open the library, then **Match files from the bucket**. The page lists the books without a file. **Match all clear matches** takes a file only when its name scores 90 or more and no other file comes within 5 points. The same file in another format or in a second folder does not count as another file; EPUB is preferred. A file is never given to two books.
+- **A whole library:** open the library, then **Match files from the bucket**. The page lists the books without a file. **Match all clear matches** takes a file only when its name scores 90 or more, no other file comes within 5 points, and the title and author inside the file agree with the book. Files that say nothing about themselves, such as PDFs, go by their whole name. So "Frank Herbert - Dune Messiah" is not added to "Dune". Books without an author are left for you. The same file in another format or in a second folder does not count as another file; EPUB is preferred. A file is never given to two books.
 
 The file is copied into the book's own folder under `S3_BASE_FOLDER`. The original is only read: it is never changed, moved or deleted. BookOrbit's own folder is left out of the lists.
 
@@ -35,10 +35,9 @@ The list of files is kept for 10 minutes and holds up to 50,000 book files. **Ma
 
 ### Every night
 
-Turn on **Match new files every night** on the same page, for each library that should have it. It is off until then. It does what **Match all clear matches** does, with stricter rules because nobody is watching:
+Turn on **Match new files every night** on the same page, for each library that should have it. It is off until then. It does what **Match all clear matches** does, with a few more rules because nobody is watching:
 
-- The title and author inside the file must agree with the book. Files that say nothing about themselves, such as PDFs, go by their whole name. So "Frank Herbert - Dune Messiah" is not added to "Dune", which the button would do when nothing better is in the bucket.
-- Only ebooks, and only books with an author.
+- Only ebooks.
 - A file that a book in the library already got is left alone. So a wrong file that you remove from a book does not come back the next night. Files you hid from the new-book suggestions are left alone too.
 - A file that cannot be added is tried at most three times. After that, add it by hand.
 

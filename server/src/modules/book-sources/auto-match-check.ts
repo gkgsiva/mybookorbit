@@ -24,7 +24,7 @@ function sameAuthor(book: WantedBook, authors: string[]): boolean {
 const numbersIn = (title: string) => (normalizeWords(title).match(/\d+/g) ?? []).sort().join(' ');
 
 /**
- * Whether a file whose name fits a book is surely that book, for adding it with nobody watching. A name
+ * Whether a file whose name fits a book is surely that book, for adding it without a person looking. A name
  * alone also fits a neighbour: "Frank Herbert - Dune Messiah" scores well for "Dune". So the title has to
  * agree as a whole, going by what is inside the file or, when that says nothing, by the name.
  */

@@ -79,6 +79,14 @@ export interface BucketMatchStatus {
   failed: number;
 }
 
+/** Matching a whole library: first the files are checked, then the right ones are copied. */
+export interface BucketMatchRun extends BucketMatchStatus {
+  /** The numbers count files being checked, not copies. */
+  checking: boolean;
+  /** Why the check failed. */
+  error: string | null;
+}
+
 export interface BucketCopyPayload {
   key: string;
 }
