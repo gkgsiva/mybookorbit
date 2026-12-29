@@ -4,12 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { FolderOpen } from '@lucide/vue'
 import EntityIndexView from '@/components/entity-index/EntityIndexView.vue'
 import CreateCollectionDialog from '@/features/collection/components/CreateCollectionDialog.vue'
+import { useCollectionPermissions } from '@/features/collection/composables/useCollectionPermissions'
 import { useCollections } from '@/features/collection/composables/useCollections'
 
 defineOptions({ name: 'CollectionsView' })
 
 const { t } = useI18n()
 const { collections, loading, fetchCollections } = useCollections()
+const { canCreateCollection } = useCollectionPermissions()
 
 const createOpen = ref(false)
 
@@ -39,7 +41,7 @@ onMounted(() => {
       :search-placeholder="t('components.sidebar.filterCollectionsPlaceholder')"
       :empty-title="t('components.sidebar.noCollections')"
       :empty-hint="t('components.entityIndex.collectionsEmptyHint')"
-      can-add
+      :can-add="canCreateCollection"
       :add-label="t('components.sidebar.newCollection')"
       @add="openCreate"
     />

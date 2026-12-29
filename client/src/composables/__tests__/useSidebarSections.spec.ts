@@ -9,6 +9,7 @@ interface Row {
   displayOrder: number
   name: string
   isOwner?: boolean
+  accessLevel?: string
 }
 
 const mocks = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ vi.mock('vue-router', () => ({ useRoute: () => route }))
 vi.mock('@/composables/useSidebarLibraryActivity', () => ({ useSidebarLibraryActivity: () => ({ activityFor: mocks.activityFor }) }))
 
 vi.mock('@/features/auth/composables/usePermissions', () => ({
-  usePermissions: () => ({ hasPermission: (name: string) => mocks.permissions.has(name) }),
+  usePermissions: () => ({ hasPermission: (name: string) => mocks.permissions.has(name), isSuperuser: ref(false) }),
 }))
 
 vi.mock('@/features/library/composables/useLibraries', () => ({
@@ -66,6 +67,13 @@ function section(id: string) {
 }
 
 describe('useSidebarSections', () => {
+  it('offers a new collection only with editor access to a library', () => {
+    libraries.value = [row(1, { accessLevel: 'viewer' })]
+    expect(section('collections').props.canAdd).toBe(false)
+    libraries.value = [row(1, { accessLevel: 'editor' })]
+    expect(section('collections').props.canAdd).toBe(true)
+  })
+
   beforeEach(() => {
     mocks.permissions.clear()
     mocks.reorderLibraries = vi.fn<Reorder>().mockResolvedValue(undefined)

@@ -211,7 +211,7 @@ Your reading statistics are private unless you share them. **Settings**, then **
 
 A collection is a hand-picked list of books from one library. You see your own and the ones that others share with everybody. Open one from the sidebar to browse it or keep it offline.
 
-> Making your own collection needs editor access to the library. Without it, BookOrbit refuses with "Insufficient library access level". Ask your administrator, or use a Smart Scope, which everybody can make.
+> Making your own collection needs editor access to a library. Without it, the **+** beside **Collections** is not shown. Ask your administrator, or use a Smart Scope, which everybody can make.
 
 1. Press **+** beside **Collections** and choose the library.
 2. Choose **Custom collection**, a name and an icon, then **Create**.

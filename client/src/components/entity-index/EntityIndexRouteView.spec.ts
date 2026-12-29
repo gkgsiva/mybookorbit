@@ -40,7 +40,7 @@ vi.mock('@/features/library/composables/useLibraryCreationRedirect', () => ({
 }))
 
 vi.mock('@/features/auth/composables/usePermissions', () => ({
-  usePermissions: () => ({ hasPermission: () => true }),
+  usePermissions: () => ({ hasPermission: () => true, isSuperuser: ref(true) }),
 }))
 
 const views: [string, Component][] = [
