@@ -228,8 +228,9 @@ See [docs/OFFLINE_READING.md](docs/OFFLINE_READING.md). It is client code only: 
 - `client/src/main.ts` calls `installOfflineReading()` before the session starts and loads `useInstallPrompt`, which upstream has but does not use.
 - `client/src/lib/reading-progress.ts` passes position reads and saves through `offline-progress.ts`.
 - `useFoliate.ts` and `PdfV4ReaderView.vue` open the kept copy first; `ReaderView.vue` opens a book when the font list cannot be fetched.
-- `auth.guard.ts`, `App.vue` and `ServerReconnectScreen.vue` let the offline pages open while the server is out of reach; `useAuth.ts` forgets the offline user on sign-out.
-- `/offline` is in `router/index.ts` and in the standalone prefixes of `theme-styles.ts` and `theme-init.js`.
+- `auth.guard.ts`, `App.vue` and `ServerReconnectScreen.vue` let the offline pages open while the server is out of reach, and `auth.guard.ts` sends the normal library pages to them when there is no network; `useAuth.ts` forgets the offline user on sign-out.
+- `BookCoverCard.vue` and `BookListRow.vue` show `KeptOfflineBadge` on books kept on this device.
+- `/offline` and the pages under it are in `router/index.ts`; `/offline` is also in the standalone prefixes of `theme-styles.ts` and `theme-init.js`.
 - Buttons are in `DetailsTab.vue`, `SeriesDetailView.vue`, `CollectionView.vue` and `SidebarFooterBar.vue`.
 - `client/vite.config.ts` precaches the EPUB reader and caches the PDF engine.
 

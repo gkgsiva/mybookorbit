@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useChangePasswordDialog } from '@/composables/useChangePasswordDialog'
 import ChangePasswordDialog from '@/features/auth/ChangePasswordDialog.vue'
 import WhatsNewDialog from '@/features/whats-new/WhatsNewDialog.vue'
+import { worksWithoutServer } from '@/features/offline-reading/lib/offline-route'
 import { useWhatsNew } from '@/features/whats-new/composables/useWhatsNew'
 import { useAuth } from '@/features/auth/composables/useAuth'
 import { useSessionBootstrap } from '@/features/auth/composables/useSessionBootstrap'
@@ -33,7 +34,7 @@ const { request: readAloudMenuRequest, closeReadAloudMenu } = useReadAloudMenuRe
 
 const route = useRoute()
 // Fork: offline pages (kept books) stay usable while the server is out of reach.
-const offlinePage = computed(() => route.name === 'offline-books' || route.name === 'reader')
+const offlinePage = computed(() => worksWithoutServer(route.name))
 const { user } = useAuth()
 const { unreachable: serverUnreachable } = useSessionBootstrap()
 const { popupOpen, evaluate, syncPopup } = useWhatsNew()
