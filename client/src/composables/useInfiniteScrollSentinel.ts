@@ -32,6 +32,11 @@ export function useInfiniteScrollSentinel(opts: UseInfiniteScrollSentinelOptions
     window.addEventListener('resize', checkSentinel, { passive: true })
   })
 
+  watch(sentinel, (element, previous) => {
+    if (previous) observer?.unobserve(previous)
+    if (element) observer?.observe(element)
+  })
+
   onUnmounted(() => {
     observer?.disconnect()
     window.removeEventListener('resize', checkSentinel)

@@ -51,7 +51,7 @@ const collection = computed(() => collections.value.find((c) => c.id === collect
 const coverAspectRatio = computed<CoverAspectRatio>(() => normalizeCoverAspectRatio(collection.value?.coverAspectRatio))
 const isCollectionOwner = computed(() => canMutateCollection(collection.value))
 const collectionDefaultSort = computed(() => getCollectionDefaultSort(collection.value?.type))
-const defaultCollapseSeries = computed(() => collection.value?.type === 'author')
+const defaultCollapseSeries = computed(() => (collection.value?.type === 'author' ? false : undefined))
 
 const page = useBookListPage({
   viewType: 'collection',

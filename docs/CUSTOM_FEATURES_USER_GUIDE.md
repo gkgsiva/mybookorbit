@@ -34,9 +34,17 @@ To remove books from a collection, open it, select the books, and use the collec
 
 A chosen book that is in the library is added to the collection as it is. A chosen book that is not in the library is created with metadata only and then added. **May be in library** means that the library has a similar book: choose that book or **Add as a new book, details only** under the title. If some books cannot be added, the window names them and offers **Retry**.
 
+For an author, the window groups the books by series in reading order, with **Standalone books** last. Tick the box next to a series name to choose the whole series. A new book is saved under the library's spelling of its series.
+
 In a series collection, providers sometimes return books without saying which series they are in. They are left out of the list until you choose to show them.
 
 New collections do not follow sources or automatically add books. Both settings remain off until an owner changes them.
+
+### Browse an author collection by series
+
+While an author collection is sorted by **Series**, which is how it starts, the grid and list views show one section per series in reading order and **Standalone books** at the end. Each heading gives the number of books, how many have no file, and a link to the series page. A book that belongs to several series appears under its main one.
+
+Turn on **Collapse series** in the view options to see one card per series instead. Another sort shows the books without sections.
 
 ## Discover and add books
 
