@@ -22170,8 +22170,9 @@
       "backTo": "Back to {library}",
       "description": "Books in this library that have no file, with the files in your bucket that fit them best. A file you use is copied into the book's folder.",
       "matchAll": "Match all clear matches",
-      "matchAllHint": "Only takes a file when its name fits the title and author well and no other file fits as well. You decide on the rest below.",
+      "matchAllHint": "Only takes a file when its name is a clear match and the title and author inside the file agree. You decide on the rest below.",
       "nothingClear": "No clear matches found. Choose files for the books below.",
+      "checking": "Checking files: {done} of {total}",
       "running": "Copied {done} of {total}",
       "finished": "{count, plural, one {Added a file to # book.} other {Added files to # books.}}",
       "failed": "{count, plural, one {# file could not be added.} other {# files could not be added.}}",
@@ -22187,7 +22188,20 @@
       "pages": "Pages",
       "previous": "Previous",
       "next": "Next",
-      "page": "Page {page} of {pages}"
+      "page": "Page {page} of {pages}",
+      "auto": {
+        "label": "Match new files every night",
+        "hint": "Adds a file to a book only when its name is a clear match and the title and author inside the file agree. If the server is asleep at night, the check runs soon after it wakes up.",
+        "lastChecked": "Last checked {date}.",
+        "notChecked": "The first check runs tonight.",
+        "checkFailed": "The last check failed: {reason}",
+        "saveFailed": "The setting was not saved: {reason}",
+        "recent": "Added at night",
+        "nothing": "Nothing added yet.",
+        "added": "{file}, added {date}",
+        "failed": "{file} could not be added: {reason}",
+        "removeHint": "Wrong file? Open the book and remove it there. It will not be added to that book again at night."
+      }
     },
     "create": {
       "open": "Create books from the bucket",

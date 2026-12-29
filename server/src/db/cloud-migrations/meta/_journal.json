@@ -33,8 +33,15 @@
     {
       "idx": 4,
       "version": "7",
-      "when": 1798552590960,
-      "tag": "0004_push_subscriptions",
+      "when": 1798552474787,
+      "tag": "0004_bucket_auto_match",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798556602005,
+      "tag": "0005_push_subscriptions",
       "breakpoints": true
     }
   ]

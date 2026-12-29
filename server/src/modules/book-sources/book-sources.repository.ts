@@ -101,6 +101,11 @@ export class BookSourcesRepository {
     return { rows: await this.withAuthors(rows), total: count?.total ?? 0 };
   }
 
+  async hasFile(bookId: number): Promise<boolean> {
+    const rows = await this.db.select({ id: bookFiles.id }).from(bookFiles).where(eq(bookFiles.bookId, bookId)).limit(1);
+    return rows.length > 0;
+  }
+
   /** Every book without a file, in id order, for matching a whole library in batches. */
   async after(scope: BookScope, afterId: number, limit: number): Promise<WantedBook[]> {
     const rows = await this.db

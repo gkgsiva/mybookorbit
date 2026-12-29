@@ -9,7 +9,7 @@ import {
   type BucketFile,
   type BucketFileSuggestion,
   type BucketFolderPage,
-  type BucketMatchStatus,
+  type BucketMatchRun,
   type IrcJobView,
 } from '@bookorbit/types';
 
@@ -68,12 +68,12 @@ export class BookSourcesController {
 
   @Post('libraries/:libraryId/match')
   @HttpCode(HttpStatus.ACCEPTED)
-  matchLibrary(@Param('libraryId', ParseIntPipe) libraryId: number, @CurrentUser() user: RequestUser): Promise<{ queued: number }> {
+  matchLibrary(@Param('libraryId', ParseIntPipe) libraryId: number, @CurrentUser() user: RequestUser): Promise<BucketMatchRun> {
     return this.matches.matchLibrary(libraryId, user);
   }
 
   @Get('libraries/:libraryId/match')
-  matchStatus(@Param('libraryId', ParseIntPipe) libraryId: number, @CurrentUser() user: RequestUser): Promise<BucketMatchStatus> {
+  matchStatus(@Param('libraryId', ParseIntPipe) libraryId: number, @CurrentUser() user: RequestUser): Promise<BucketMatchRun> {
     return this.matches.matchStatus(libraryId, user);
   }
 

@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import type { BooksWithoutFilePage, BucketMatchStatus } from '@bookorbit/types'
+import type { BooksWithoutFilePage, BucketMatchRun } from '@bookorbit/types'
 
 import { fetchBooksWithoutFile, fetchMatchStatus, matchLibrary } from '../api/book-sources.api'
 import { usePolling } from './usePolling'
@@ -13,13 +13,14 @@ export function useBucketMatching(libraryId: () => number) {
   const result = ref<BooksWithoutFilePage | null>(null)
   const loading = ref(false)
   const loadFailed = ref(false)
-  const status = ref<BucketMatchStatus | null>(null)
+  const status = ref<BucketMatchRun | null>(null)
   const starting = ref(false)
   const startError = ref<string | null>(null)
   /** Set once a match run asked for here found nothing it was sure of. */
   const nothingClear = ref(false)
   const polling = usePolling(poll)
   let latest = 0
+  let askedHere = false
 
   const pageCount = computed(() => Math.max(1, Math.ceil((result.value?.total ?? 0) / PAGE_SIZE)))
 
@@ -46,6 +47,11 @@ export function useBucketMatching(libraryId: () => number) {
       if (id !== libraryId()) return false
       const finished = status.value?.running && !next.running
       status.value = next
+      if (!next.running && askedHere) {
+        askedHere = false
+        startError.value = next.error
+        nothingClear.value = !next.error && next.total === 0
+      }
       if (finished) void load()
       return next.running
     } catch {
@@ -58,12 +64,9 @@ export function useBucketMatching(libraryId: () => number) {
     startError.value = null
     nothingClear.value = false
     try {
-      const { queued } = await matchLibrary(libraryId())
-      nothingClear.value = queued === 0
-      if (queued > 0) {
-        status.value = { running: true, total: queued, processed: 0, failed: 0 }
-        polling.start()
-      }
+      status.value = await matchLibrary(libraryId())
+      askedHere = true
+      polling.start()
     } catch (error) {
       startError.value = error instanceof Error ? error.message : String(error)
     } finally {
@@ -80,6 +83,7 @@ export function useBucketMatching(libraryId: () => number) {
     async () => {
       result.value = null
       status.value = null
+      askedHere = false
       page.value = 1
       void load()
       if (await poll()) polling.start()
