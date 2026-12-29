@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BookCard, BookFileRef } from '@bookorbit/types'
 import { getBookMediaProfile, getPrimaryBookFile, READER_OPENABLE_FORMATS } from '@bookorbit/types'
+import KeptOfflineBadge from '@/features/offline-reading/components/KeptOfflineBadge.vue'
 import BookCoverArtwork from './BookCoverArtwork.vue'
 import BookCoverSurface from './BookCoverSurface.vue'
 import { computed, inject, ref, watch } from 'vue'
@@ -490,6 +491,7 @@ function handleRowAuxClick(event: MouseEvent) {
 
       <!-- Format badges -->
       <div class="flex items-center gap-1">
+        <KeptOfflineBadge :files="book.files" />
         <span
           v-if="isMissing"
           class="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-xs bg-amber-500/15 text-amber-600 dark:text-amber-400"
