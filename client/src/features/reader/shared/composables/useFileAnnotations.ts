@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import type { AnnotationItem, AnnotationListResponse, AnnotationPagePosition, AnnotationPdfPosition } from '@bookorbit/types'
 import { api, getValidToken } from '@/lib/api'
+import { marksWithOffline } from '@/features/offline-reading/lib/offline-marks'
 
 export interface FileAnnotationPatch {
   note?: string | null
@@ -38,10 +39,12 @@ export function useFileAnnotations(bookId: number, bookFileId: number) {
   let mutationRevision = 0
 
   async function fetchAnnotationPage(page: number): Promise<Response> {
-    const token = await getValidToken()
-    const headers = new Headers()
-    if (token) headers.set('Authorization', `Bearer ${token}`)
-    return fetch(annotationPageUrl(page), { headers, credentials: 'include' })
+    return marksWithOffline(annotationPageUrl(page), undefined, async (url) => {
+      const token = await getValidToken()
+      const headers = new Headers()
+      if (token) headers.set('Authorization', `Bearer ${token}`)
+      return fetch(url, { headers, credentials: 'include' })
+    })
   }
 
   async function fetchStableAnnotationPage(pageNumber: number): Promise<AnnotationListResponse | null> {
@@ -113,9 +116,13 @@ export function useFileAnnotations(bookId: number, bookFileId: number) {
     return `/api/v1/books/${bookId}/annotations?${query.toString()}`
   }
 
+  function send(path: string, init: RequestInit): Promise<Response> {
+    return marksWithOffline(path, init, (url) => api(url, init))
+  }
+
   async function create(input: CreateFileAnnotationInput): Promise<AnnotationItem | null> {
     try {
-      const res = await api(`/api/v1/books/${bookId}/annotations`, {
+      const res = await send(`/api/v1/books/${bookId}/annotations`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -133,7 +140,7 @@ export function useFileAnnotations(bookId: number, bookFileId: number) {
 
   async function update(id: number, patch: FileAnnotationPatch): Promise<AnnotationItem | null> {
     try {
-      const res = await api(`/api/v1/books/${bookId}/annotations/${id}`, {
+      const res = await send(`/api/v1/books/${bookId}/annotations/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
@@ -150,7 +157,7 @@ export function useFileAnnotations(bookId: number, bookFileId: number) {
 
   async function remove(id: number): Promise<boolean> {
     try {
-      const res = await api(`/api/v1/books/${bookId}/annotations/${id}`, {
+      const res = await send(`/api/v1/books/${bookId}/annotations/${id}`, {
         method: 'DELETE',
       })
       if (!res.ok) return false

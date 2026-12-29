@@ -1,5 +1,6 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { listOfflineBooks, removeOfflineBook, type OfflineBook } from '../lib/offline-books'
+import { countHeldMarks, flushHeldMarks } from '../lib/offline-marks'
 import { countQueuedProgress, flushQueuedProgress, rememberedProgress } from '../lib/offline-progress'
 
 export interface OfflineBookRow extends OfflineBook {
@@ -7,10 +8,11 @@ export interface OfflineBookRow extends OfflineBook {
   coverUrl: string | null
 }
 
-/** The books kept on this device, with their last known position and the positions still to sync. */
+/** The books kept on this device, with their last known position and what is still to sync. */
 export function useOfflineBooks() {
   const books = ref<OfflineBookRow[]>([])
   const pending = ref(0)
+  const pendingMarks = ref(0)
   const loading = ref(true)
   const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
   const syncing = ref(false)
@@ -33,7 +35,7 @@ export function useOfflineBooks() {
           return { ...book, coverUrl, percentage: (await rememberedProgress(book.fileId))?.percentage ?? 0 }
         }),
       )
-      pending.value = await countQueuedProgress()
+      await countPending()
     } finally {
       loading.value = false
     }
@@ -44,12 +46,18 @@ export function useOfflineBooks() {
     await load()
   }
 
+  async function countPending(): Promise<void> {
+    pending.value = await countQueuedProgress()
+    pendingMarks.value = await countHeldMarks()
+  }
+
   async function syncNow(): Promise<number> {
     syncing.value = true
     try {
       const sent = await flushQueuedProgress().catch(() => 0)
-      pending.value = await countQueuedProgress()
-      return sent
+      const marks = await flushHeldMarks()
+      await countPending()
+      return sent + marks.sent
     } finally {
       syncing.value = false
     }
@@ -68,7 +76,7 @@ export function useOfflineBooks() {
     window.addEventListener('online', handleOnline)
     window.addEventListener('offline', handleOffline)
     void load().then(() => {
-      if (online.value && pending.value > 0) void syncNow()
+      if (online.value && pending.value + pendingMarks.value > 0) void syncNow()
     })
   })
   onUnmounted(() => {
@@ -77,5 +85,5 @@ export function useOfflineBooks() {
     releaseUrls()
   })
 
-  return { books, pending, loading, online, syncing, load, remove, syncNow }
+  return { books, pending, pendingMarks, loading, online, syncing, load, remove, syncNow }
 }

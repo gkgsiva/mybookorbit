@@ -21972,6 +21972,7 @@
   },
   "offlineReading": {
     "link": "Offline library on this device",
+    "marksRejected": "{count, plural, one {# bookmark or highlight made offline could not be saved, because it or its book is no longer in the library.} other {# bookmarks or highlights made offline could not be saved, because they or their books are no longer in the library.}}",
     "readOffline": "{count, plural, one {Read # offline book} other {Read # offline books}}",
     "bookFallback": "Book {id}",
     "errors": {
@@ -22070,6 +22071,7 @@
       "back": "Back to library",
       "offline": "You are offline. Books marked On this device can be read.",
       "pending": "{count, plural, one {# reading position is waiting to sync.} other {# reading positions are waiting to sync.}}",
+      "pendingMarks": "{count, plural, one {# change to bookmarks and highlights is waiting to sync.} other {# changes to bookmarks and highlights are waiting to sync.}}",
       "sync": "Sync now",
       "empty": "No books kept offline yet. Open a book and press the cloud button next to Download to keep it on this device.",
       "read": "Read",

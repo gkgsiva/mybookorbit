@@ -18,13 +18,16 @@ import { randomUUID } from 'crypto';
 import { mkdir, readFile, rm, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import { eq } from 'drizzle-orm';
+import sharp from 'sharp';
 import { vi } from 'vitest';
 
 import type { BookMergeJob, BookMergePreviewResponse, CloudBookFolder } from '@bookorbit/types';
 import * as schema from '../src/db/schema';
 import { bookFileObjects, bookStorageFolders } from '../src/db/cloud-schema';
+import { AppDataMirrorService } from '../src/modules/cloud-storage/app-data-mirror.service';
 import { BookFileSyncService } from '../src/modules/cloud-storage/book-file-sync.service';
 import { CloudSyncService } from '../src/modules/cloud-storage/cloud-sync.service';
+import { LocalCacheService } from '../src/modules/cloud-storage/local-cache.service';
 import { STORAGE_PROVIDER, type StorageProvider } from '../src/modules/cloud-storage/providers/storage-provider';
 import {
   authHeader,
@@ -84,15 +87,17 @@ describe('cloud storage folders (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => 
   }
 
   function attach(bookId: number, filename: string, bytes: Buffer) {
+    return postFile(`/books/${bookId}/files`, filename, bytes);
+  }
+
+  function postFile(url: string, filename: string, bytes: Buffer, contentType = 'application/octet-stream') {
     const boundary = `bookorbit-${randomUUID()}`;
     return ctx.app.inject({
       method: 'POST',
-      url: `/api/v1/books/${bookId}/files`,
+      url: `/api/v1${url}`,
       headers: { ...authHeader(ctx.adminToken), 'content-type': `multipart/form-data; boundary=${boundary}` },
       payload: Buffer.concat([
-        Buffer.from(
-          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
-        ),
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`),
         bytes,
         Buffer.from(`\r\n--${boundary}--\r\n`),
       ]),
@@ -231,6 +236,43 @@ describe('cloud storage folders (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => 
 
     await sync.ensureLocal(file.id);
     expect((await readFile(file.absolutePath)).equals(bytes)).toBe(true);
+  });
+
+  it('fetches only the thumbnail of a cover that is not on this server', async () => {
+    const library = await createLibrary();
+    const bookId = await addMetadataBook(library.id, 'Covered');
+    expect((await attach(bookId, 'covered.epub', await epub('Covered'))).statusCode).toBe(201);
+    const cover = await sharp({ create: { width: 1200, height: 1800, channels: 3, background: '#2878c8' } })
+      .jpeg()
+      .toBuffer();
+    expect((await postFile(`/books/${bookId}/cover`, 'cover.jpg', cover, 'image/jpeg')).statusCode).toBe(204);
+    const first = await request('GET', `/books/${bookId}/thumbnail`);
+    expect(first.statusCode, first.body).toBe(200);
+
+    const mirror = ctx.app.get(AppDataMirrorService, { strict: false });
+    await mirror.syncPass(Date.now() + 60_000);
+    const coverKeys = await storedKeys(`${base}appdata/covers/${bookId}/`);
+    const thumbnailKey = coverKeys.find((key) => key.endsWith('/ebook/thumbnail.jpg'));
+    expect(thumbnailKey).toBeDefined();
+    expect(coverKeys.length).toBeGreaterThan(1);
+
+    const coverDir = join(ctx.fixture.booksPath, 'covers', String(bookId));
+    const cache = ctx.app.get(LocalCacheService, { strict: false });
+    for (const entry of cache.list('appdata')) if (entry.path.startsWith(coverDir)) cache.forget(entry.path);
+    mirror.invalidate(join(coverDir, 'ebook', 'thumbnail.jpg'));
+    await rm(coverDir, { recursive: true });
+    const list = vi.spyOn(storage, 'list');
+    const download = vi.spyOn(storage, 'downloadToFile');
+
+    const again = await request('GET', `/books/${bookId}/thumbnail`);
+    expect(again.statusCode, again.body).toBe(200);
+    expect(again.rawPayload.equals(first.rawPayload)).toBe(true);
+    expect(download.mock.calls.map(([key]) => key)).toEqual([thumbnailKey]);
+    expect(list).not.toHaveBeenCalled();
+
+    const full = await request('GET', `/books/${bookId}/cover`);
+    expect(full.statusCode, full.body).toBe(200);
+    expect(full.rawPayload.equals(cover)).toBe(true);
   });
 
   it('deletes the stored files of a deleted file and a deleted book', async () => {
