@@ -7,6 +7,7 @@ import {
   closeReaderStateIsolationE2EContext,
   createLibraryWithFolder,
   createReaderStateIsolationE2EContext,
+  collectLibrary,
   createUserAndLogin,
   grantLibraryAccess,
   type CreatedLibrary,
@@ -102,6 +103,7 @@ describe('KOReader catalog list query with excluded books (e2e)', { timeout: 300
 
     reader = await createUserAndLogin(ctx, { permissions: [Permission.KoreaderSync] });
     await grantLibraryAccess(ctx, reader.userId, library.libraryId);
+    await collectLibrary(ctx, reader.userId, library.libraryId);
     const [scope] = await ctx.db
       .insert(schema.smartScopes)
       .values({

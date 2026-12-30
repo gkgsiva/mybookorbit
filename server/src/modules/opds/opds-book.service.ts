@@ -28,6 +28,7 @@ import type { PatternSeriesMembership } from '../../common/utils/pattern-tokens.
 import { rankFileRowsByBook, rankFilesByFormatPriority } from '../../common/utils/primary-file-selection.utils';
 import { buildContentFilterClauses } from '../../common/utils/content-filter-sql.utils';
 import { excludeAudioOnlyBooks } from '../../common/utils/audio-only-book-sql.utils';
+import { inVisibleCollections } from '../../common/utils/visible-collection-books-sql.utils';
 import { seriesIndexOrderBy } from '../../common/utils/series-index-sql.utils';
 import {
   keyOrderBy,
@@ -57,11 +58,14 @@ type OpdsBookFilters = {
   // Books to leave out however many there are, such as those already on a reader's device.
   excludeIds?: number[];
   excludeAudioOnly?: boolean;
+  collectionsOf?: number;
 };
 
 /** Narrows a catalog query to what one reader's device can use. Absent keeps every book. */
 export interface CatalogVisibilityOptions {
   excludeAudioOnly?: boolean;
+  /** Keeps only books in a collection this user sees. */
+  collectionsOf?: number;
 }
 
 type SeriesFilter = { seriesId: number } | { normalizedName: string };
@@ -440,6 +444,7 @@ export class OpdsBookService {
       ];
       if (filters.excludeIds?.length) narrowed.push(this.excludeBookIdsClause(filters.excludeIds));
       if (filters.excludeAudioOnly) narrowed.push(excludeAudioOnlyBooks());
+      if (filters.collectionsOf) narrowed.push(inVisibleCollections(filters.collectionsOf));
       return { where: and(...narrowed)! };
     }
 
@@ -495,6 +500,7 @@ export class OpdsBookService {
     }
 
     if (filters?.excludeAudioOnly) clauses.push(excludeAudioOnlyBooks());
+    if (filters?.collectionsOf) clauses.push(inVisibleCollections(filters.collectionsOf));
 
     return { where: and(...clauses)!, contextSeries: seriesFilter };
   }
@@ -511,6 +517,7 @@ export class OpdsBookService {
     return [
       ...(!isSuperuser && contentFilters ? buildContentFilterClauses(contentFilters, this.db) : []),
       ...(options.excludeAudioOnly ? [excludeAudioOnlyBooks()] : []),
+      ...(options.collectionsOf ? [inVisibleCollections(options.collectionsOf)] : []),
     ];
   }
 
@@ -1240,15 +1247,15 @@ export class OpdsBookService {
       await this.libraryScope.visibleIdsOrAll({ id: userId, isSuperuser }),
       isSuperuser,
       contentFilters,
-      options.excludeAudioOnly ? [excludeAudioOnlyBooks()] : [],
+      this.bookVisibilityClauses(true, undefined, options),
     );
   }
 
   // Badge counts only need the totals, so these skip the per-entity book counts
   // their list siblings compute. Counting collections through getUserCollections
   // would aggregate over collection_books just to read the row count back.
-  async countUserCollections(userId: number): Promise<number> {
-    return this.collectionRepository.countVisibleForUser(userId);
+  async countUserCollections(userId: number, isSuperuser = false): Promise<number> {
+    return this.collectionRepository.countVisibleForUser(userId, await this.libraryScope.visibleIdsOrAll({ id: userId, isSuperuser }));
   }
 
   async countUserSmartScopes(userId: number): Promise<number> {
@@ -1329,6 +1336,17 @@ export class OpdsBookService {
       .select({ id: books.id })
       .from(books)
       .where(and(inArray(books.id, ids), not(excludeAudioOnlyBooks())));
+    return new Set(rows.map((row) => row.id));
+  }
+
+  /** The books among `bookIds` that are in a collection the user sees. */
+  async findVisibleCollectionBookIds(userId: number, bookIds: number[]): Promise<Set<number>> {
+    const ids = [...new Set(bookIds)];
+    if (ids.length === 0) return new Set();
+    const rows = await this.db
+      .select({ id: books.id })
+      .from(books)
+      .where(and(inArray(books.id, ids), inVisibleCollections(userId)));
     return new Set(rows.map((row) => row.id));
   }
 

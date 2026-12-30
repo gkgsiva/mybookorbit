@@ -22,6 +22,7 @@ Stored under catalog_board, keyed by column count plus "l" in landscape:
 local _ = require("bookorbit_gettext")
 
 local BoardColour = require("bookorbit_board_colour")
+local Places = require("bookorbit_places")
 
 local BoardStore = {}
 
@@ -87,6 +88,10 @@ local function link(kind)
     return L("link", 1, 1, "line", { link = kind })
 end
 
+local function wideLink(kind)
+    return L("link", 2, 1, "line", { link = kind })
+end
+
 local function links(kinds)
     local out = {}
     for _i, kind in ipairs(kinds) do table.insert(out, link(kind)) end
@@ -120,31 +125,30 @@ function BoardStore.starterPages(cols, preset, has_light, landscape)
     local home, insights, library, decor
     if cols == 2 then
         home = concat({ L("hero", 2, 2, "ink"), L("streak", 1, 1), L("week", 1, 1), L("goalpace", 1, 1), L("toggles", 1, 1), L("also", 2, 2),
-            L("buddy", 2, 1), shelf("discover", 2, 2), L("highlight", 2, 1, "fill") }, links({ "library", "authors", "series", "device" }), { shelf("recent", 2, 2) })
+            L("buddy", 2, 1), shelf("discover", 2, 2), L("highlight", 2, 1, "fill") }, links({ "collections", "device" }), { shelf("recent", 2, 2) })
         insights = { L("heatmap", 2, 2), L("forecast", 2, 1), L("hours", 2, 1), L("records", 2, 2), shelf("finished", 2, 2), L("yearago", 2, 1), L("word", 2, 1) }
-        library = concat({ shelf("pickup", 2, 2), shelf("upnext", 2, 2), shelf("wtr", 2, 2) }, links({ "collections", "scopes", "search" }),
+        library = concat({ shelf("pickup", 2, 2), shelf("upnext", 2, 2), shelf("wtr", 2, 2) }, links({ "search" }),
             { L("sync", 1, 1) }, deviceRow(2))
         decor = { L("chapters", 2, 2), L("analog", 1, 1, "ink"), L("moon", 1, 1, "ink"), L("badge", 2, 1), L("odometer", 2, 1),
             L("dust", 2, 1), L("rings", 2, 1), L("glyph", 2, 1) }
     elseif cols == 6 then
         home = concat({ L("hero", 2, 2, "ink"), L("streak", 1, 1), L("week", 1, 1), L("also", 2, 2), L("goalpace", 1, 1), L("toggles", 1, 1),
             L("buddy", 2, 1), L("highlight", 2, 1, "fill"), shelf("discover", 2, 2), shelf("recent", 2, 2) },
-            links({ "library", "authors", "series", "collections", "scopes", "device" }))
+            { wideLink("collections"), wideLink("device"), L("calendar", 2, 1) })
         insights = { L("heatmap", 4, 2), L("records", 2, 2), L("forecast", 2, 1), L("hours", 2, 1), L("word", 2, 1), shelf("finished", 4, 2), L("yearago", 2, 2) }
         library = concat({ shelf("pickup", 4, 2), shelf("upnext", 2, 2), shelf("wtr", 4, 2) }, links({ "search" }), { L("sync", 1, 1), L("clock", 2, 1, "ink") })
         decor = { L("badge", 2, 2), L("rings", 2, 2), L("glyph", 2, 2), L("chapters", 6, 1), L("analog", 1, 1, "ink"), L("odometer", 2, 1), L("moon", 1, 1, "ink"), L("dust", 2, 1) }
     elseif landscape then
         home = concat({ L("hero", 2, 2, "ink"), L("streak", 1, 1), L("week", 1, 1), L("goalpace", 1, 1), L("toggles", 1, 1), L("also", 2, 2),
-            shelf("discover", 2, 2) }, links({ "library", "authors", "series", "device" }))
+            shelf("discover", 2, 2) }, { wideLink("collections"), wideLink("device") })
         insights = { L("heatmap", 4, 2), L("forecast", 2, 1), L("hours", 2, 1), L("records", 2, 2), L("yearago", 2, 2) }
-        library = concat({ shelf("pickup", 4, 2), shelf("upnext", 2, 2), shelf("wtr", 2, 2) }, links({ "collections", "scopes", "search" }), { L("sync", 1, 1) })
+        library = concat({ shelf("pickup", 4, 2), shelf("upnext", 2, 2), shelf("wtr", 2, 2) }, { wideLink("search"), L("sync", 1, 1), L("today", 1, 1) })
         decor = { L("buddy", 2, 2), L("chapters", 2, 2), L("analog", 1, 1, "ink"), L("odometer", 2, 1), L("moon", 1, 1, "ink"), L("badge", 2, 2), L("dust", 2, 1), L("glyph", 2, 1) }
     else
         home = concat({ L("hero", 2, 2, "ink"), L("streak", 1, 1), L("toggles", 1, 1), L("week", 1, 1), L("goalpace", 1, 1), L("also", 2, 2),
-            L("buddy", 2, 1), L("highlight", 2, 1, "fill"), shelf("discover", 2, 2), shelf("recent", 2, 2) }, links({ "library", "authors", "series", "device" }))
+            L("buddy", 2, 1), L("highlight", 2, 1, "fill"), shelf("discover", 2, 2), shelf("recent", 2, 2) }, { wideLink("collections"), wideLink("device") })
         insights = { L("heatmap", 4, 2), L("forecast", 2, 1), L("hours", 2, 1), L("records", 2, 2), L("yearago", 2, 2), shelf("finished", 2, 2), L("word", 2, 2) }
-        library = concat({ shelf("pickup", 4, 2), shelf("upnext", 2, 2), shelf("wtr", 2, 2) }, links({ "collections", "scopes", "search" }),
-            { L("sync", 1, 1) }, deviceRow(2))
+        library = concat({ shelf("pickup", 4, 2), shelf("upnext", 2, 2), shelf("wtr", 2, 2) }, { wideLink("search"), L("sync", 1, 1), L("today", 1, 1) }, deviceRow(2))
         decor = { L("chapters", 2, 2), L("badge", 2, 2), L("analog", 1, 1, "ink"), L("odometer", 2, 1), L("moon", 1, 1, "ink"),
             L("rings", 2, 2), L("dust", 2, 1), L("glyph", 2, 1) }
     end
@@ -218,7 +222,9 @@ function BoardStore.pages(settings, cols, has_light, landscape)
             end
             local items = {}
             if type(page) == "table" and type(page.items) == "table" then
-                for _i, it in ipairs(page.items) do table.insert(items, storedItem(it)) end
+                for _i, it in ipairs(page.items) do
+                    if Places.keepsWidget(it) then table.insert(items, storedItem(it)) end
+                end
             end
             local id = type(page) == "table" and PAGE_NAMES[page.id] and page.id or BoardStore.PAGE_IDS[index]
             pages[index] = { id = id, base = items, extras = {} }

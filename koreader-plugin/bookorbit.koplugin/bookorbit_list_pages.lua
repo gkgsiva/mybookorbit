@@ -82,20 +82,16 @@ function Pages.listBody(m, f)
 end
 
 -- --------------------------------------------------------------- shelves
--- Libraries, collections and scopes. Wide screens set the sections in two
--- columns; more shelves than a screen holds at a readable row run on to
--- further pages, a section that continues repeating its heading.
+-- The reader's collections. More than one column holds at a readable row run
+-- on to a second column on wide screens, then to further pages, repeating
+-- the heading.
 function Pages.shelvesLayout(m, f)
-    local groups = {
-        { _("Libraries"), "library", m.libraries or {} },
-        { _("Collections"), "folder-open", m.collections or {} },
-        { _("SmartScopes"), "aperture", m.scopes or {} },
-    }
-    local wide = ListView.screenW() >= 760
-    local layout = ListData.shelfPages({ #groups[1][3], #groups[2][3], #groups[3][3] }, {
+    local groups = { { _("Collections"), "folder-open", m.collections or {} } }
+    local layout = ListData.shelfPages({ #groups[1][3] }, {
         content_h = f.content_h, head_h = px(36), gap = px(14), row_h = px(72), min_row_h = px(56),
-        columns = wide and { { 1 }, { 2, 3 } } or { { 1, 2, 3 } }, cols = wide and 2 or 1,
+        columns = { { 1 } }, cols = ListView.screenW() >= 760 and 2 or 1,
     })
+    local wide = #layout.pages[1] > 1
     layout.groups, layout.wide = groups, wide
     return layout
 end

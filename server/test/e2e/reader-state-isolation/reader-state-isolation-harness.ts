@@ -6,7 +6,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { mkdir } from 'fs/promises';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DEFAULT_FORMAT_PRIORITY, type Permission } from '@bookorbit/types';
 
@@ -269,6 +269,19 @@ export async function grantLibraryAccess(
       target: [schema.userLibraryAccess.userId, schema.userLibraryAccess.libraryId],
       set: { accessLevel },
     });
+}
+
+/** The KOReader catalog lists only books in a collection, so its specs file their libraries in one. */
+export async function collectLibrary(ctx: ReaderStateIsolationE2EContext, userId: number, libraryId: number): Promise<number> {
+  const [collection] = await ctx.db
+    .insert(schema.collections)
+    .values({ userId, name: `library-${libraryId}-${randomUUID()}` })
+    .returning({ id: schema.collections.id });
+  await ctx.db.execute(sql`
+    insert into collection_books (collection_id, book_id)
+    select ${collection!.id}, id from books where library_id = ${libraryId}
+  `);
+  return collection!.id;
 }
 
 async function stopBookDockWatcher(app: NestFastifyApplication): Promise<void> {

@@ -202,6 +202,7 @@ function makeService(
     countVisibleAuthors: vi.fn().mockResolvedValue(0),
     countVisibleSeries: vi.fn().mockResolvedValue(0),
     findAudioOnlyLibraryIds: vi.fn().mockResolvedValue([]),
+    findVisibleCollectionBookIds: vi.fn((_userId: number, ids: number[]) => Promise.resolve(new Set(ids))),
     findAudioOnlyBookIds: vi.fn().mockResolvedValue(new Set<number>()),
   };
   const bookService = {
@@ -328,10 +329,6 @@ function makeService(
     hidesAudioOnlyBooks: vi.fn().mockResolvedValue(hidesAudioOnlyBooks),
   };
 
-  const browseCountsService = {
-    getCounts: vi.fn().mockResolvedValue({ authors: 812, series: 96, annotations: 40 }),
-  };
-
   const authorImageStorage = {
     getThumbnailPath: vi.fn().mockResolvedValue(join('/data', 'authors', '134', 'thumbnail.jpg')),
   };
@@ -343,7 +340,6 @@ function makeService(
     userBookStatusService as never,
     dashboardService as never,
     dashboardWidgetService as never,
-    browseCountsService as never,
     recommendationService as never,
     { isCrossPlatformPathSanitizationEnabled: vi.fn().mockResolvedValue(true) } as never,
     koreaderService as never,
@@ -362,7 +358,6 @@ function makeService(
     userBookStatusService,
     dashboardService,
     dashboardWidgetService,
-    browseCountsService,
     recommendationService,
     pluginService,
     koreaderService,
@@ -452,9 +447,17 @@ describe('KoreaderCatalogService', () => {
 
     const dashboard = await service.getDashboard(user);
 
-    expect(opdsBookService.getBooksPage).toHaveBeenCalledWith(7, 'last_read', 1, 5, { readStatus: 'reading' }, false, user.contentFilters);
-    expect(opdsBookService.countBooks).toHaveBeenCalledWith(7, {}, false, user.contentFilters);
-    expect(opdsBookService.getRandomBooks).toHaveBeenCalledWith(7, 12, false, user.contentFilters, {});
+    expect(opdsBookService.getBooksPage).toHaveBeenCalledWith(
+      7,
+      'last_read',
+      1,
+      5,
+      { readStatus: 'reading', collectionsOf: 7 },
+      false,
+      user.contentFilters,
+    );
+    expect(opdsBookService.countBooks).toHaveBeenCalledWith(7, { collectionsOf: 7 }, false, user.contentFilters);
+    expect(opdsBookService.getRandomBooks).toHaveBeenCalledWith(7, 12, false, user.contentFilters, { collectionsOf: 7 });
     expect(dashboard.sections.map((section) => section.id)).toContain('all-books');
     expect(dashboard.username).toBe('testuser');
     expect(dashboard.displayName).toBe('Test User');
@@ -471,11 +474,13 @@ describe('KoreaderCatalogService', () => {
   });
 
   it('carries browse counts for every dashboard tile the server can count', async () => {
-    const { service, opdsBookService, browseCountsService } = makeService();
+    const { service, opdsBookService } = makeService();
     const user = makeUser({ id: 7 });
     opdsBookService.countBooks.mockResolvedValue(12);
     opdsBookService.getAccessibleLibraryIds.mockResolvedValue([1, 2]);
     opdsBookService.countUserCollections.mockResolvedValue(1);
+    opdsBookService.countVisibleAuthors.mockResolvedValue(812);
+    opdsBookService.countVisibleSeries.mockResolvedValue(96);
     opdsBookService.countUserSmartScopes.mockResolvedValue(3);
 
     const dashboard = await service.getDashboard(user);
@@ -488,10 +493,7 @@ describe('KoreaderCatalogService', () => {
       collections: 1,
       smartScopes: 3,
     });
-    // Authors and series come from the cached sidebar totals rather than being
-    // recomputed per dashboard load.
-    expect(browseCountsService.getCounts).toHaveBeenCalledWith(user);
-    expect(opdsBookService.countBooks).toHaveBeenCalledWith(7, { readStatus: 'reading' }, false, user.contentFilters);
+    expect(opdsBookService.countBooks).toHaveBeenCalledWith(7, { readStatus: 'reading', collectionsOf: 7 }, false, user.contentFilters);
   });
 
   it('counts entities the requesting user can reach, not every row in the table', async () => {
@@ -505,7 +507,7 @@ describe('KoreaderCatalogService', () => {
     const dashboard = await service.getDashboard(user);
 
     expect(opdsBookService.getAccessibleLibraryIds).toHaveBeenCalledWith(7, false);
-    expect(opdsBookService.countUserCollections).toHaveBeenCalledWith(7);
+    expect(opdsBookService.countUserCollections).toHaveBeenCalledWith(7, false);
     expect(opdsBookService.countUserSmartScopes).toHaveBeenCalledWith(7);
     // The badge never reads a per-entity book count, so the list methods that
     // aggregate them must stay out of the dashboard path entirely.
@@ -516,8 +518,8 @@ describe('KoreaderCatalogService', () => {
     expect(dashboard.browseCounts).toEqual({
       inProgress: 0,
       libraries: 0,
-      authors: 812,
-      series: 96,
+      authors: 0,
+      series: 0,
       collections: 0,
       smartScopes: 0,
     });
@@ -550,7 +552,7 @@ describe('KoreaderCatalogService', () => {
 
     const dashboard = await service.getDashboard(user, { type: 'want-to-read' });
 
-    expect(dashboardService.getScrollerBookIds).toHaveBeenCalledWith('want-to-read', user, 12, {});
+    expect(dashboardService.getScrollerBookIds).toHaveBeenCalledWith('want-to-read', user, 12, { collectionsOf: 7 });
     expect(opdsBookService.getRandomBooks).not.toHaveBeenCalled();
     expect(dashboard.discover).toEqual([]);
     expect(dashboard.section).toEqual({ type: 'want-to-read', smartScopeId: null, books: [] });
@@ -756,7 +758,7 @@ describe('KoreaderCatalogService', () => {
 
     const { section } = await service.getDashboardSection(user, { type: 'smart-scope', smartScopeId: 3 });
 
-    expect(dashboardService.getSmartScopeBookIds).toHaveBeenCalledWith(3, user, 12, {});
+    expect(dashboardService.getSmartScopeBookIds).toHaveBeenCalledWith(3, user, 12, { collectionsOf: 7 });
     expect(dashboardService.getScrollerBookIds).not.toHaveBeenCalled();
     expect(section.smartScopeId).toBe(3);
   });
@@ -768,7 +770,7 @@ describe('KoreaderCatalogService', () => {
 
     const { section } = await service.getDashboardSection(user, { type: 'random' });
 
-    expect(opdsBookService.getRandomBooks).toHaveBeenCalledWith(7, 12, false, user.contentFilters, {});
+    expect(opdsBookService.getRandomBooks).toHaveBeenCalledWith(7, 12, false, user.contentFilters, { collectionsOf: 7 });
     expect(dashboardService.getScrollerBookIds).not.toHaveBeenCalled();
     expect(section.books.map((book) => book.id)).toEqual([22]);
   });
@@ -808,7 +810,7 @@ describe('KoreaderCatalogService', () => {
 
     const result = await service.getDiscover(user);
 
-    expect(opdsBookService.getRandomBooks).toHaveBeenCalledWith(7, 12, false, user.contentFilters, {});
+    expect(opdsBookService.getRandomBooks).toHaveBeenCalledWith(7, 12, false, user.contentFilters, { collectionsOf: 7 });
     expect(result.discover).toHaveLength(1);
     expect(result.discover[0]).toEqual(expect.objectContaining({ id: 33, title: 'Frankenstein' }));
   });
@@ -845,7 +847,7 @@ describe('KoreaderCatalogService', () => {
 
     const res = await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { offset: 44, size: 12, sort: 'title' }));
 
-    expect(opdsBookService.getBooksPage).toHaveBeenCalledWith(4, 'title_asc', 4, 12, {}, false, user.contentFilters, 44);
+    expect(opdsBookService.getBooksPage).toHaveBeenCalledWith(4, 'title_asc', 4, 12, { collectionsOf: 4 }, false, user.contentFilters, 44);
     expect(res).toEqual(expect.objectContaining({ page: 4, offset: 44, size: 12, hasNext: true, hasPrevious: true }));
     expect(res.nextUrl).toBe('/api/v1/koreader/plugin/catalog/books?offset=56&size=12&sort=title');
     expect(res.previousUrl).toBe('/api/v1/koreader/plugin/catalog/books?offset=32&size=12&sort=title');
@@ -884,7 +886,7 @@ describe('KoreaderCatalogService', () => {
       'title_asc',
       2,
       12,
-      { libraryId: 3, excludeIds: [8, 9] },
+      { libraryId: 3, excludeIds: [8, 9], collectionsOf: 4 },
       false,
       user.contentFilters,
     );
@@ -902,7 +904,7 @@ describe('KoreaderCatalogService', () => {
       Object.assign(new KoreaderCatalogBooksSearchDto(), { page: 2, size: 12, sort: 'title', excludeIds: [] }),
     );
 
-    expect(opdsBookService.getBooksPage).toHaveBeenCalledWith(4, 'title_asc', 2, 12, {}, false, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenCalledWith(4, 'title_asc', 2, 12, { collectionsOf: 4 }, false, user.contentFilters);
     expect(res.nextUrl).toBe('/api/v1/koreader/plugin/catalog/books?page=3&size=12&sort=title');
   });
 
@@ -911,19 +913,19 @@ describe('KoreaderCatalogService', () => {
     const user = makeUser({ id: 11 });
 
     await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { sort: 'title', order: 'desc' }));
-    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'title_desc', 1, 20, {}, false, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'title_desc', 1, 20, { collectionsOf: 11 }, false, user.contentFilters);
 
     await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { sort: 'recently_added', order: 'asc' }));
-    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'recent_asc', 1, 20, {}, false, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'recent_asc', 1, 20, { collectionsOf: 11 }, false, user.contentFilters);
 
     await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { sort: 'recently_read', order: 'asc' }));
-    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'last_read_asc', 1, 20, {}, false, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'last_read_asc', 1, 20, { collectionsOf: 11 }, false, user.contentFilters);
 
     await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { sort: 'published' }));
-    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'published_asc', 1, 20, {}, false, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'published_asc', 1, 20, { collectionsOf: 11 }, false, user.contentFilters);
 
     await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { sort: 'published', order: 'desc' }));
-    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'published_desc', 1, 20, {}, false, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(11, 'published_desc', 1, 20, { collectionsOf: 11 }, false, user.contentFilters);
   });
 
   it('reports when a book was last opened, the newest across its files', async () => {
@@ -991,10 +993,10 @@ describe('KoreaderCatalogService', () => {
     const user = makeUser({ id: 12 });
 
     await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { sort: 'title' }));
-    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(12, 'title_asc', 1, 20, {}, false, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(12, 'title_asc', 1, 20, { collectionsOf: 12 }, false, user.contentFilters);
 
     await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { sort: 'recently_updated' }));
-    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(12, 'updated', 1, 20, {}, false, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenLastCalledWith(12, 'updated', 1, 20, { collectionsOf: 12 }, false, user.contentFilters);
   });
 
   it('maps section entries to scoped book links and content-filtered counts', async () => {
@@ -1018,7 +1020,7 @@ describe('KoreaderCatalogService', () => {
       }),
     );
     // The shelf count and its cover strip come from one scope, the same one the books page uses.
-    expect(opdsBookService.summarizeBooks).toHaveBeenCalledWith(7, { libraryId: 1 }, 3, false, user.contentFilters);
+    expect(opdsBookService.summarizeBooks).toHaveBeenCalledWith(7, { libraryId: 1, collectionsOf: 7 }, 3, false, user.contentFilters);
     expect(opdsBookService.countBooks).not.toHaveBeenCalled();
     expect(authors.items[0]!.booksHref).toContain('author=Frank+Herbert');
     expect(series.items[0]).toEqual(
@@ -1043,7 +1045,7 @@ describe('KoreaderCatalogService', () => {
 
     const section = await service.getSectionEntries(user, 'collections');
 
-    expect(opdsBookService.getUserCollections).toHaveBeenCalledWith(7, false, user.contentFilters, {});
+    expect(opdsBookService.getUserCollections).toHaveBeenCalledWith(7, false, user.contentFilters, { collectionsOf: 7 });
     expect(opdsBookService.countBooks).not.toHaveBeenCalled();
     expect(section.items).toEqual([
       {
@@ -1110,7 +1112,15 @@ describe('KoreaderCatalogService', () => {
     });
     const result = await service.getBooksPage(user, query);
 
-    expect(opdsBookService.getBooksPage).toHaveBeenCalledWith(9, 'updated', 2, 20, { libraryId: 1, q: 'dune' }, true, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenCalledWith(
+      9,
+      'updated',
+      2,
+      20,
+      { libraryId: 1, q: 'dune', collectionsOf: 9 },
+      true,
+      user.contentFilters,
+    );
     expect(result.items[0]).toEqual(
       expect.objectContaining({
         id: 10,
@@ -1358,7 +1368,7 @@ describe('KoreaderCatalogService', () => {
 
     expect(opdsBookService.getDistinctAuthorsPage).toHaveBeenCalledWith(
       7,
-      { q: 'her', limit: 60, offset: 60, sort: 'name', filter: undefined },
+      { q: 'her', limit: 60, offset: 60, sort: 'name', filter: undefined, collectionsOf: 7 },
       false,
       user.contentFilters,
     );
@@ -1378,9 +1388,18 @@ describe('KoreaderCatalogService', () => {
     const result = await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { seriesId: 42, sort: 'series' }));
 
     expect(result.seriesSummary).toEqual({ total: 6, finished: 2, reading: 1 });
-    expect(opdsBookService.getBooksPage).toHaveBeenNthCalledWith(1, 7, 'series_asc', 1, 20, { seriesId: 42 }, false, user.contentFilters);
+    expect(opdsBookService.getBooksPage).toHaveBeenNthCalledWith(
+      1,
+      7,
+      'series_asc',
+      1,
+      20,
+      { seriesId: 42, collectionsOf: 7 },
+      false,
+      user.contentFilters,
+    );
     // The summary is counted, not paged, and asks for no preview rows.
-    expect(opdsBookService.summarizeBooks).toHaveBeenCalledWith(7, { seriesId: 42 }, 0, false, user.contentFilters);
+    expect(opdsBookService.summarizeBooks).toHaveBeenCalledWith(7, { seriesId: 42, collectionsOf: 7 }, 0, false, user.contentFilters);
     expect(opdsBookService.getBooksPage).toHaveBeenCalledTimes(1);
   });
 
@@ -1394,7 +1413,7 @@ describe('KoreaderCatalogService', () => {
     await expect(page('reading')).resolves.toEqual(expect.objectContaining({ seriesSummary: { total: 3, finished: 4, reading: 3 } }));
     await expect(page('finished')).resolves.toEqual(expect.objectContaining({ seriesSummary: { total: 4, finished: 4, reading: 3 } }));
     await expect(page('unread')).resolves.toEqual(expect.objectContaining({ seriesSummary: { total: 3, finished: 4, reading: 3 } }));
-    expect(opdsBookService.summarizeBooks).toHaveBeenCalledWith(7, { seriesId: 42 }, 0, false, user.contentFilters);
+    expect(opdsBookService.summarizeBooks).toHaveBeenCalledWith(7, { seriesId: 42, collectionsOf: 7 }, 0, false, user.contentFilters);
   });
 
   it('omits the series summary for non-series listings', async () => {
@@ -1483,7 +1502,7 @@ describe('KoreaderCatalogService', () => {
 
       expect(opdsBookService.getDistinctAuthorsPage).toHaveBeenCalledWith(
         7,
-        { q: undefined, limit: 12, offset: 12, sort: 'name_desc', filter: 'reading' },
+        { q: undefined, limit: 12, offset: 12, sort: 'name_desc', filter: 'reading', collectionsOf: 7 },
         false,
         user.contentFilters,
       );
@@ -1584,7 +1603,7 @@ describe('KoreaderCatalogService', () => {
 
       const res = await service.getSectionEntries(user, 'smart-scopes');
 
-      expect(opdsBookService.summarizeBooks).toHaveBeenCalledWith(7, { smartScopeId: 3 }, 3, false, user.contentFilters);
+      expect(opdsBookService.summarizeBooks).toHaveBeenCalledWith(7, { smartScopeId: 3, collectionsOf: 7 }, 3, false, user.contentFilters);
       expect(res.items[0]).toEqual(
         expect.objectContaining({
           id: '3',
@@ -1650,7 +1669,7 @@ describe('KoreaderCatalogService', () => {
 
       const res = await service.getBooksPage(user, Object.assign(new KoreaderCatalogBooksQueryDto(), { sort, order, buckets: true, libraryId: 1 }));
 
-      expect(opdsBookService.getBookJumpBuckets).toHaveBeenCalledWith(7, opdsSort, { libraryId: 1 }, false, user.contentFilters);
+      expect(opdsBookService.getBookJumpBuckets).toHaveBeenCalledWith(7, opdsSort, { libraryId: 1, collectionsOf: 7 }, false, user.contentFilters);
       expect(res.buckets).toEqual([
         { key: 'A', index: 0 },
         { key: 'B', index: 4 },
@@ -1936,7 +1955,7 @@ describe('KoreaderCatalogService', () => {
 
       expect(opdsBookService.getBookManifestPage).toHaveBeenCalledWith(
         7,
-        { filters: { q: 'dune', readStatus: 'reading' }, afterId: undefined, limit: 25 },
+        { filters: { q: 'dune', readStatus: 'reading', collectionsOf: 7 }, afterId: undefined, limit: 25 },
         false,
         user.contentFilters,
       );
@@ -1954,7 +1973,12 @@ describe('KoreaderCatalogService', () => {
       opdsBookService.getBookManifestPage.mockResolvedValueOnce({ rows: [], hasNext: false });
       await service.getBulkManifest(user, makeQuery({ cursor: first.nextCursor! }));
 
-      expect(opdsBookService.getBookManifestPage).toHaveBeenLastCalledWith(7, { filters: {}, afterId: 42, limit: 100 }, false, user.contentFilters);
+      expect(opdsBookService.getBookManifestPage).toHaveBeenLastCalledWith(
+        7,
+        { filters: { collectionsOf: 7 }, afterId: 42, limit: 100 },
+        false,
+        user.contentFilters,
+      );
     });
 
     it('refuses a cursor minted for another user or another filter', async () => {
@@ -1978,7 +2002,12 @@ describe('KoreaderCatalogService', () => {
       opdsBookService.getBookManifestPage.mockResolvedValueOnce({ rows: [makeManifestRow({ id: 43 })], hasNext: true });
       const second = await service.getBulkManifest(user, makeQuery({ cursor: nextCursor! }));
 
-      expect(opdsBookService.getBookManifestPage).toHaveBeenLastCalledWith(7, { filters: {}, afterId: 42, limit: 100 }, false, user.contentFilters);
+      expect(opdsBookService.getBookManifestPage).toHaveBeenLastCalledWith(
+        7,
+        { filters: { collectionsOf: 7 }, afterId: 42, limit: 100 },
+        false,
+        user.contentFilters,
+      );
       expect(second.restartRequired).toBe(false);
       expect(second.manifestVersion).toBe('lib-v2');
       expect(second.items.map((item) => item.id)).toEqual([43]);
@@ -1989,7 +2018,12 @@ describe('KoreaderCatalogService', () => {
       opdsBookService.getBookManifestPage.mockResolvedValueOnce({ rows: [], hasNext: false });
       const third = await service.getBulkManifest(user, makeQuery({ cursor: second.nextCursor! }));
 
-      expect(opdsBookService.getBookManifestPage).toHaveBeenLastCalledWith(7, { filters: {}, afterId: 43, limit: 100 }, false, user.contentFilters);
+      expect(opdsBookService.getBookManifestPage).toHaveBeenLastCalledWith(
+        7,
+        { filters: { collectionsOf: 7 }, afterId: 43, limit: 100 },
+        false,
+        user.contentFilters,
+      );
       expect(third.restartRequired).toBe(false);
       expect(third.manifestVersion).toBe('lib-v3');
     });
@@ -2377,8 +2411,29 @@ describe('KoreaderCatalogService', () => {
   });
 });
 
+describe('KoreaderCatalogService collection narrowing', () => {
+  it('leaves books outside collections out of related rows but keeps the open book in its series strip', async () => {
+    const { service, opdsBookService } = makeService();
+    opdsBookService.findVisibleCollectionBookIds.mockResolvedValue(new Set([12]));
+
+    const detail = await service.getBookDetail(makeUser({ id: 7 }), 10);
+
+    expect(opdsBookService.findVisibleCollectionBookIds).toHaveBeenCalledWith(7, [10, 11, 10, 12, 11, 13]);
+    expect(detail.seriesMembers.map((member) => member.id)).toEqual([10]);
+    expect(detail.relatedSections).toEqual([expect.objectContaining({ id: 'author', books: [expect.objectContaining({ id: 12 })] })]);
+  });
+
+  it('lists books the device asks for by id whether or not a collection holds them', async () => {
+    const { service, opdsBookService } = makeService();
+
+    await service.getBooksPage(makeUser({ id: 7 }), Object.assign(new KoreaderCatalogBooksQueryDto(), { ids: [10, 11] }));
+
+    expect(opdsBookService.getBooksPage.mock.calls[0]![4]).toEqual({ ids: [10, 11] });
+  });
+});
+
 describe('KoreaderCatalogService for a reader hiding audiobook-only books', () => {
-  const NARROWED = { excludeAudioOnly: true };
+  const NARROWED = { excludeAudioOnly: true, collectionsOf: 7 };
 
   function hiding() {
     return makeService(null, undefined, true);
@@ -2400,7 +2455,7 @@ describe('KoreaderCatalogService for a reader hiding audiobook-only books', () =
     await service.getBooksPage(user, booksQuery({ q: 'dune' }));
 
     expect(koreaderService.hidesAudioOnlyBooks).toHaveBeenCalledWith(7);
-    expect(opdsBookService.getBooksPage.mock.calls[0]![4]).toEqual({ q: 'dune' });
+    expect(opdsBookService.getBooksPage.mock.calls[0]![4]).toEqual({ q: 'dune', collectionsOf: 7 });
   });
 
   it('narrows book lists, search, jump buckets and the series summary', async () => {
@@ -2420,7 +2475,7 @@ describe('KoreaderCatalogService for a reader hiding audiobook-only books', () =
 
     await service.getBooksPage(makeUser({ id: 7 }), booksQuery({ ids: [10, 11] }));
 
-    expect(opdsBookService.getBooksPage.mock.calls[0]![4]).toEqual({ ...NARROWED, ids: [10, 11] });
+    expect(opdsBookService.getBooksPage.mock.calls[0]![4]).toEqual({ excludeAudioOnly: true, ids: [10, 11] });
   });
 
   it('narrows the bulk manifest without binding its cursor to the setting', async () => {
@@ -2469,7 +2524,7 @@ describe('KoreaderCatalogService for a reader hiding audiobook-only books', () =
   });
 
   it('counts the browse badges over the books the lists show', async () => {
-    const { service, opdsBookService, browseCountsService } = hiding();
+    const { service, opdsBookService } = hiding();
     const user = makeUser({ id: 7 });
     opdsBookService.getAccessibleLibraryIds.mockResolvedValue([1, 2, 3]);
     opdsBookService.findAudioOnlyLibraryIds.mockResolvedValue([2]);
@@ -2479,23 +2534,20 @@ describe('KoreaderCatalogService for a reader hiding audiobook-only books', () =
     const dashboard = await service.getDashboard(user);
 
     expect(dashboard.browseCounts).toEqual(expect.objectContaining({ libraries: 2, authors: 40, series: 9 }));
-    expect(browseCountsService.getCounts).not.toHaveBeenCalled();
     expect(opdsBookService.findAudioOnlyLibraryIds).toHaveBeenCalledWith([1, 2, 3]);
     expect(opdsBookService.countVisibleAuthors).toHaveBeenCalledWith(7, false, user.contentFilters, NARROWED);
     expect(opdsBookService.countVisibleSeries).toHaveBeenCalledWith(7, false, user.contentFilters, NARROWED);
     expect(opdsBookService.countBooks).toHaveBeenCalledWith(7, { ...NARROWED, readStatus: 'reading' }, false, user.contentFilters);
   });
 
-  it('keeps the sidebar totals and every library for a reader who sees them', async () => {
-    const { service, opdsBookService, browseCountsService } = makeService();
+  it('keeps every library for a reader who sees them', async () => {
+    const { service, opdsBookService } = makeService();
     const user = makeUser({ id: 7 });
 
     await service.getDashboard(user);
     await service.getSectionEntries(user, 'libraries');
 
-    expect(browseCountsService.getCounts).toHaveBeenCalledWith(user);
     expect(opdsBookService.findAudioOnlyLibraryIds).not.toHaveBeenCalled();
-    expect(opdsBookService.countVisibleAuthors).not.toHaveBeenCalled();
   });
 
   it('selects dashboard sections with the narrowing, so hidden books cannot crowd a row', async () => {

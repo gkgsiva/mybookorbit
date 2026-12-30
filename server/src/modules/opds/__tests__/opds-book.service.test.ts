@@ -309,7 +309,7 @@ describe('OpdsBookService', () => {
     await expect(service.getUserCollections(8, false, filters)).resolves.toEqual([{ id: 4, name: 'Favorites', bookCount: 1 }]);
     expect(listSpy).toHaveBeenCalledWith(8, [2, 3], false, filters, []);
     await expect(service.countUserCollections(8)).resolves.toBe(3);
-    expect(countSpy).toHaveBeenCalledWith(8);
+    expect(countSpy).toHaveBeenCalledWith(8, [2, 3]);
   });
 
   it('returns user smartScopes', async () => {

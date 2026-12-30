@@ -7,6 +7,7 @@ import {
   closeReaderStateIsolationE2EContext,
   createLibraryWithFolder,
   createReaderStateIsolationE2EContext,
+  collectLibrary,
   createUserAndLogin,
   grantLibraryAccess,
   type CreatedLibrary,
@@ -153,17 +154,7 @@ describe('KOReader catalog hiding audiobook-only books (e2e)', { timeout: 300_00
     return keys.map((key) => books[key]!).sort((a, b) => a - b);
   }
 
-  const READABLE = [
-    'plain-epub',
-    'audio-primary-mixed',
-    'epub-primary-mixed',
-    'read-along',
-    'cover-only',
-    'comic',
-    'series-s1',
-    'series-s3',
-    'series-t2',
-  ];
+  const READABLE = ['plain-epub', 'audio-primary-mixed', 'epub-primary-mixed', 'read-along', 'comic', 'series-s1', 'series-s3', 'series-t2'];
   const AUDIO_ONLY = ['audio-only', 'mp3-folder', 'series-s2', 'series-t1', 'audio-library-m4b', 'audio-library-mp3'];
 
   beforeAll(async () => {
@@ -217,6 +208,7 @@ describe('KOReader catalog hiding audiobook-only books (e2e)', { timeout: 300_00
     await ctx.db
       .insert(schema.collectionBooks)
       .values(['plain-epub', 'audio-only', 'audio-library-m4b'].map((key) => ({ collectionId: collection!.id, bookId: books[key]! })));
+    for (const library of [mixed, audio]) await collectLibrary(ctx, reader.userId, library.libraryId);
     await ctx.db.insert(schema.smartScopes).values({
       userId: reader.userId,
       name: `${TOKEN} Everything`,
@@ -256,7 +248,7 @@ describe('KOReader catalog hiding audiobook-only books (e2e)', { timeout: 300_00
       [`${TOKEN} Mixed`, READABLE.length],
     ]);
     const collections = await catalog<KoreaderCatalogSectionResponse>('/sections/collections');
-    expect(collections.items.map((item) => item.count)).toEqual([1]);
+    expect(collections.items.find((item) => item.title === `${TOKEN} Shelf`)?.count).toBe(1);
     const scopes = await catalog<KoreaderCatalogSectionResponse>('/sections/smart-scopes');
     expect(scopes.items.map((item) => item.count)).toEqual([READABLE.length]);
 

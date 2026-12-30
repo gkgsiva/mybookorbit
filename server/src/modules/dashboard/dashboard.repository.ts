@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, min, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, min, notInArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { BOOK_FORMATS, isAudioFormat, type ContentFilterRules, type ReadStatus } from '@bookorbit/types';
 
@@ -9,14 +9,17 @@ import * as schema from '../../db/schema';
 import { audiobookProgress, bookFiles, bookMetadata, books, bookSeries, readingProgress, userBookStatus } from '../../db/schema';
 import { buildContentFilterClauses } from '../../common/utils/content-filter-sql.utils';
 import { excludeAudioOnlyBooks } from '../../common/utils/audio-only-book-sql.utils';
+import { inVisibleCollections } from '../../common/utils/visible-collection-books-sql.utils';
 import { seriesIndexSortKey, seriesOrderRank, seriesVolumeSortKey } from '../../common/utils/series-index-sql.utils';
 import { seriesUnitRank } from '../../common/utils/series-unit.utils';
 
 type Db = NodePgDatabase<typeof schema>;
 type UpNextInSeriesRow = { id: number };
-/** Narrows a shelf's selection for a reader whose device cannot play audio. Absent keeps every book. */
+/** Narrows a shelf's selection to what one reader's device shows. Absent keeps every book. */
 export interface ScrollerSelectionOptions {
   excludeAudioOnly?: boolean;
+  /** Keeps only books in a collection this user sees. */
+  collectionsOf?: number;
 }
 export interface RecentArrival {
   id: number;
@@ -37,8 +40,11 @@ const RANDOM_MAX_PIVOTS = 60;
 // condition; a null test in its place would leave the bound as a filter the scan cannot stop on.
 const POSTGRES_INTEGER_MAX = 2_147_483_647;
 
-function selectionClauses(options: ScrollerSelectionOptions): SQL[] {
-  return options.excludeAudioOnly ? [excludeAudioOnlyBooks()] : [];
+function selectionClauses(options: ScrollerSelectionOptions, bookId: SQLWrapper = books.id): SQL[] {
+  return [
+    ...(options.excludeAudioOnly ? [excludeAudioOnlyBooks(bookId)] : []),
+    ...(options.collectionsOf ? [inVisibleCollections(options.collectionsOf, bookId)] : []),
+  ];
 }
 
 @Injectable()
@@ -341,7 +347,8 @@ export class DashboardRepository {
     const filterSql = cfClauses.length > 0 ? sql`and ${sql.join(cfClauses, sql` and `)}` : sql``;
     // Like the read-status gate, this narrows candidates only: an audiobook-only volume still holds
     // its place, so the series waits on it rather than offering the volume after it.
-    const candidateSql = options.excludeAudioOnly ? sql`and ${excludeAudioOnlyBooks(sql.raw('os.id'))}` : sql``;
+    const candidateClauses = selectionClauses(options, sql.raw('os.id'));
+    const candidateSql = candidateClauses.length > 0 ? sql`and ${sql.join(candidateClauses, sql` and `)}` : sql``;
 
     // The read-status gate applies to candidates only. An abandoned volume stays in the window so
     // the series stops there instead of skipping ahead to the volume after it.

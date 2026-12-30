@@ -38,8 +38,9 @@ describe('OpdsCollectionRepository', () => {
     expect(text).toContain('left join "books" on');
     expect(text).toContain('"books"."status" = $1');
     expect(text).toContain('"books"."library_id" in ($2, $3)');
-    expect(text).toContain('("collections"."user_id" = $4 or "collections"."is_public" = $5)');
-    expect(params).toEqual(['present', 1, 2, 7, true]);
+    expect(text).toContain('("collections"."user_id" = $4 or ("collections"."is_public" = $5 and not exists');
+    expect(text).toContain('"collection_hierarchy"."library_id" not in ($6, $7)');
+    expect(params).toEqual(['present', 1, 2, 7, true, 1, 2]);
   });
 
   it('applies include and exclude content filters inside the book join', () => {
@@ -59,7 +60,7 @@ describe('OpdsCollectionRepository', () => {
     expect(bookJoin).toContain(' or exists');
     expect(bookJoin).toContain('not exists (select 1 from "book_tags"');
     expect(bookJoin).toContain('not exists (select 1 from "book_genres"');
-    expect(params).toEqual(['present', 1, 2, 11, 12, 13, 14, 7, true]);
+    expect(params).toEqual(['present', 1, 2, 11, 12, 13, 14, 7, true, 1, 2]);
   });
 
   it('lets superusers count every library but still excludes foreign private collections', () => {
@@ -84,7 +85,7 @@ describe('OpdsCollectionRepository', () => {
   it('uses the same visibility for dashboard totals without joining memberships', async () => {
     query.mockResolvedValueOnce({ rows: [['3']] });
 
-    await expect(repository.countVisibleForUser(7)).resolves.toBe(3);
+    await expect(repository.countVisibleForUser(7, null)).resolves.toBe(3);
 
     const [{ text }, params] = query.mock.calls[0] as [{ text: string }, unknown[]];
     expect(text).toContain('("collections"."user_id" = $1 or "collections"."is_public" = $2)');
