@@ -57,6 +57,13 @@ describe('ArrangeOptions', () => {
     expect(comics!.element.disabled).toBe(false)
   })
 
+  it('shows every library when none of the chosen ones is left', () => {
+    const wrapper = show({ libraryIds: [8, 9] })
+
+    expect(wrapper.get('[aria-label="All accessible libraries"]').attributes('aria-checked')).toBe('true')
+    expect(boxes(wrapper)).toHaveLength(0)
+  })
+
   it('switches the shelf layout and the sync', async () => {
     const wrapper = show()
 
