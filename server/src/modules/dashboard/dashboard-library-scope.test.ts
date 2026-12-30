@@ -12,10 +12,11 @@ describe('dashboard library scope', () => {
     expect(resolveDashboardLibraryIds([1, 3, 9, 12], user)).toEqual([3, 9]);
   });
 
-  it('returns no libraries when every saved selection has become inaccessible', () => {
+  it('uses every accessible library when none of the selected ones is left', () => {
     const user = makeUser({ settings: { dashboardConfig: { libraryIds: [8] } } });
 
-    expect(resolveDashboardLibraryIds([1, 2], user)).toEqual([]);
+    expect(resolveDashboardLibraryIds([1, 2], user)).toEqual([1, 2]);
+    expect(resolveDashboardLibraryIds([], user)).toEqual([]);
   });
 
   it.each([undefined, null, 'invalid', [], [0, -1, 1.5, Number.NaN]])(

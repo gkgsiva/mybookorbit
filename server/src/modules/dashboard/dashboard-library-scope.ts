@@ -27,7 +27,10 @@ export function resolveDashboardLibraryIds(accessibleLibraryIds: readonly number
   if (!selectedIds) return [...accessibleLibraryIds];
 
   const selected = new Set(selectedIds);
-  return accessibleLibraryIds.filter((id) => selected.has(id));
+  const libraryIds = accessibleLibraryIds.filter((id) => selected.has(id));
+  // The reader cannot choose an empty dashboard, so a choice with nothing left in it names only
+  // libraries that were deleted or are no longer shared, and it would hide every book for good.
+  return libraryIds.length > 0 ? libraryIds : [...accessibleLibraryIds];
 }
 
 export function scrollerLibraryIds(type: ScrollerType, libraryIds: readonly number[], user: RequestUser): number[] {

@@ -24,9 +24,13 @@ const LAYOUTS = [
   { value: SHELF_LAYOUT.TWO_COLUMNS, icon: Columns2, name: 'twoColumns', note: 'twoColumnsDescription' },
 ] as const
 
-const isEvery = computed(() => options.value.libraryIds === null)
-const chosen = computed(() => {
+/** A choice whose libraries are all gone counts as every library, as it does on the server. */
+const isEvery = computed(() => {
   const ids = options.value.libraryIds
+  return ids === null || !libraries.value.some((library) => ids.includes(library.id))
+})
+const chosen = computed(() => {
+  const ids = isEvery.value ? null : options.value.libraryIds
   return new Set(libraries.value.filter((library) => ids === null || ids.includes(library.id)).map((library) => library.id))
 })
 
