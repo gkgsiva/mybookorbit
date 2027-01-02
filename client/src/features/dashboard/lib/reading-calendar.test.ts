@@ -33,9 +33,27 @@ describe('readingCalendar', () => {
     expect(calendar.days[0]!.minutes).toBe(0)
   })
 
-  it('names a month where its first whole week begins, and not where the name has no room', () => {
+  it('names a month in the week that holds its first day', () => {
     const { months } = readingCalendar('2026-12-13', minutes, 5)
 
-    expect(months.map(key)).toEqual(['2026-11-16', undefined, undefined, '2026-12-07', undefined])
+    expect(months.map(key)).toEqual(['2026-11-22', undefined, '2026-12-06', undefined, undefined])
+  })
+
+  it.each([
+    ['2027-01-01', [undefined, '2027-01-01']],
+    ['2027-01-02', [undefined, '2027-01-02']],
+    ['2027-01-04', ['2027-01-03', undefined]],
+    ['2026-12-31', [undefined, undefined]],
+    ['2027-02-01', [undefined, '2027-02-01']],
+  ])('names the current month on %s, even when it has only just begun', (today, lastTwo) => {
+    const { months } = readingCalendar(today, [0], 17)
+
+    expect(months.slice(-2).map(key)).toEqual(lastTwo)
+  })
+
+  it('leaves out the first month when the next one follows too closely', () => {
+    const { months } = readingCalendar('2026-12-16', [0], 4)
+
+    expect(months.map(key)).toEqual([undefined, '2026-12-06', undefined, undefined])
   })
 })
