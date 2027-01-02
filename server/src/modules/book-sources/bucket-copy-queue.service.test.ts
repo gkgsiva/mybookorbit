@@ -7,6 +7,7 @@ import { text } from 'stream/consumers';
 
 import type { RequestUser } from '../../common/types/request-user';
 import type { BucketFilesService } from '../cloud-storage/bucket-files.service';
+import type { ServerFilesService } from '../cloud-storage/server-files.service';
 import type { BucketBooksRepository } from './bucket-books.repository';
 import { BucketCopyQueue } from './bucket-copy-queue.service';
 
@@ -17,27 +18,33 @@ describe('BucketCopyQueue', () => {
   let release: (() => void)[];
   let added: [number, string, string][];
   let queue: BucketCopyQueue;
+  const recordUse = vi.fn(() => Promise.resolve());
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'copy-queue-'));
     release = [];
     added = [];
-    const bucket = {
+    recordUse.mockClear();
+    const store = (name: string) => ({
       withLocalCopy: async (key: string, use: (path: string) => Promise<unknown>) => {
         await new Promise<void>((resolve) => release.push(resolve));
         if (key.includes('gone')) throw new Error('NoSuchKey');
         const path = join(dir, 'file');
-        await writeFile(path, `bytes of ${key}`);
+        await writeFile(path, `${name} bytes of ${key}`);
         return use(path);
       },
-    } as unknown as BucketFilesService;
+    });
     const upload = {
       addFileToBook: async (bookId: number, filename: string, stream: Readable) => {
         added.push([bookId, filename, await text(stream)]);
       },
     };
-    const uses = { recordUse: () => Promise.resolve() } as unknown as BucketBooksRepository;
-    queue = new BucketCopyQueue(bucket, { get: () => upload } as unknown as ModuleRef, uses);
+    queue = new BucketCopyQueue(
+      store('bucket') as unknown as BucketFilesService,
+      { get: () => upload } as unknown as ModuleRef,
+      { recordUse } as unknown as BucketBooksRepository,
+      store('server') as unknown as ServerFilesService,
+    );
   });
 
   afterEach(() => rm(dir, { recursive: true, force: true }));
@@ -64,12 +71,20 @@ describe('BucketCopyQueue', () => {
 
     await next();
     await vi.waitFor(() => expect(queue.bookStatus(10).state).toBe('done'));
-    expect(added).toEqual([[10, 'Dune.epub', 'bytes of old/Dune.epub']]);
+    expect(added).toEqual([[10, 'Dune.epub', 'bucket bytes of old/Dune.epub']]);
     expect(queue.bookStatus(11).state).toBe('waiting');
 
     await next();
     await vi.waitFor(() => expect(queue.libraryStatus(1)).toEqual({ running: false, total: 2, processed: 2, failed: 1 }));
     expect(queue.bookStatus(11)).toEqual({ state: 'error', error: 'NoSuchKey' });
+  });
+
+  it('copies from the server without counting it as a bucket file', async () => {
+    queue.add(1, [{ bookId: 12, key: 'done/Dune.epub', store: 'server' }], user);
+    await next();
+    await vi.waitFor(() => expect(queue.bookStatus(12).state).toBe('done'));
+    expect(added).toEqual([[12, 'Dune.epub', 'server bytes of done/Dune.epub']]);
+    expect(recordUse).not.toHaveBeenCalled();
   });
 
   it('lets a failed book be tried again', async () => {

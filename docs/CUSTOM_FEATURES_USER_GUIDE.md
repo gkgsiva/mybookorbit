@@ -149,10 +149,11 @@ See [HEROKU.md](HEROKU.md) for the folder layout and setup.
 
 ## Get files from the bucket, IRC, MyAnonamouse or scurry
 
-- Open a book, then **Files**, for **Choose from bucket**, **Get from IRC**, **Get from MyAnonamouse** and **Open in scurry**.
+- Open a book, then **Files**, for **Choose from bucket**, **Choose from server**, **Get from IRC**, **Get from MyAnonamouse** and **Open in scurry**.
 - **Get from MyAnonamouse** searches there, has your qBittorrent download the torrent you pick, and adds the ebook to the book. You can leave the page meanwhile. An administrator turns it on in **Settings**, then **Requests**.
 - Open a library and press **Create books from the bucket** to make books from ebook files you already have in S3: all clear ones at once, the others after a look.
 - Open a library and press **Match files from the bucket** to find files for all of its books without one.
+- **Choose from server** shows the book files on a server of your own and copies the one you pick to S3.
 - A file from the bucket is copied into the book's folder. The original stays where it is.
 - Which buttons show depends on the server's settings and your permissions. See [GET_BOOK_FILES.md](GET_BOOK_FILES.md).
 

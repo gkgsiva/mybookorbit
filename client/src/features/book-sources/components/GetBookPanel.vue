@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Cloud, Download, ExternalLink, Loader2, Magnet } from '@lucide/vue'
+import { Cloud, Download, ExternalLink, Loader2, Magnet, Server } from '@lucide/vue'
 import type { BucketFileSuggestion } from '@bookorbit/types'
 
 import { useBookSources } from '../composables/useBookSources'
@@ -13,7 +13,7 @@ import IrcPanel from './IrcPanel.vue'
 import MamDownloadCard from './MamDownloadCard.vue'
 import MamPanel from './MamPanel.vue'
 
-type Source = 'bucket' | 'irc' | 'mam'
+type Source = 'bucket' | 'server' | 'irc' | 'mam'
 
 const BUTTON =
   'inline-flex min-h-11 items-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -30,9 +30,10 @@ const open = ref<Source | null>(null)
 const wanted = computed(() => ({ title: props.title, authors: props.authors }))
 const query = computed(() => downloadQuery(wanted.value))
 const scurryLink = computed(() => scurrySearchUrl(sources.value?.scurryUrl ?? null, wanted.value))
-const hasSource = computed(
-  () => sources.value !== null && (sources.value.bucketEnabled || sources.value.ircEnabled || sources.value.mamEnabled || scurryLink.value !== null),
-)
+const hasSource = computed(() => {
+  const on = sources.value
+  return on !== null && (on.bucketEnabled || on.serverEnabled || on.ircEnabled || on.mamEnabled || scurryLink.value !== null)
+})
 const mamDownload = computed(() => mam.download.value)
 const mamError = computed(() => mam.error.value)
 const mamBusy = computed(() => mamDownload.value !== null && mamDownload.value.state !== 'error')
@@ -44,6 +45,10 @@ function toggle(source: Source) {
 
 function toggleBucket() {
   toggle('bucket')
+}
+
+function toggleServer() {
+  toggle('server')
 }
 
 function toggleIrc() {
@@ -72,6 +77,10 @@ function handlePick(key: string) {
   void copy(key)
 }
 
+function handleServerPick(key: string) {
+  void copy(key, 'server')
+}
+
 watch(
   () => props.bookId,
   () => {
@@ -96,6 +105,16 @@ onMounted(loadMamDownload)
       >
         <Cloud class="size-4" aria-hidden="true" /> {{ t('bookSources.bucket.choose') }}
       </button>
+      <button
+        v-if="sources.serverEnabled"
+        type="button"
+        :class="BUTTON"
+        :aria-expanded="open === 'server'"
+        data-test="server-toggle"
+        @click="toggleServer"
+      >
+        <Server class="size-4" aria-hidden="true" /> {{ t('bookSources.server.choose') }}
+      </button>
       <button v-if="sources.ircEnabled" type="button" :class="BUTTON" :aria-expanded="open === 'irc'" data-test="irc-toggle" @click="toggleIrc">
         <Download class="size-4" aria-hidden="true" /> {{ t('bookSources.irc.open') }}
       </button>
@@ -114,7 +133,23 @@ onMounted(loadMamDownload)
     </p>
     <MamDownloadCard v-if="mamDownload" :download="mamDownload" @choose="mam.choose" @stop="mam.stop" />
     <p v-if="mamError" class="text-xs text-destructive" role="alert">{{ mamError }}</p>
-    <BucketFilePicker v-if="open === 'bucket'" :key="bookId" :book-id="bookId" :known="suggestions" :disabled="copying" @pick="handlePick" />
+    <BucketFilePicker
+      v-if="open === 'bucket'"
+      :key="`bucket:${bookId}`"
+      store="bucket"
+      :book-id="bookId"
+      :known="suggestions"
+      :disabled="copying"
+      @pick="handlePick"
+    />
+    <BucketFilePicker
+      v-else-if="open === 'server'"
+      :key="`server:${bookId}`"
+      store="server"
+      :book-id="bookId"
+      :disabled="copying"
+      @pick="handleServerPick"
+    />
     <IrcPanel v-else-if="open === 'irc'" :key="bookId" :book-id="bookId" :initial-query="query" @added="handleAdded" />
     <MamPanel v-else-if="open === 'mam'" :key="bookId" :book-id="bookId" :initial-query="query" :disabled="mamBusy" @download="handleMamDownload" />
   </section>

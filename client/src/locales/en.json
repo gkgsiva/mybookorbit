@@ -22118,6 +22118,12 @@
       "copying": "Copying the file into this book's folder. The original stays where it is.",
       "copyFailed": "The file was not added: {reason}"
     },
+    "server": {
+      "choose": "Choose from server",
+      "search": "Search your server by author or title",
+      "noSuggestions": "No file on your server looks like this book.",
+      "loadFailed": "Your server could not be read. Check that it is on, then try again."
+    },
     "irc": {
       "open": "Get from IRC",
       "query": "Words to search for on IRC",

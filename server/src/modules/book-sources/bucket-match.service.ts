@@ -1,11 +1,20 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 
-import type { BooksWithoutFilePage, BucketCopyStatus, BucketFile, BucketFileSuggestion, BucketFolderPage, BucketMatchRun } from '@bookorbit/types';
+import type {
+  BookFileStoreName,
+  BooksWithoutFilePage,
+  BucketCopyStatus,
+  BucketFile,
+  BucketFileSuggestion,
+  BucketFolderPage,
+  BucketMatchRun,
+} from '@bookorbit/types';
 
 import type { RequestUser } from '../../common/types/request-user';
 import { mapWithConcurrency } from '../../common/utils/batch.utils';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { BucketFilesService, type BucketObject } from '../cloud-storage/bucket-files.service';
+import { ServerFilesService } from '../cloud-storage/server-files.service';
 import { LibraryService } from '../library/library.service';
 import { isSurely } from './auto-match-check';
 import { BookSourcesAccess } from './book-sources-access.service';
@@ -61,10 +70,15 @@ export class BucketMatchService {
     private readonly queue: BucketCopyQueue,
     private readonly access: BookSourcesAccess,
     private readonly libraries: LibraryService,
+    private readonly server: ServerFilesService,
   ) {}
 
-  private async index(fresh = false): Promise<BucketWordIndex> {
-    const files = await this.bucket.all({ fresh });
+  private files(store: BookFileStoreName) {
+    return store === 'server' ? this.server : this.bucket;
+  }
+
+  private async index(fresh = false, store: BookFileStoreName = 'bucket'): Promise<BucketWordIndex> {
+    const files = await this.files(store).all({ fresh });
     let index = this.indexes.get(files);
     if (!index) this.indexes.set(files, (index = new BucketWordIndex(files)));
     return index;
@@ -75,17 +89,17 @@ export class BucketMatchService {
     return { libraryId, contentFilters: user.isSuperuser ? undefined : user.contentFilters };
   }
 
-  async browse(prefix = ''): Promise<BucketFolderPage> {
-    const page = await this.bucket.browse(prefix);
+  async browse(prefix = '', store: BookFileStoreName = 'bucket'): Promise<BucketFolderPage> {
+    const page = await this.files(store).browse(prefix);
     return { folders: page.folders, files: page.files.map(describeBucketFile), truncated: page.truncated };
   }
 
   /** Files whose folder or name has a word starting with each word of the query. */
-  async search(q: string): Promise<BucketFile[]> {
+  async search(q: string, store: BookFileStoreName = 'bucket'): Promise<BucketFile[]> {
     const wanted = normalizeWords(q).split(' ').filter(Boolean);
     if (wanted.length === 0) return [];
     const found: BucketFile[] = [];
-    for (const file of await this.bucket.all()) {
+    for (const file of await this.files(store).all()) {
       const words = [...wordSet(file.key)];
       if (wanted.every((want) => words.some((word) => word.startsWith(want)))) found.push(describeBucketFile(file));
       if (found.length === SEARCH_LIMIT) break;
@@ -93,9 +107,9 @@ export class BucketMatchService {
     return found;
   }
 
-  async suggestions(bookId: number, user: RequestUser): Promise<BucketFileSuggestion[]> {
+  async suggestions(bookId: number, user: RequestUser, store: BookFileStoreName = 'bucket'): Promise<BucketFileSuggestion[]> {
     const book = await this.access.book(bookId, user);
-    return (await this.index()).best(book, SUGGESTIONS).map(suggestion);
+    return (await this.index(false, store)).best(book, SUGGESTIONS).map(suggestion);
   }
 
   async booksWithoutFile(libraryId: number, { page, size, q }: BooksWithoutFileDto, user: RequestUser): Promise<BooksWithoutFilePage> {
@@ -116,11 +130,13 @@ export class BucketMatchService {
     };
   }
 
-  async copyToBook(bookId: number, key: string, user: RequestUser): Promise<BucketCopyStatus> {
+  async copyToBook(bookId: number, key: string, user: RequestUser, store: BookFileStoreName = 'bucket'): Promise<BucketCopyStatus> {
     const book = await this.access.book(bookId, user);
     this.access.assertMayAddFiles(user);
-    if (!this.bucket.enabled() || !this.bucket.isForeignBook(key)) throw new BadRequestException('Not a book file in the bucket');
-    this.queue.add(book.libraryId, [{ bookId, key }], user);
+    const files = this.files(store);
+    if (!files.enabled() || !files.isForeignBook(key))
+      throw new BadRequestException(store === 'server' ? 'Not a book file on the server' : 'Not a book file in the bucket');
+    this.queue.add(book.libraryId, [{ bookId, key, store }], user);
     return this.queue.bookStatus(bookId);
   }
 

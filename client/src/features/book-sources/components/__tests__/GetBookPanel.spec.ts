@@ -26,8 +26,8 @@ describe('GetBookPanel', () => {
     vi.useFakeTimers()
     permissions.held = [Permission.ManageLibraries, Permission.LibraryUpload]
     answers = {
-      'GET ': { bucketEnabled: true, ircEnabled: false, mamEnabled: false, scurryUrl: 'http://nas:3000' },
-      'GET /books/5/suggestions': [FILE],
+      'GET ': { bucketEnabled: true, serverEnabled: false, ircEnabled: false, mamEnabled: false, scurryUrl: 'http://nas:3000' },
+      'GET /books/5/suggestions?store=bucket': [FILE],
       'POST /books/5/bucket-file': { state: 'waiting', error: null },
       'GET /books/5/bucket-file': { state: 'waiting', error: null },
     }
@@ -58,7 +58,7 @@ describe('GetBookPanel', () => {
     await flushPromises()
     await wrapper.get('[data-test="bucket-file-picker"] li button').trigger('click')
     await flushPromises()
-    expect(JSON.parse(api.mock.calls.find(([, init]) => init?.method === 'POST')![1]!.body as string)).toEqual({ key: FILE.key })
+    expect(JSON.parse(api.mock.calls.find(([, init]) => init?.method === 'POST')![1]!.body as string)).toEqual({ key: FILE.key, store: 'bucket' })
     expect(wrapper.emitted('added')).toBeUndefined()
 
     await vi.advanceTimersByTimeAsync(2000)
@@ -66,6 +66,21 @@ describe('GetBookPanel', () => {
     answers['GET /books/5/bucket-file'] = { state: 'done', error: null }
     await vi.advanceTimersByTimeAsync(2000)
     expect(wrapper.emitted('added')).toHaveLength(1)
+  })
+
+  it('browses the server and copies the file picked there', async () => {
+    answers['GET '] = { bucketEnabled: false, serverEnabled: true, ircEnabled: false, mamEnabled: false, scurryUrl: null }
+    answers['GET /books/5/suggestions?store=server'] = []
+    answers['GET /bucket/folder?prefix=&store=server'] = { folders: [], files: [{ ...FILE, key: 'Dune.epub', folder: '' }], truncated: false }
+    const wrapper = await mountPanel()
+    expect(wrapper.find('[data-test="bucket-toggle"]').exists()).toBe(false)
+    await wrapper.get('[data-test="server-toggle"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="bucket-file-picker"] button[aria-expanded]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="bucket-file-picker"] li button').trigger('click')
+    await flushPromises()
+    expect(JSON.parse(api.mock.calls.find(([, init]) => init?.method === 'POST')![1]!.body as string)).toEqual({ key: 'Dune.epub', store: 'server' })
   })
 
   it('shows why a file was refused', async () => {

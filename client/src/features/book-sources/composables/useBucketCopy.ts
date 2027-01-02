@@ -1,12 +1,12 @@
 import { ref } from 'vue'
-import type { BucketCopyStatus } from '@bookorbit/types'
+import type { BookFileStoreName, BucketCopyStatus } from '@bookorbit/types'
 
 import { copyBucketFile, fetchCopyStatus } from '../api/book-sources.api'
 import { usePolling } from './usePolling'
 
 const IDLE: BucketCopyStatus = { state: 'idle', error: null }
 
-/** Copies a bucket file to one book and follows it until it is there or failed. */
+/** Copies a file from the bucket or the book server to one book and follows it until it is there or failed. */
 export function useBucketCopy(bookId: () => number, onCopied: () => void) {
   const status = ref<BucketCopyStatus>(IDLE)
   const polling = usePolling(poll)
@@ -32,10 +32,10 @@ export function useBucketCopy(bookId: () => number, onCopied: () => void) {
     }
   }
 
-  async function copy(key: string) {
+  async function copy(key: string, store: BookFileStoreName = 'bucket') {
     status.value = { state: 'waiting', error: null }
     try {
-      if (apply(await copyBucketFile(bookId(), key))) polling.start()
+      if (apply(await copyBucketFile(bookId(), key, store))) polling.start()
     } catch (error) {
       fail(error)
     }

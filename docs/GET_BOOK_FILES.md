@@ -45,6 +45,73 @@ A check is due from 3:00 by the server's clock (UTC on Heroku, unless you set `T
 
 The S3 key must be allowed to list the whole bucket and read the files outside `S3_BASE_FOLDER`. The narrow policy in [HEROKU.md](HEROKU.md) does not allow that. Add `s3:ListBucket` without the prefix condition, and `s3:GetObject` on the folders to read from.
 
+## Your own server
+
+**Choose from server** on a book's **Files** tab shows the book files in a folder on a server of yours, such as the one your downloads end up on. Pick one and BookOrbit copies it into the book's folder in S3. It suggests files that fit the title and author, and you can search or browse the folders. The button shows once the three config vars below are set.
+
+On the server runs [rclone](https://rclone.org/commands/rclone_serve_s3/), which offers the folder read-only. BookOrbit cannot change, move or delete anything there. BookOrbit asks the server only when somebody opens the picker or picks a file.
+
+### Set up the server
+
+You need a domain name that points to the server, such as `books.example.com`, and a firewall that lets ports 80 and 443 in. On Google Cloud that is **Allow HTTP traffic** and **Allow HTTPS traffic** on the VM. Heroku has no fixed address, so the firewall cannot allow only BookOrbit; the key and HTTPS protect the folder.
+
+1. Make a key. Run `openssl rand -hex 32` and keep the result for steps 2 and 4.
+2. In a new folder on the server, make a file `.env`:
+
+   ```sh
+   BOOK_SERVER_DOMAIN=books.example.com
+   BOOK_SERVER_ACCESS_KEY=bookorbit
+   BOOK_SERVER_SECRET_KEY=the-result-of-step-1
+   ```
+
+   And beside it `docker-compose.yml`:
+
+   ```yaml
+   services:
+     book-server:
+       image: rclone/rclone:1.76
+       restart: unless-stopped
+       command: serve s3 /data --read-only --etag-hash= --dir-cache-time=10s --addr=:8080
+       environment:
+         RCLONE_AUTH_KEY: '"${BOOK_SERVER_ACCESS_KEY},${BOOK_SERVER_SECRET_KEY}"'
+       volumes:
+         - /path/on/the/server/finished:/data/books:ro # change only the part before the first colon
+
+     caddy:
+       image: caddy:2
+       restart: unless-stopped
+       command: caddy reverse-proxy --from ${BOOK_SERVER_DOMAIN} --to book-server:8080
+       ports:
+         - "80:80"
+         - "443:443"
+       volumes:
+         - caddy:/data
+
+   volumes:
+     caddy:
+   ```
+
+   Caddy gets the HTTPS certificate by itself. If the server already has a web server on ports 80 and 443, leave `caddy` out, give `book-server` the line `ports: ['127.0.0.1:8085:8080']`, and have your web server pass the domain on to `127.0.0.1:8085` with the `Host` header unchanged.
+
+3. Run `docker compose up -d`. `https://books.example.com` should now answer with an "access denied" message: nobody gets in without the key.
+4. Give BookOrbit the address and the key:
+
+   ```sh
+   heroku config:set --app your-app \
+     BOOK_SERVER_URL=https://books.example.com \
+     BOOK_SERVER_ACCESS_KEY=bookorbit \
+     BOOK_SERVER_SECRET_KEY=the-result-of-step-1
+   ```
+
+### Good to know
+
+- **Unfinished files:** share a folder that holds only finished files, or have your download program give unfinished ones another ending. In qBittorrent that is **Append .!qB extension to incomplete files**. Otherwise a half-finished book can be picked.
+- **Only book files** are listed. Share only the folder with books all the same: whoever has the key can read everything in it.
+- **The original stays** where it is, under its own name.
+- **A new file** shows when you browse within about 10 seconds, and in the search and suggestions within about a minute.
+- One file at a time is added to a book, so an audiobook in many tracks is better uploaded in another way.
+- The book has to be in BookOrbit first. **Create books from the bucket** and the nightly check do not look on the server.
+
 ## IRC
 
 **Get from IRC** searches an IRC book channel for the author and title, ranks the results, and adds the one you pick to the book. Defaults are `#ebooks` on IRCHighway. Set `IRC_ENABLED=false` to turn it off.

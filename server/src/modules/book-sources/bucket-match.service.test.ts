@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 import type { RequestUser } from '../../common/types/request-user';
 import type { BucketFilesService, BucketObject } from '../cloud-storage/bucket-files.service';
+import type { ServerFilesService } from '../cloud-storage/server-files.service';
 import type { LibraryService } from '../library/library.service';
 import type { BookSourcesAccess } from './book-sources-access.service';
 import type { BookSourcesRepository, WantedBook } from './book-sources.repository';
@@ -24,6 +25,7 @@ describe('BucketMatchService', () => {
 
   const repo = { page: vi.fn(), after: vi.fn() };
   const bucket = { all: vi.fn(), browse: vi.fn(), enabled: vi.fn(), isForeignBook: vi.fn(), readRange: vi.fn() };
+  const server = { all: vi.fn(), browse: vi.fn(), enabled: vi.fn(), isForeignBook: vi.fn() };
   const queue = { add: vi.fn(), bookStatus: vi.fn(), libraryStatus: vi.fn() };
   const access = { book: vi.fn(), assertMayAddFiles: vi.fn() };
   const libraries = { verifyAccess: vi.fn() };
@@ -45,6 +47,7 @@ describe('BucketMatchService', () => {
       queue as unknown as BucketCopyQueue,
       access as unknown as BookSourcesAccess,
       libraries as unknown as LibraryService,
+      server as unknown as ServerFilesService,
     );
   });
 
@@ -66,6 +69,22 @@ describe('BucketMatchService', () => {
     expect(await service.search(' - ')).toEqual([]);
   });
 
+  it('looks on the server when asked to, and copies from there', async () => {
+    const file = { key: 'done/Frank Herbert - Dune.epub', size: 9 };
+    server.all.mockResolvedValue([file]);
+    server.browse.mockResolvedValue({ folders: ['done'], files: [], truncated: false });
+    expect(await service.browse('', 'server')).toEqual({ folders: ['done'], files: [], truncated: false });
+    expect((await service.search('dune', 'server')).map(({ key }) => key)).toEqual([file.key]);
+    expect((await service.suggestions(1, user, 'server')).map(({ key }) => key)).toEqual([file.key]);
+    expect(bucket.all).not.toHaveBeenCalled();
+
+    await expect(service.copyToBook(1, file.key, user, 'server')).rejects.toThrow('Not a book file on the server');
+    server.enabled.mockReturnValue(true);
+    server.isForeignBook.mockReturnValue(true);
+    await service.copyToBook(1, file.key, user, 'server');
+    expect(queue.add).toHaveBeenCalledWith(dune.libraryId, [{ bookId: 1, key: file.key, store: 'server' }], user);
+  });
+
   it('suggests the files named like the book', async () => {
     expect((await service.suggestions(1, user))[0]).toMatchObject({ key: files[0].key, name: 'Frank Herbert - Dune.epub' });
   });
@@ -83,7 +102,7 @@ describe('BucketMatchService', () => {
 
   it('copies only book files of the bucket, for people who may add files', async () => {
     await service.copyToBook(1, files[0].key, user);
-    expect(queue.add).toHaveBeenCalledWith(1, [{ bookId: 1, key: files[0].key }], user);
+    expect(queue.add).toHaveBeenCalledWith(1, [{ bookId: 1, key: files[0].key, store: 'bucket' }], user);
 
     bucket.isForeignBook.mockReturnValue(false);
     await expect(service.copyToBook(1, 'secret.env', user)).rejects.toThrow(BadRequestException);

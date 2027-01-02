@@ -22,6 +22,8 @@ import { LocalCacheService } from './local-cache.service';
 import { FilesystemStorageProvider } from './providers/filesystem-storage.provider';
 import { S3StorageProvider } from './providers/s3-storage.provider';
 import { STORAGE_PROVIDER, type StorageProvider } from './providers/storage-provider';
+import { serverFilesConfig } from './server-files.config';
+import { createServerFilesStore, SERVER_FILES_STORE, ServerFilesService } from './server-files.service';
 import { StorageFoldersRepository } from './storage-folders.repository';
 import { StorageFoldersService } from './storage-folders.service';
 
@@ -31,7 +33,7 @@ import { StorageFoldersService } from './storage-folders.service';
  * with STORAGE_DRIVER unset every service here is a no-op.
  */
 @Module({
-  imports: [ConfigModule.forFeature(cloudStorageConfig)],
+  imports: [ConfigModule.forFeature(cloudStorageConfig), ConfigModule.forFeature(serverFilesConfig)],
   controllers: [CloudStorageController],
   providers: [
     {
@@ -43,6 +45,11 @@ import { StorageFoldersService } from './storage-folders.service';
         return null;
       },
     },
+    {
+      provide: SERVER_FILES_STORE,
+      inject: [serverFilesConfig.KEY],
+      useFactory: (config: ConfigType<typeof serverFilesConfig>): StorageProvider | null => createServerFilesStore(config.server),
+    },
     { provide: APP_INTERCEPTOR, useClass: CloudHydrationInterceptor },
     CloudStorageSettings,
     LocalCacheService,
@@ -53,6 +60,7 @@ import { StorageFoldersService } from './storage-folders.service';
     StorageFoldersRepository,
     StorageFoldersService,
     BucketFilesService,
+    ServerFilesService,
     HelperMailbox,
     CloudFileResponder,
     CloudFolderScanService,
@@ -61,6 +69,6 @@ import { StorageFoldersService } from './storage-folders.service';
     CloudHooksRegistrar,
     CloudLibraryLifecycleListener,
   ],
-  exports: [BucketFilesService, HelperMailbox],
+  exports: [BucketFilesService, ServerFilesService, HelperMailbox],
 })
 export class CloudStorageModule {}

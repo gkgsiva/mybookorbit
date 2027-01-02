@@ -2,11 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { createReadStream } from 'fs';
 
-import type { BucketCopyStatus, BucketMatchStatus } from '@bookorbit/types';
+import type { BookFileStoreName, BucketCopyStatus, BucketMatchStatus } from '@bookorbit/types';
 
 import type { RequestUser } from '../../common/types/request-user';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { BucketFilesService } from '../cloud-storage/bucket-files.service';
+import { ServerFilesService } from '../cloud-storage/server-files.service';
 import { UploadService } from '../upload/upload.service';
 import { BucketBooksRepository } from './bucket-books.repository';
 
@@ -15,6 +16,8 @@ const MAX_REMEMBERED = 1000;
 export interface CopyTask {
   bookId: number;
   key: string;
+  /** Where the key is, when not in the bucket. */
+  store?: BookFileStoreName;
   /** Asked when its turn comes, which can be long after it was queued. False leaves the book alone. */
   before?: () => Promise<boolean>;
   after?: (error: string | null) => Promise<void>;
@@ -33,7 +36,7 @@ interface Run {
 const IDLE: BucketMatchStatus = { running: false, total: 0, processed: 0, failed: 0 };
 
 /**
- * Copies bucket files into the folders of books, one at a time per library, because a large file can
+ * Copies files from the bucket or the book server into the folders of books, one at a time per library, because a large file can
  * take longer than one request may. Kept in memory: a restart drops what is waiting, and matching
  * again picks up the books that still have no file.
  */
@@ -47,6 +50,7 @@ export class BucketCopyQueue {
     private readonly bucket: BucketFilesService,
     private readonly moduleRef: ModuleRef,
     private readonly uses: BucketBooksRepository,
+    private readonly server: ServerFilesService,
   ) {}
 
   libraryStatus(libraryId: number): BucketMatchStatus {
@@ -109,17 +113,17 @@ export class BucketCopyQueue {
     );
   }
 
-  private async copy({ bookId, key, user, before, after }: QueuedTask): Promise<'done' | 'failed' | 'skipped'> {
+  private async copy({ bookId, key, store = 'bucket', user, before, after }: QueuedTask): Promise<'done' | 'failed' | 'skipped'> {
     try {
       if (before && !(await before())) {
         this.books.delete(bookId);
         return 'skipped';
       }
       const filename = key.slice(key.lastIndexOf('/') + 1);
-      await this.bucket.withLocalCopy(key, (path) =>
+      await (store === 'server' ? this.server : this.bucket).withLocalCopy(key, (path) =>
         this.moduleRef.get(UploadService, { strict: false }).addFileToBook(bookId, filename, createReadStream(path), user),
       );
-      await this.uses.recordUse(key, bookId);
+      if (store === 'bucket') await this.uses.recordUse(key, bookId);
       await after?.(null);
       this.remember(bookId, { state: 'done', error: null });
       return 'done';
@@ -127,7 +131,7 @@ export class BucketCopyQueue {
       const message = err instanceof Error ? err.message : String(err);
       this.remember(bookId, { state: 'error', error: message.slice(0, 300) });
       this.logger.warn(
-        `[book_sources.copy_file] [fail] bookId=${bookId} key="${sanitizeLogValue(key)}" errorClass=${err instanceof Error ? err.name : 'Error'} error="${sanitizeLogValue(message)}" - bucket file not added`,
+        `[book_sources.copy_file] [fail] bookId=${bookId} store=${store} key="${sanitizeLogValue(key)}" errorClass=${err instanceof Error ? err.name : 'Error'} error="${sanitizeLogValue(message)}" - file not added`,
       );
       await after?.(message.slice(0, 300)).catch(() => undefined);
       return 'failed';
