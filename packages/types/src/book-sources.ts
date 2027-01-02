@@ -22,8 +22,6 @@ export interface BucketFolderPage {
 export interface BookSources {
   bucketEnabled: boolean;
   ircEnabled: boolean;
-  /** MyAnonamouse downloads through the helper beside qBittorrent. */
-  mamEnabled: boolean;
   /** The scurry address, or null when SCURRY_URL is not set. */
   scurryUrl: string | null;
 }

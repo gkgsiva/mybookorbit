@@ -16598,7 +16598,6 @@
       "openLibrary": "Open library",
       "openBook": "Open book",
       "emailSettings": "Email settings",
-      "chooseFile": "Choose file",
       "viewBooks": "View books"
     },
     "empty": "No notifications yet",
@@ -16625,15 +16624,9 @@
       "comingOut": "{title}, out on {date}",
       "andMore": "{titles} and {count, plural, one {# more} other {# more}}"
     },
-    "bookDownloads": {
-      "readyTitle": "Ready to read: {title}",
-      "needsChoiceTitle": "Choose a file: {title}",
-      "needsChoiceMessage": "The torrent holds several books.",
-      "failedTitle": "Download failed: {title}"
-    },
     "device": {
       "label": "Notifications on this device",
-      "hint": "Shows new books and finished downloads as notifications, even when BookOrbit is closed.",
+      "hint": "Shows new books as notifications, even when BookOrbit is closed.",
       "needsInstall": "On an iPhone or iPad this works only in the installed app. Add BookOrbit to your Home Screen, open it from there and turn this on.",
       "unsupported": "This browser cannot receive notifications. An iPhone or iPad needs iOS 16.4 or later.",
       "blocked": "Notifications from BookOrbit are blocked. Allow them in the settings of your browser or device.",
@@ -16716,10 +16709,6 @@
         "followedBooks": {
           "label": "Followed authors and series",
           "description": "When an author or series you follow has a new book."
-        },
-        "bookDownloads": {
-          "label": "MyAnonamouse downloads",
-          "description": "When a download is in your library, needs you to choose a file, or fails."
         },
         "fileWriteBack": {
           "label": "File write-back",
@@ -22128,53 +22117,6 @@
       "download": "Download",
       "downloadNamed": "Download {name}",
       "showMore": "{count, plural, one {Show # more} other {Show # more}}"
-    },
-    "mam": {
-      "switch": {
-        "title": "MyAnonamouse",
-        "label": "Get books from MyAnonamouse",
-        "hint": "Adds a search to the Files tab of a book for people who manage libraries. The helper beside your qBittorrent does the work, so set it up first. While this is off, BookOrbit asks nothing of the helper or MyAnonamouse.",
-        "saveFailed": "The setting was not saved: {reason}"
-      },
-      "open": "Get from MyAnonamouse",
-      "query": "Words to search for on MyAnonamouse",
-      "search": "Search",
-      "searching": "Searching MyAnonamouse",
-      "noResults": "Nothing on MyAnonamouse looks like this book.",
-      "helperQuiet": "The helper on your server is not answering. Check that its container is running.",
-      "seeders": "{count, plural, one {# seeder} other {# seeders}}",
-      "freeleech": "Freeleech",
-      "vip": "VIP only",
-      "snatched": "Downloaded before",
-      "account": {
-        "ratio": "Ratio {ratio}",
-        "points": "{count, plural, one {# bonus point} other {# bonus points}}",
-        "wedges": "{count, plural, one {# wedge} other {# wedges}}",
-        "toSeed": "{count, plural, one {# torrent still to seed} other {# torrents still to seed}}",
-        "toSeedOf": "{count} of {limit} allowed torrents still to seed"
-      },
-      "useWedge": "Spend a freeleech wedge on the torrent I download, unless it is already freeleech",
-      "download": "Download",
-      "downloadNamed": "Download {name}",
-      "busy": "Another download for this book is under way.",
-      "showMore": "{count, plural, one {Show # more} other {Show # more}}",
-      "progress": "Download progress",
-      "state": {
-        "waiting": "Waiting for the helper",
-        "downloading": "qBittorrent is downloading it: {percent}%",
-        "choose": "This torrent has several books. Choose the file for this one.",
-        "copying": "Copying the file to your bucket",
-        "copied": "Adding the file to this book",
-        "adding": "Adding the file to this book",
-        "error": "The file was not added: {reason}"
-      },
-      "background": "You can leave this page. The file is added when it is ready.",
-      "retrying": "Trying again: {reason}",
-      "use": "Use",
-      "useNamed": "Use {name}",
-      "stop": "Stop waiting",
-      "stopHint": "qBittorrent keeps the torrent.",
-      "dismiss": "Dismiss"
     },
     "scurry": {
       "open": "Open in scurry"

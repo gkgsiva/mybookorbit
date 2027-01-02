@@ -26,7 +26,6 @@ import RequestsSettings from '../RequestsSettings.vue'
 
 /** The panels fetch on mount; this page is only about which one of them is on screen. */
 const stubs = {
-  MamSwitchCard: true,
   RequestIndexersPanel: { template: '<div>sources panel</div>' },
   DownloadClientsPanel: { template: '<div>clients panel</div>' },
   RequestAutomationPanel: { template: '<div>automation panel</div>' },

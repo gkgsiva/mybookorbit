@@ -7,11 +7,6 @@ import { fetchBookSources } from '../api/book-sources.api'
 const sources = ref<BookSources | null>(null)
 let inflight: Promise<void> | null = null
 
-/** Makes the next book that is opened ask the server again. */
-export function forgetBookSources() {
-  sources.value = null
-}
-
 /** How this server can get files for books. Stays null for people who may not use it. */
 export function useBookSources() {
   const { hasPermission } = usePermissions()

@@ -9,27 +9,14 @@ export interface NewBookNotificationCopy {
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
-const DOWNLOAD_TITLES: Partial<Record<string, string>> = {
-  [NotificationType.BookDownloadReady]: 'readyTitle',
-  [NotificationType.BookDownloadNeedsChoice]: 'needsChoiceTitle',
-  [NotificationType.BookDownloadFailed]: 'failedTitle',
-}
-
-/** Words new books of followed authors and series, and finished downloads, in the reader's locale. */
+/** Words new books of followed authors and series in the reader's locale. */
 export function newBookNotificationCopy(
-  notification: { type: string; message: string | null; meta: Record<string, unknown> | null },
+  notification: { type: string; meta: Record<string, unknown> | null },
   t: Translate,
 ): NewBookNotificationCopy | null {
-  const { type, message, meta } = notification
-  if (!meta) return null
-  if (type === NotificationType.FollowedBooksFound) return followedBooks(meta as Partial<FollowedBooksMeta>, t)
-
-  const titleKey = DOWNLOAD_TITLES[type]
-  if (!titleKey || typeof meta.bookTitle !== 'string') return null
-  return {
-    title: t(`notifications.bookDownloads.${titleKey}`, { title: meta.bookTitle }),
-    message: type === NotificationType.BookDownloadNeedsChoice ? t('notifications.bookDownloads.needsChoiceMessage') : message,
-  }
+  const { type, meta } = notification
+  if (!meta || type !== NotificationType.FollowedBooksFound) return null
+  return followedBooks(meta as Partial<FollowedBooksMeta>, t)
 }
 
 function followedBooks(meta: Partial<FollowedBooksMeta>, t: Translate): NewBookNotificationCopy | null {
