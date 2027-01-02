@@ -55,66 +55,24 @@ On the server runs [rclone](https://rclone.org/commands/rclone_serve_s3/), which
 
 These steps use the server's external IP address, here `203.0.113.10`. No domain name is needed.
 
-1. **Keep the address the same.** An address that Google Cloud gave by default can change when the VM is stopped and started. In the Google Cloud console, open **VPC network**, then **IP addresses**, and [reserve it as a static address](https://docs.cloud.google.com/compute/docs/ip-addresses/configure-static-external-ip-address). If the address changes later, repeat steps 2, 4 and 5.
-2. On the server, make a folder with a key and a certificate for the address. Use your own IP address in the first line:
+1. **Keep the address the same.** An address that Google Cloud gave by default can change when the VM is stopped and started. In the Google Cloud console, open **VPC network**, then **IP addresses**, and [reserve it as a static address](https://docs.cloud.google.com/compute/docs/ip-addresses/configure-static-external-ip-address).
+2. **Open port 8443.** In the console, open **VPC network**, then **Firewall**, then **Create firewall rule**. Choose **All instances in the network**, source `0.0.0.0/0` and TCP port `8443`. Heroku has no fixed address, so the rule cannot allow only BookOrbit.
+3. **Start the book server.** On the server, as yourself and not as root:
 
    ```sh
-   SERVER_IP=203.0.113.10
-   mkdir -p book-server/certs && cd book-server
-   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
-     -subj "/CN=book-server" -addext "subjectAltName=IP:$SERVER_IP" \
-     -keyout certs/key.pem -out certs/cert.pem
-   [ -f .env ] || printf 'BOOKS_FOLDER=%s\nBOOK_SERVER_SECRET_KEY=%s\n' "$HOME" "$(openssl rand -hex 32)" > .env
-   chmod 600 .env certs/key.pem
+   curl -fsSLO https://raw.githubusercontent.com/gkgsiva/mybookorbit/main-new/scripts/book-server/setup.sh
+   bash setup.sh
    ```
 
-   Run this as yourself, not as root: `BOOKS_FOLDER` in `.env` is then your home folder. To share another folder, change that line.
+   It makes the folder `~/book-server` with a secret key, a certificate for the address and its own `docker-compose.yml`, and starts one container. Other containers and Compose files are left alone. Outside Google Cloud, put the address in front: `SERVER_IP=203.0.113.10 bash setup.sh`.
 
-3. In that folder, make `docker-compose.yml`:
+4. **Tell BookOrbit.** The script ends with four config vars: `BOOK_SERVER_URL`, `BOOK_SERVER_ACCESS_KEY`, `BOOK_SERVER_SECRET_KEY` and `BOOK_SERVER_CERT`. On Heroku, open the app's **Settings**, then **Config Vars**, and add them.
 
-   ```yaml
-   services:
-     book-server:
-       image: rclone/rclone:1.76
-       restart: unless-stopped
-       command:
-         - serve
-         - s3
-         - /data
-         - --read-only
-         - --etag-hash=
-         - --dir-cache-time=10s
-         - --addr=:8443
-         - --cert=/certs/cert.pem
-         - --key=/certs/key.pem
-         - --ignore-case
-         # Hidden files and folders stay private, and of the rest only book files are handed out.
-         - --filter=- .*
-         - --filter=- .*/**
-         - --filter=+ *.{epub,kepub,pdf,mobi,azw,azw3,fb2,cbz,cbr,cb7,djvu,mp3,m4a,m4b,ogg,opus,flac}
-         - --filter=- *
-       environment:
-         RCLONE_AUTH_KEY: '"bookorbit,${BOOK_SERVER_SECRET_KEY}"'
-       ports:
-         - "8443:8443"
-       volumes:
-         - ./certs:/certs:ro
-         - ${BOOKS_FOLDER}:/data/books:ro
-   ```
-
-4. Run `docker compose up -d --force-recreate`, and let port 8443 in through the firewall. In the Google Cloud console that is **VPC network**, **Firewall**, **Create firewall rule** with source `0.0.0.0/0` and TCP port `8443`. Heroku has no fixed address, so the rule cannot allow only BookOrbit.
-5. On Heroku, open the app's **Settings**, then **Config Vars**, and add these four:
-
-   | Variable                 | Value                                   |
-   | ------------------------ | --------------------------------------- |
-   | `BOOK_SERVER_URL`        | `https://203.0.113.10:8443`             |
-   | `BOOK_SERVER_ACCESS_KEY` | `bookorbit`                             |
-   | `BOOK_SERVER_SECRET_KEY` | The value in `.env`, after the `=`      |
-   | `BOOK_SERVER_CERT`       | What `base64 -w0 certs/cert.pem` prints |
+If the address changes later, run `bash setup.sh` again and update `BOOK_SERVER_URL` and `BOOK_SERVER_CERT`. To share another folder than your home folder, change `BOOKS_FOLDER` in `~/book-server/.env` and run `docker compose up -d` there.
 
 **What protects the files:** the connection is encrypted, BookOrbit accepts only the certificate in `BOOK_SERVER_CERT`, and nobody gets a file without the secret key. A browser warns about the certificate when you open the address, and then shows "access denied". Both are as they should be. Never share `.env` or `certs/key.pem`.
 
-**What a home folder gives away:** the filter in step 3 works on the server itself, so even someone with the secret key cannot fetch `.ssh`, `.env`, other hidden files, app settings or documents that are not books. They could fetch every PDF and audio file, private ones too, and see the names of the folders. Keep such files out of `BOOKS_FOLDER`, or add a line like `- --filter=- /books/Private/**` above the other filters.
+**What a home folder gives away:** the filters in `docker-compose.yml` work on the server itself, so even someone with the secret key cannot fetch `.ssh`, `.env`, other hidden files, app settings or documents that are not books. They could fetch every PDF and audio file, private ones too, and see the names of the folders. Keep such files out of `BOOKS_FOLDER`, or add a line like `- --filter=- /books/Private/**` above the other filters.
 
 **Without HTTPS:** leave out `--cert`, `--key` and `BOOK_SERVER_CERT`, and use `http://` in `BOOK_SERVER_URL`. It works, and the secret key itself is never sent. But anyone along the way can see the file names and copy the books. Prefer the steps above.
 
@@ -124,8 +82,9 @@ These steps use the server's external IP address, here `203.0.113.10`. No domain
 
 - **Unfinished files:** have your download program give unfinished files another ending, or share a folder that holds only finished ones. In qBittorrent that is **Append .!qB extension to incomplete files**. Otherwise a half-finished book can be picked.
 - **Only book files** are listed, but folders without books show too.
-- **Shortcuts** (symbolic links) are not followed. To add a folder from elsewhere on the server, make an empty folder `disk` in your home folder and add `- /mnt/disk/books:/data/books/disk:ro` under `volumes`.
+- **Shortcuts** (symbolic links) are not followed. To add a folder from elsewhere on the server, make an empty folder `disk` in your home folder and add `- /mnt/disk/books:/data/books/disk:ro` under `volumes` in `~/book-server/docker-compose.yml`.
 - **The original stays** where it is, under its own name.
+- **Cost:** each copied book counts as outbound traffic of the server. Google Cloud's free tier includes [1 GB a month](https://docs.cloud.google.com/free/docs/free-cloud-features).
 - **A new file** shows when you browse within about 10 seconds, and in the search and suggestions within about a minute.
 - One file at a time is added to a book, so an audiobook in many tracks is better uploaded in another way.
 - The book has to be in BookOrbit first. **Create books from the bucket** and the nightly check do not look on the server.
