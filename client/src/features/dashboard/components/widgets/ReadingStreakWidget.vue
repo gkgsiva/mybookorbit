@@ -83,7 +83,13 @@ function monthText(month: Date | null): string {
         :style="{ '--weeks': weeks }"
       >
         <div class="mb-1.25 grid h-2.75 grid-cols-[repeat(var(--weeks),minmax(0,1fr))] gap-0.75 text-[11px] leading-none text-muted-foreground">
-          <span v-for="(month, index) in calendar.months" :key="index" class="w-0 whitespace-nowrap">{{ monthText(month) }}</span>
+          <span
+            v-for="(month, index) in calendar.months"
+            :key="index"
+            class="whitespace-nowrap"
+            :class="index === weeks - 1 ? 'flex justify-end' : 'w-0'"
+            >{{ monthText(month) }}</span
+          >
         </div>
         <div class="grid grid-flow-col grid-cols-[repeat(var(--weeks),minmax(0,1fr))] grid-rows-[repeat(7,12.5px)] gap-0.75">
           <span

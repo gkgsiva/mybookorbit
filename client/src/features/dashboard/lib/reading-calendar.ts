@@ -15,7 +15,7 @@ export interface CalendarDay {
 export interface ReadingCalendar {
   /** Monday first, one column of seven after another; the last column ends today. */
   days: CalendarDay[]
-  /** One entry per week: its month where a label fits. */
+  /** One entry per week: the month that begins in it, where a label fits. The last week's label runs back over the week before. */
   months: Array<Date | null>
 }
 
@@ -40,15 +40,15 @@ export function readingCalendar(startDate: string, dailyMinutes: readonly number
     days.push({ date: new Date(time), minutes, level: readingLevel(minutes), isToday: time === today })
   }
 
+  const lastDay = (week: number) => new Date(Math.min(today, first + (week * 7 + 6) * DAY_MS))
   const months: Array<Date | null> = Array.from({ length: weeks }, () => null)
   let room = 0
   for (let week = weeks - 1; week >= 0; week -= 1) {
     room += 1
-    const monday = new Date(first + week * 7 * DAY_MS)
-    const before = new Date(first + (week - 1) * 7 * DAY_MS)
-    const starts = week === 0 || before.getUTCMonth() !== monday.getUTCMonth()
+    const end = lastDay(week)
+    const starts = week === 0 || lastDay(week - 1).getUTCMonth() !== end.getUTCMonth()
     if (!starts) continue
-    if (room >= MONTH_LABEL_WEEKS) months[week] = monday
+    if (room >= MONTH_LABEL_WEEKS || week === weeks - 1) months[week] = end
     room = 0
   }
   return { days, months }
