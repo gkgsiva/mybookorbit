@@ -1,0 +1,1 @@
+DROP TABLE "cloud_mam_downloads" CASCADE;

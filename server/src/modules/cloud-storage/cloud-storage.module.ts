@@ -16,7 +16,6 @@ import { CloudStorageController } from './cloud-storage.controller';
 import { CloudStorageService } from './cloud-storage.service';
 import { CloudStorageSettings } from './cloud-storage.settings';
 import { CloudSyncService } from './cloud-sync.service';
-import { HelperMailbox } from './helper-mailbox.service';
 import { InboxItemsRepository } from './inbox-items.repository';
 import { LocalCacheService } from './local-cache.service';
 import { FilesystemStorageProvider } from './providers/filesystem-storage.provider';
@@ -53,7 +52,6 @@ import { StorageFoldersService } from './storage-folders.service';
     StorageFoldersRepository,
     StorageFoldersService,
     BucketFilesService,
-    HelperMailbox,
     CloudFileResponder,
     CloudFolderScanService,
     CloudSyncService,
@@ -61,6 +59,6 @@ import { StorageFoldersService } from './storage-folders.service';
     CloudHooksRegistrar,
     CloudLibraryLifecycleListener,
   ],
-  exports: [BucketFilesService, HelperMailbox],
+  exports: [BucketFilesService],
 })
 export class CloudStorageModule {}

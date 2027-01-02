@@ -29,8 +29,6 @@ const showReadAloud = computed(() => hasPermission(Permission.LibraryGenerateRea
 const showStoryGuides = computed(() => hasPermission(Permission.LibraryGenerateStoryGuide) && !isDemoRestrictedAccount.value)
 /** Every bulk action needs metadata editing, and demo accounts may start none. */
 const showBulkActions = computed(() => hasPermission(Permission.LibraryEditMetadata) && !isDemoRestrictedAccount.value)
-/** The same permission as adding a file to a book. */
-const showBookDownloads = computed(() => hasPermission(Permission.LibraryUpload) && !isDemoRestrictedAccount.value)
 const showDevice = computed(() => hasPermission(Permission.NotificationAccess) && !isDemoRestrictedAccount.value)
 const { popupEnabled, setPopupEnabled, loadPrefs } = useWhatsNew()
 
@@ -73,7 +71,6 @@ function isCategoryVisible(category: NotificationCategory): boolean {
   if (category === 'readAloud') return showReadAloud.value
   if (category === 'storyGuides') return showStoryGuides.value
   if (category === 'bulkActions') return showBulkActions.value
-  if (category === 'bookDownloads') return showBookDownloads.value
   return true
 }
 

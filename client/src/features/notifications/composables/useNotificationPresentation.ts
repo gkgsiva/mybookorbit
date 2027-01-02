@@ -59,9 +59,6 @@ const ACTION_LABELS: Partial<Record<NotificationType, string>> = {
   story_guide_failed: 'openBook',
   story_guides_imported_needs_review: 'review',
   followed_books_found: 'viewBooks',
-  book_download_ready: 'openBook',
-  book_download_needs_choice: 'chooseFile',
-  book_download_failed: 'openBook',
 }
 
 /** For types the server sends without a link but that have an obvious place to go. */

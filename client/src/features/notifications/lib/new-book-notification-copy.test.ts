@@ -4,8 +4,7 @@ import { NotificationType, type FollowedBooksMeta } from '@bookorbit/types'
 import { i18n } from '@/i18n'
 import { newBookNotificationCopy } from './new-book-notification-copy'
 
-const copy = (type: string, meta: Record<string, unknown> | null, message: string | null = null) =>
-  newBookNotificationCopy({ type, meta, message }, i18n.global.t)
+const copy = (type: string, meta: Record<string, unknown> | null) => newBookNotificationCopy({ type, meta }, i18n.global.t)
 
 const found = (more: Partial<FollowedBooksMeta>) =>
   copy(NotificationType.FollowedBooksFound, {
@@ -32,20 +31,10 @@ describe('newBookNotificationCopy', () => {
     })
   })
 
-  it('says how a download ended', () => {
-    const meta = { bookId: 1, bookTitle: 'Dune' }
-    expect(copy(NotificationType.BookDownloadReady, meta)).toEqual({ title: 'Ready to read: Dune', message: null })
-    expect(copy(NotificationType.BookDownloadNeedsChoice, meta)).toEqual({
-      title: 'Choose a file: Dune',
-      message: 'The torrent holds several books.',
-    })
-    expect(copy(NotificationType.BookDownloadFailed, meta, 'no seeders')).toEqual({ title: 'Download failed: Dune', message: 'no seeders' })
-  })
-
   it('leaves everything else to the server text', () => {
     expect(copy(NotificationType.ScanCompleted, { bookTitle: 'Dune' })).toBeNull()
-    expect(copy(NotificationType.BookDownloadReady, {})).toBeNull()
-    expect(copy(NotificationType.BookDownloadReady, null)).toBeNull()
+    expect(copy(NotificationType.FollowedBooksFound, {})).toBeNull()
+    expect(copy(NotificationType.FollowedBooksFound, null)).toBeNull()
     expect(found({ titles: [] })).toBeNull()
   })
 })

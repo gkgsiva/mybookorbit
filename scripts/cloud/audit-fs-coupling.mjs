@@ -51,7 +51,6 @@ const SEAMS = [
   ["server/src/app.module.ts", "BookSourcesModule"],
   ["client/src/features/book/components/detail/tabs/FilesTab.vue", "<GetBookPanel"],
   ["client/src/features/library/components/LibrarySummaryPanel.vue", "<MatchFilesLink"],
-  ["client/src/features/settings/RequestsSettings.vue", "<MamSwitchCard"],
   ["client/src/router/index.ts", "library-bucket-files"],
   ["client/src/features/library/components/LibrarySummaryPanel.vue", "<CreateBooksLink"],
   ["client/src/router/index.ts", "library-new-books"],

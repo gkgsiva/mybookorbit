@@ -21,7 +21,6 @@ import { ircDownloadConfig } from '../irc-download/irc-download.config';
 import { BookIrcService } from './book-irc.service';
 import { BucketMatchService } from './bucket-match.service';
 import { BooksWithoutFileDto, BrowseBucketDto, CopyBucketFileDto, IrcDownloadDto, IrcSearchDto, SearchBucketDto } from './dto/book-sources.dto';
-import { MamSwitch } from './mam-switch.service';
 import { scurryConfig } from './scurry.config';
 
 /** For people who manage libraries only: the bucket can hold other apps' files, and IRC runs from this server. */
@@ -32,19 +31,13 @@ export class BookSourcesController {
     private readonly bucketFiles: BucketFilesService,
     private readonly matches: BucketMatchService,
     private readonly irc: BookIrcService,
-    private readonly mamSwitch: MamSwitch,
     @Inject(ircDownloadConfig.KEY) private readonly ircConfig: ConfigType<typeof ircDownloadConfig>,
     @Inject(scurryConfig.KEY) private readonly scurry: ConfigType<typeof scurryConfig>,
   ) {}
 
   @Get()
-  async sources(): Promise<BookSources> {
-    return {
-      bucketEnabled: this.bucketFiles.enabled(),
-      ircEnabled: this.ircConfig.enabled,
-      mamEnabled: await this.mamSwitch.enabled(),
-      scurryUrl: this.scurry.url,
-    };
+  sources(): BookSources {
+    return { bucketEnabled: this.bucketFiles.enabled(), ircEnabled: this.ircConfig.enabled, scurryUrl: this.scurry.url };
   }
 
   @Get('bucket/folder')

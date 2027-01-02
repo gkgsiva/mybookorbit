@@ -43,11 +43,6 @@ export const NotificationType = {
   StoryGuidesImportedNeedsReview: "story_guides_imported_needs_review",
   /** New books by a followed author or in a followed series; `meta` is a `FollowedBooksMeta`. */
   FollowedBooksFound: "followed_books_found",
-  /** A file fetched for a book is in it now; `meta` holds `{ bookId, bookTitle }`, as in the next two. */
-  BookDownloadReady: "book_download_ready",
-  /** The torrent holds several books and somebody has to say which one it is. */
-  BookDownloadNeedsChoice: "book_download_needs_choice",
-  BookDownloadFailed: "book_download_failed",
   BulkRunCompleted: "bulk_run_completed",
   BulkRunCompletedWithErrors: "bulk_run_completed_with_errors",
   BulkRunFailed: "bulk_run_failed",
@@ -85,7 +80,6 @@ export const NOTIFICATION_CATEGORY_IDS = [
   "storyGuides",
   "bulkActions",
   "followedBooks",
-  "bookDownloads",
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORY_IDS)[number];
@@ -144,9 +138,6 @@ export const NOTIFICATION_TYPE_META: Record<NotificationType, NotificationTypeMe
   [NotificationType.BulkRunFailed]: { category: "bulkActions", severity: "error" },
   [NotificationType.BulkRunInterrupted]: { category: "bulkActions", severity: "warning" },
   [NotificationType.FollowedBooksFound]: { category: "followedBooks", severity: "success" },
-  [NotificationType.BookDownloadReady]: { category: "bookDownloads", severity: "success" },
-  [NotificationType.BookDownloadNeedsChoice]: { category: "bookDownloads", severity: "warning" },
-  [NotificationType.BookDownloadFailed]: { category: "bookDownloads", severity: "error" },
 };
 
 export const NOTIFICATION_CATEGORIES: Record<NotificationCategory, readonly NotificationType[]> = NOTIFICATION_CATEGORY_IDS.reduce(
@@ -237,7 +228,7 @@ export interface FollowedBooksMeta {
 }
 
 /** What is also sent to the devices a user turned notifications on for. */
-export const PUSHED_NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = ["followedBooks", "bookDownloads"];
+export const PUSHED_NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = ["followedBooks"];
 
 export interface PushKeyResponse {
   publicKey: string;
