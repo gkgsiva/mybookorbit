@@ -24,7 +24,14 @@ export function createServerFilesStore(server: ServerFilesConfig | null): Storag
     },
     undefined,
     // A server that is off must not hold a request until Heroku ends it after 30 seconds.
-    { maxAttempts: 2, requestHandler: { connectionTimeout: 5_000, socketTimeout: 20_000 } },
+    {
+      maxAttempts: 2,
+      requestHandler: {
+        connectionTimeout: 5_000,
+        socketTimeout: 20_000,
+        ...(server.certificate ? { httpsAgent: { ca: server.certificate, keepAlive: true, maxSockets: 50 } } : {}),
+      },
+    },
   );
 }
 
