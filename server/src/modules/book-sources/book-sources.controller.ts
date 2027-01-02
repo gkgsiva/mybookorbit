@@ -17,10 +17,19 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestUser } from '../../common/types/request-user';
 import { BucketFilesService } from '../cloud-storage/bucket-files.service';
+import { ServerFilesService } from '../cloud-storage/server-files.service';
 import { ircDownloadConfig } from '../irc-download/irc-download.config';
 import { BookIrcService } from './book-irc.service';
 import { BucketMatchService } from './bucket-match.service';
-import { BooksWithoutFileDto, BrowseBucketDto, CopyBucketFileDto, IrcDownloadDto, IrcSearchDto, SearchBucketDto } from './dto/book-sources.dto';
+import {
+  BookFileStoreDto,
+  BooksWithoutFileDto,
+  BrowseBucketDto,
+  CopyBucketFileDto,
+  IrcDownloadDto,
+  IrcSearchDto,
+  SearchBucketDto,
+} from './dto/book-sources.dto';
 import { MamSwitch } from './mam-switch.service';
 import { scurryConfig } from './scurry.config';
 
@@ -30,6 +39,7 @@ import { scurryConfig } from './scurry.config';
 export class BookSourcesController {
   constructor(
     private readonly bucketFiles: BucketFilesService,
+    private readonly serverFiles: ServerFilesService,
     private readonly matches: BucketMatchService,
     private readonly irc: BookIrcService,
     private readonly mamSwitch: MamSwitch,
@@ -41,6 +51,7 @@ export class BookSourcesController {
   async sources(): Promise<BookSources> {
     return {
       bucketEnabled: this.bucketFiles.enabled(),
+      serverEnabled: this.serverFiles.enabled(),
       ircEnabled: this.ircConfig.enabled,
       mamEnabled: await this.mamSwitch.enabled(),
       scurryUrl: this.scurry.url,
@@ -49,12 +60,12 @@ export class BookSourcesController {
 
   @Get('bucket/folder')
   browse(@Query() dto: BrowseBucketDto): Promise<BucketFolderPage> {
-    return this.matches.browse(dto.prefix);
+    return this.matches.browse(dto.prefix, dto.store);
   }
 
   @Get('bucket/search')
   search(@Query() dto: SearchBucketDto): Promise<BucketFile[]> {
-    return this.matches.search(dto.q);
+    return this.matches.search(dto.q, dto.store);
   }
 
   @Get('libraries/:libraryId/books')
@@ -78,8 +89,12 @@ export class BookSourcesController {
   }
 
   @Get('books/:bookId/suggestions')
-  suggestions(@Param('bookId', ParseIntPipe) bookId: number, @CurrentUser() user: RequestUser): Promise<BucketFileSuggestion[]> {
-    return this.matches.suggestions(bookId, user);
+  suggestions(
+    @Param('bookId', ParseIntPipe) bookId: number,
+    @Query() dto: BookFileStoreDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<BucketFileSuggestion[]> {
+    return this.matches.suggestions(bookId, user, dto.store);
   }
 
   @Post('books/:bookId/bucket-file')
@@ -89,7 +104,7 @@ export class BookSourcesController {
     @Body() dto: CopyBucketFileDto,
     @CurrentUser() user: RequestUser,
   ): Promise<BucketCopyStatus> {
-    return this.matches.copyToBook(bookId, dto.key, user);
+    return this.matches.copyToBook(bookId, dto.key, user, dto.store);
   }
 
   @Get('books/:bookId/bucket-file')

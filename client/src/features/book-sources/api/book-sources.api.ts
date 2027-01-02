@@ -1,5 +1,6 @@
 import type {
   AutoMatchState,
+  BookFileStoreName,
   BookSources,
   BucketBookFilter,
   BucketBookPage,
@@ -42,13 +43,16 @@ async function request<T>(path: string, body?: unknown, method = 'POST'): Promis
 
 export const fetchBookSources = () => request<BookSources>('')
 
-export const fetchBucketFolder = (prefix: string) => request<BucketFolderPage>(`/bucket/folder?${new URLSearchParams({ prefix })}`)
+export const fetchBucketFolder = (prefix: string, store: BookFileStoreName) =>
+  request<BucketFolderPage>(`/bucket/folder?${new URLSearchParams({ prefix, store })}`)
 
-export const searchBucket = (q: string) => request<BucketFile[]>(`/bucket/search?${new URLSearchParams({ q })}`)
+export const searchBucket = (q: string, store: BookFileStoreName) => request<BucketFile[]>(`/bucket/search?${new URLSearchParams({ q, store })}`)
 
-export const fetchSuggestions = (bookId: number) => request<BucketFileSuggestion[]>(`/books/${bookId}/suggestions`)
+export const fetchSuggestions = (bookId: number, store: BookFileStoreName) =>
+  request<BucketFileSuggestion[]>(`/books/${bookId}/suggestions?${new URLSearchParams({ store })}`)
 
-export const copyBucketFile = (bookId: number, key: string) => request<BucketCopyStatus>(`/books/${bookId}/bucket-file`, { key })
+export const copyBucketFile = (bookId: number, key: string, store: BookFileStoreName) =>
+  request<BucketCopyStatus>(`/books/${bookId}/bucket-file`, { key, store })
 
 export const fetchCopyStatus = (bookId: number) => request<BucketCopyStatus>(`/books/${bookId}/bucket-file`)
 

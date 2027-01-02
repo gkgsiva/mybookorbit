@@ -50,10 +50,11 @@ export class S3StorageProvider implements StorageProvider {
   private readonly client: S3Client;
   private readonly bucket: string;
 
-  constructor(config: CloudStorageConfig['s3'], client?: S3Client) {
+  constructor(config: CloudStorageConfig['s3'], client?: S3Client, options: Pick<S3ClientConfig, 'maxAttempts' | 'requestHandler'> = {}) {
     if (!config.bucket) throw new Error('S3_BUCKET_NAME is required when STORAGE_DRIVER=s3');
     this.bucket = config.bucket;
     const clientConfig: S3ClientConfig = {
+      ...options,
       region: config.region ?? 'us-east-1',
       endpoint: config.endpoint,
       forcePathStyle: config.forcePathStyle,

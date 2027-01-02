@@ -2,12 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Folder, FolderUp } from '@lucide/vue'
-import type { BucketFolderPage } from '@bookorbit/types'
+import type { BookFileStoreName, BucketFolderPage } from '@bookorbit/types'
 
 import { fetchBucketFolder } from '../api/book-sources.api'
 import BucketFileRow from './BucketFileRow.vue'
 
-defineProps<{ disabled?: boolean }>()
+const props = defineProps<{ store: BookFileStoreName; disabled?: boolean }>()
 const emit = defineEmits<{ pick: [key: string] }>()
 const { t } = useI18n()
 
@@ -21,7 +21,7 @@ async function load() {
   listing.value = null
   failed.value = false
   try {
-    const page = await fetchBucketFolder(wanted)
+    const page = await fetchBucketFolder(wanted, props.store)
     if (wanted === prefix.value) listing.value = page
   } catch {
     if (wanted === prefix.value) failed.value = true
@@ -57,7 +57,7 @@ watch(prefix, load, { immediate: true })
       </button>
       <bdi dir="ltr" class="min-w-0 flex-1 break-all font-mono">/{{ prefix }}</bdi>
     </div>
-    <p v-if="failed" class="text-xs text-destructive" role="alert">{{ t('bookSources.bucket.loadFailed') }}</p>
+    <p v-if="failed" class="text-xs text-destructive" role="alert">{{ t(`bookSources.${store}.loadFailed`) }}</p>
     <p v-else-if="!listing" class="text-xs text-muted-foreground" role="status">{{ t('common.loading') }}</p>
     <p v-else-if="isEmpty" class="text-xs text-muted-foreground">{{ t('bookSources.bucket.emptyFolder') }}</p>
     <ul v-else class="max-h-80 space-y-1 overflow-y-auto">

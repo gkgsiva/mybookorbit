@@ -56,7 +56,14 @@ describe('AutoMatchService', () => {
     repo.recent.mockResolvedValue([]);
     matches.scope.mockResolvedValue({ libraryId: 1 });
     matches.clearClaims.mockResolvedValue([dune]);
-    const checker = new BucketMatchService(null as never, bucket as unknown as BucketFilesService, null as never, null as never, null as never);
+    const checker = new BucketMatchService(
+      null as never,
+      bucket as unknown as BucketFilesService,
+      null as never,
+      null as never,
+      null as never,
+      null as never,
+    );
     matches.sureClaims.mockImplementation((claims: ClearClaim[]) => checker.sureClaims(claims));
     queue.add.mockImplementation((_id: number, tasks: unknown[]) => tasks.length);
     bucket.enabled.mockReturnValue(true);

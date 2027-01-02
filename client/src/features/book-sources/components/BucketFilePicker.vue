@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { watchDebounced } from '@vueuse/core'
-import type { BucketFile, BucketFileSuggestion } from '@bookorbit/types'
+import type { BookFileStoreName, BucketFile, BucketFileSuggestion } from '@bookorbit/types'
 
 import { fetchSuggestions, searchBucket } from '../api/book-sources.api'
 import BucketBrowser from './BucketBrowser.vue'
@@ -11,7 +11,7 @@ import BucketFileRow from './BucketFileRow.vue'
 const MIN_QUERY = 2
 
 /** `known` holds suggestions the page already has, so they are not fetched again. */
-const props = defineProps<{ bookId: number; known?: BucketFileSuggestion[]; disabled?: boolean }>()
+const props = defineProps<{ bookId: number; store: BookFileStoreName; known?: BucketFileSuggestion[]; disabled?: boolean }>()
 const emit = defineEmits<{ pick: [key: string] }>()
 const { t } = useI18n()
 
@@ -23,7 +23,7 @@ const browsing = ref(false)
 
 async function loadSuggestions() {
   try {
-    suggestions.value = await fetchSuggestions(props.bookId)
+    suggestions.value = await fetchSuggestions(props.bookId, props.store)
   } catch {
     failed.value = true
   }
@@ -35,7 +35,7 @@ async function runSearch() {
   failed.value = false
   if (wanted.length < MIN_QUERY) return
   try {
-    const found = await searchBucket(wanted)
+    const found = await searchBucket(wanted, props.store)
     if (wanted === query.value.trim()) results.value = found
   } catch {
     if (wanted === query.value.trim()) failed.value = true
@@ -62,10 +62,10 @@ onMounted(() => {
       v-model="query"
       type="search"
       class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-      :aria-label="t('bookSources.bucket.search')"
-      :placeholder="t('bookSources.bucket.search')"
+      :aria-label="t(`bookSources.${store}.search`)"
+      :placeholder="t(`bookSources.${store}.search`)"
     />
-    <p v-if="failed" class="text-xs text-destructive" role="alert">{{ t('bookSources.bucket.loadFailed') }}</p>
+    <p v-if="failed" class="text-xs text-destructive" role="alert">{{ t(`bookSources.${store}.loadFailed`) }}</p>
     <template v-else-if="query.trim().length >= MIN_QUERY">
       <p v-if="!results" class="text-xs text-muted-foreground" role="status">{{ t('common.loading') }}</p>
       <p v-else-if="results.length === 0" class="text-xs text-muted-foreground">{{ t('bookSources.bucket.noResults') }}</p>
@@ -75,7 +75,7 @@ onMounted(() => {
     </template>
     <template v-else>
       <p v-if="!suggestions" class="text-xs text-muted-foreground" role="status">{{ t('bookSources.bucket.looking') }}</p>
-      <p v-else-if="suggestions.length === 0" class="text-xs text-muted-foreground">{{ t('bookSources.bucket.noSuggestions') }}</p>
+      <p v-else-if="suggestions.length === 0" class="text-xs text-muted-foreground">{{ t(`bookSources.${store}.noSuggestions`) }}</p>
       <ul v-else class="space-y-1">
         <BucketFileRow
           v-for="file in suggestions"
@@ -96,6 +96,6 @@ onMounted(() => {
     >
       {{ browsing ? t('bookSources.bucket.hideBrowser') : t('bookSources.bucket.browse') }}
     </button>
-    <BucketBrowser v-if="browsing" :disabled="disabled" @pick="handlePick" />
+    <BucketBrowser v-if="browsing" :store="store" :disabled="disabled" @pick="handlePick" />
   </div>
 </template>

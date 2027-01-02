@@ -1,4 +1,8 @@
-/** A book file somewhere in the storage bucket, outside BookOrbit's own folder. */
+/** Where book files can be picked from: the storage bucket, or the owner's own server. */
+export const BOOK_FILE_STORES = ["bucket", "server"] as const;
+export type BookFileStoreName = (typeof BOOK_FILE_STORES)[number];
+
+/** A book file in the storage bucket outside BookOrbit's own folder, or on the owner's server. */
 export interface BucketFile {
   key: string;
   name: string;
@@ -21,6 +25,8 @@ export interface BucketFolderPage {
 /** The ways this server can get a file for a book. */
 export interface BookSources {
   bucketEnabled: boolean;
+  /** Files on the owner's own server, when BOOK_SERVER_URL and its key are set. */
+  serverEnabled: boolean;
   ircEnabled: boolean;
   /** MyAnonamouse downloads through the helper beside qBittorrent. */
   mamEnabled: boolean;

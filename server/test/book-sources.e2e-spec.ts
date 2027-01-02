@@ -14,6 +14,8 @@ const cloudRoot = vi.hoisted(() => {
   process.env.IRC_DOWNLOAD_DIR = join(root, 'irc');
   process.env.IRC_HOST = '127.0.0.1';
   process.env.IRC_SEARCH_GAP = '1';
+  process.env.BOOK_SERVER_ACCESS_KEY = 'testkey';
+  process.env.BOOK_SERVER_SECRET_KEY = 'testsecret123';
   process.env.SCURRY_URL = 'http://nas.local:3000/scurry/';
   return root;
 });
@@ -41,6 +43,7 @@ import * as schema from '../src/db/schema';
 import { bucketAutoMatchLibraries } from '../src/db/cloud-schema';
 import { AutoMatchService } from '../src/modules/book-sources/auto-match.service';
 import { STORAGE_PROVIDER, type StorageProvider } from '../src/modules/cloud-storage/providers/storage-provider';
+import { startBookServer } from './e2e/book-server/fake-book-server';
 import { fakeIrc } from './e2e/irc/fake-irc';
 import { createEpubFixture } from './e2e/metadata-write/metadata-write-fixture-builder';
 import {
@@ -60,6 +63,7 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   let ctx!: ReaderStateIsolationE2EContext;
   let storage!: StorageProvider;
   let base!: string;
+  let bookServer!: Awaited<ReturnType<typeof startBookServer>>;
 
   beforeAll(async () => {
     const workDir = join(cloudRoot, 'work');
@@ -67,6 +71,9 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     await mkdir(workDir, { recursive: true });
     const book = await readFile(await createEpubFixture(workDir, 'irc.epub', { title: 'Mistborn', uid: 'irc' }));
     process.env.IRC_PORT = String((await fakeIrc(ircServers, { book })).port);
+    await mkdir(join(cloudRoot, 'server', 'books'), { recursive: true });
+    bookServer = await startBookServer(join(cloudRoot, 'server'), 'testkey', 'testsecret123');
+    process.env.BOOK_SERVER_URL = bookServer.url;
     ctx = await createReaderStateIsolationE2EContext({ realMetadata: true, multipart: true });
     storage = ctx.app.get<StorageProvider>(STORAGE_PROVIDER, { strict: false });
     base = process.env.S3_BASE_FOLDER!.slice(1);
@@ -74,6 +81,7 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
 
   afterAll(async () => {
     if (ctx) await closeReaderStateIsolationE2EContext(ctx);
+    bookServer?.stop();
     for (const server of ircServers) server.close();
     await rm(cloudRoot, { recursive: true, force: true });
   });
@@ -112,6 +120,7 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   it('says what this server can do, and only to people who manage libraries', async () => {
     expect(await call('GET', '/book-sources')).toEqual({
       bucketEnabled: true,
+      serverEnabled: true,
       ircEnabled: true,
       mamEnabled: false,
       scurryUrl: 'http://nas.local:3000/scurry',
@@ -166,6 +175,42 @@ describe('book sources (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
       const status = await call<BucketCopyStatus>('GET', `/book-sources/books/${bookId}/bucket-file`);
       expect(status).toEqual({ state: 'error', error: 'This file is already attached to this book' });
     }, WAIT);
+  });
+
+  it('copies a file from the book server into the folder of the book and leaves the original', async () => {
+    const library = await createLibrary();
+    const bookId = await addBook(library, 'Babel', 'R. F. Kuang');
+    const folder = 'R. F. Kuang - Babel (Ünï & #1 50%+)';
+    const key = `${folder}/R. F. Kuang - Babel.epub`;
+    const path = join(cloudRoot, 'server', 'books', folder);
+    await mkdir(path);
+    const epub = await createEpubFixture(path, 'R. F. Kuang - Babel.epub', { title: 'Babel', uid: 'server' });
+    const original = await readFile(epub);
+    await writeFile(join(path, 'Unfinished.epub.!qB'), 'x');
+
+    expect(await call<BucketFolderPage>('GET', '/book-sources/bucket/folder?store=server')).toMatchObject({ folders: [folder], files: [] });
+    const inside = await call<BucketFolderPage>(
+      'GET',
+      `/book-sources/bucket/folder?${new URLSearchParams({ prefix: `${folder}/`, store: 'server' })}`,
+    );
+    expect(inside.files.map((file) => file.key)).toEqual([key]);
+    expect((await call<BucketFile[]>('GET', '/book-sources/bucket/search?q=kuang&store=server')).map((file) => file.key)).toEqual([key]);
+    expect((await call<BucketFileSuggestion[]>('GET', `/book-sources/books/${bookId}/suggestions?store=server`))[0]).toMatchObject({
+      key,
+      score: 100,
+    });
+    await call('GET', '/book-sources/bucket/folder?store=elsewhere', undefined, 400);
+
+    await call('POST', `/book-sources/books/${bookId}/bucket-file`, { key, store: 'server' }, 202);
+    await vi.waitFor(async () => {
+      expect(await call('GET', `/book-sources/books/${bookId}/bucket-file`)).toEqual({ state: 'done', error: null });
+    }, WAIT);
+    const { path: bookFolder } = await call<CloudBookFolder>('GET', `/cloud-storage/books/${bookId}/folder`);
+    await vi.waitFor(async () => expect(await storedKeys(bookFolder!)).toHaveLength(1), WAIT);
+    const [stored] = await storedKeys(bookFolder!);
+    await storage.downloadToFile(stored, join(cloudRoot, 'work', 'stored.epub'));
+    expect((await readFile(join(cloudRoot, 'work', 'stored.epub'))).equals(original)).toBe(true);
+    expect((await readFile(epub)).equals(original)).toBe(true);
   });
 
   it('matches a whole library, leaving doubtful books for a person', async () => {

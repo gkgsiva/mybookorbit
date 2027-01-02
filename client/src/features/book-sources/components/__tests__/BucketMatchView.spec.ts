@@ -37,7 +37,7 @@ describe('BucketMatchView', () => {
     api.mockImplementation((url) => {
       if (url.endsWith('/match')) return json(run)
       if (url.includes('/books')) return json({ page: 1, size: 25, total: 0, items: [] })
-      return json({ bucketEnabled: true, ircEnabled: false, mamEnabled: false, scurryUrl: null })
+      return json({ bucketEnabled: true, serverEnabled: false, ircEnabled: false, mamEnabled: false, scurryUrl: null })
     })
   })
 
